@@ -52,6 +52,14 @@ type GitHub struct {
 	projects  map[orgKey][]app.Project
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
+	issues    map[string]createdIssue // by content ID
+	numbers   map[string]int          // last issue number per repo
+	failures  map[string]error        // by mutation method name
+}
+
+type createdIssue struct {
+	item app.Item
+	body string
 }
 
 type orgKey struct{ host, token, org string }
@@ -80,6 +88,9 @@ func NewGitHub() *GitHub {
 		projects:  map[orgKey][]app.Project{},
 		errs:      map[orgKey]error{},
 		boards:    map[boardKey]app.Board{},
+		issues:    map[string]createdIssue{},
+		numbers:   map[string]int{},
+		failures:  map[string]error{},
 	}
 }
 
@@ -156,6 +167,107 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	}
 	b.Items = slices.Clone(b.Items)
 	return b, nil
+}
+
+// FailMutation makes every later call to the mutation method (for example
+// "CreateIssue", "AddToProject", "SetItemStatus") return err.
+func (g *GitHub) FailMutation(method string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.failures[method] = err
+}
+
+// CreateIssue numbers issues per repository from 100 and records them so
+// AddToProject can add them to a scripted board.
+func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app.Item, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.failures["CreateIssue"]; err != nil {
+		return app.Item{}, err
+	}
+	if g.numbers[n.Repo] == 0 {
+		g.numbers[n.Repo] = 99
+	}
+	g.numbers[n.Repo]++
+	num := g.numbers[n.Repo]
+	it := app.Item{
+		ContentID: fmt.Sprintf("I_%s#%d", n.Repo, num), Kind: app.KindIssue, Repo: n.Repo, Number: num,
+		Title: n.Title, URL: fmt.Sprintf("https://github.com/%s/issues/%d", n.Repo, num), State: app.StateOpen,
+		Assignees: slices.Clone(n.Assignees),
+	}
+	g.issues[it.ContentID] = createdIssue{item: it, body: n.Body}
+	return it, nil
+}
+
+// IssueBody is the body CreateIssue received for repo#number.
+func (g *GitHub) IssueBody(repo string, number int) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, c := range g.issues {
+		if c.item.Repo == repo && c.item.Number == number {
+			return c.body
+		}
+	}
+	return ""
+}
+
+// AddToProject appends an issue created through CreateIssue to the scripted
+// board whose project ID is projectID, as seen by auth.
+func (g *GitHub) AddToProject(_ context.Context, auth app.Auth, projectID, contentID string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.failures["AddToProject"]; err != nil {
+		return "", err
+	}
+	k, ok := g.boardByID(auth, projectID)
+	if !ok {
+		return "", fmt.Errorf("fake: project %s not found on %s for this token", projectID, auth.Host)
+	}
+	c, ok := g.issues[contentID]
+	if !ok {
+		return "", fmt.Errorf("fake: no content %s", contentID)
+	}
+	b := g.boards[k]
+	it := c.item
+	it.ID = fmt.Sprintf("PVTI_new%d", len(b.Items)+1)
+	b.Items = append(slices.Clone(b.Items), it)
+	g.boards[k] = b
+	return it.ID, nil
+}
+
+// SetItemStatus sets the Status of an item on a scripted board.
+func (g *GitHub) SetItemStatus(_ context.Context, auth app.Auth, projectID, itemID, fieldID, optionID string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.failures["SetItemStatus"]; err != nil {
+		return err
+	}
+	k, ok := g.boardByID(auth, projectID)
+	if !ok {
+		return fmt.Errorf("fake: project %s not found on %s for this token", projectID, auth.Host)
+	}
+	b := g.boards[k]
+	if fieldID != b.Status.ID {
+		return fmt.Errorf("fake: no field %s in project %s", fieldID, projectID)
+	}
+	o := slices.IndexFunc(b.Status.Options, func(o app.StatusOption) bool { return o.ID == optionID })
+	i := slices.IndexFunc(b.Items, func(it app.Item) bool { return it.ID == itemID })
+	if o < 0 || i < 0 {
+		return fmt.Errorf("fake: no option %s or item %s in project %s", optionID, itemID, projectID)
+	}
+	b.Items = slices.Clone(b.Items)
+	b.Items[i].Status, b.Items[i].StatusOptionID = b.Status.Options[o].Name, optionID
+	g.boards[k] = b
+	return nil
+}
+
+func (g *GitHub) boardByID(auth app.Auth, projectID string) (boardKey, bool) {
+	for k, b := range g.boards {
+		if k.host == auth.Host && k.token == auth.Token && b.Project.ID == projectID {
+			return k, true
+		}
+	}
+	return boardKey{}, false
 }
 
 // Response is the scripted result of a command.

@@ -51,6 +51,24 @@ type GitHub interface {
 	// non-archived issue and pull request item, in project order. Draft
 	// issues and redacted items are left out.
 	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
+	// CreateIssue opens an issue in repository n.Repo, assigned to
+	// n.Assignees (logins), and returns it as an Item without project
+	// fields (no ID or Status).
+	CreateIssue(ctx context.Context, auth Auth, n NewIssue) (Item, error)
+	// AddToProject adds the issue or pull request contentID to project
+	// projectID and returns the project item ID (PVTI_...).
+	AddToProject(ctx context.Context, auth Auth, projectID, contentID string) (string, error)
+	// SetItemStatus sets item itemID's single-select field fieldID in
+	// project projectID to optionID.
+	SetItemStatus(ctx context.Context, auth Auth, projectID, itemID, fieldID, optionID string) error
+}
+
+// NewIssue is the input of GitHub.CreateIssue.
+type NewIssue struct {
+	Repo      string // "<owner>/<name>"
+	Title     string
+	Body      string
+	Assignees []string // logins
 }
 
 // Board is a project with its Status field and its items: everything the
