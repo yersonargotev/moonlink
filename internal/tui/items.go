@@ -30,9 +30,6 @@ func (m Model) query() board.Query { return board.Query{All: m.all, Text: m.filt
 // the summary's rows, group after group.
 func (m Model) rows() []today.Row {
 	if m.tab == tabToday {
-		if m.today == nil {
-			return nil
-		}
 		return m.summary(m.query()).Rows()
 	}
 	kind := tabs[m.tab].kind

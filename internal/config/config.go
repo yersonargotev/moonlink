@@ -1,7 +1,7 @@
 // Package config loads MoonLink's YAML config from
 // <user config dir>/moonlink/config.yaml through the app.System port.
 //
-// Later tickets add fields (refresh interval, default scope)
+// Later tickets add fields (default scope)
 // to Config; unknown keys are rejected so typos surface early.
 //
 // MoonLink writes the file only through AddPin and RemovePin, which edit the
@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -30,6 +31,9 @@ const DefaultHost = "github.com"
 type Config struct {
 	Profiles []Profile `yaml:"profiles"`
 	Pinned   []Pin     `yaml:"pinned,omitempty"`
+	// RefreshMinutes is how often the TUI refreshes automatically; zero
+	// means DefaultRefreshMinutes.
+	RefreshMinutes int `yaml:"refresh_minutes,omitempty"`
 	// StatusMapping overrides, per project ref ("<owner>/<number>"), the
 	// Today group of Status option names (case-insensitive), e.g.
 	//
@@ -37,6 +41,18 @@ type Config struct {
 	//	  acme/12:
 	//	    Cooking: in_progress
 	StatusMapping map[string]map[string]app.StatusGroup `yaml:"status_mapping,omitempty"`
+}
+
+// DefaultRefreshMinutes is the automatic refresh interval when the config
+// sets none.
+const DefaultRefreshMinutes = 5
+
+// RefreshInterval is how often the TUI refreshes automatically.
+func (c Config) RefreshInterval() time.Duration {
+	if c.RefreshMinutes > 0 {
+		return time.Duration(c.RefreshMinutes) * time.Minute
+	}
+	return DefaultRefreshMinutes * time.Minute
 }
 
 // StatusOverride is the group the config maps status to in project ref,
@@ -56,7 +72,7 @@ func (c Config) StatusOverride(ref, status string) (app.StatusGroup, bool) {
 }
 
 // PinsByOwner are the pins grouped by owner (case-insensitive), keeping
-// config order within an owner: the sidebar and Today order.
+// config order within an owner: the sidebar order.
 func (c Config) PinsByOwner() []Pin {
 	pins := slices.Clone(c.Pinned)
 	slices.SortStableFunc(pins, func(x, y Pin) int {
@@ -179,6 +195,9 @@ func (c *Config) normalize() error {
 		if p.Host == "" {
 			p.Host = DefaultHost
 		}
+	}
+	if c.RefreshMinutes < 0 {
+		return errors.New("refresh_minutes must be positive")
 	}
 	for i, p := range c.Pinned {
 		if p.Owner == "" || p.Number <= 0 {

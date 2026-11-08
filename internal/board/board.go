@@ -3,6 +3,11 @@
 // items a view shows (by kind, scope, and filter text). The CLI
 // (`moonlink issue list`) and the TUI's item tabs both go through it, so they
 // always show the same items in the same order.
+//
+// A Snapshot (snapshot.go) holds the boards of every pinned project. Refresh
+// rebuilds it, keeping stale boards for projects that fail, and
+// LoadCache/SaveCache keep it in <user cache dir>/moonlink/snapshot.json
+// through app.System.
 package board
 
 import (
@@ -46,21 +51,6 @@ func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board
 		return Board{}, fmt.Errorf("load %s (profile %s): %w", ref, prof.Name, err)
 	}
 	return Board{Board: b, Profile: prof}, nil
-}
-
-// LoadPinned loads every pinned project's board, in cfg.PinsByOwner order.
-// A project that fails to load is left out and reported in errs, so the
-// others still show.
-func LoadPinned(ctx context.Context, a *app.App, cfg config.Config) (boards []Board, errs []error) {
-	for _, p := range cfg.PinsByOwner() {
-		b, err := Load(ctx, a, cfg, p.Ref())
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		boards = append(boards, b)
-	}
-	return boards, errs
 }
 
 // Query selects items for a view.

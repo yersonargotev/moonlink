@@ -20,10 +20,17 @@ import (
 // Epoch is the default time of the fake Clock: Monday 2026-01-05 09:00 UTC.
 var Epoch = time.Date(2026, time.January, 5, 9, 0, 0, 0, time.UTC)
 
-// Clock is a fixed, manually advanced clock.
+// Clock is a fixed, manually advanced clock. Timers from After fire when
+// Advance reaches their deadline.
 type Clock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu     sync.Mutex
+	now    time.Time
+	timers []timer
+}
+
+type timer struct {
+	at time.Time
+	ch chan time.Time
 }
 
 // NewClock returns a Clock fixed at t.
@@ -35,11 +42,57 @@ func (c *Clock) Now() time.Time {
 	return c.now
 }
 
-// Advance moves the clock forward by d.
+// After returns a channel that receives the time once Advance moves the
+// clock d past now.
+func (c *Clock) After(d time.Duration) <-chan time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch := make(chan time.Time, 1)
+	if d <= 0 {
+		ch <- c.now
+		return ch
+	}
+	c.timers = append(c.timers, timer{at: c.now.Add(d), ch: ch})
+	return ch
+}
+
+// Advance moves the clock forward by d and fires the timers now due.
 func (c *Clock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
+	pending := c.timers[:0]
+	for _, t := range c.timers {
+		if t.at.After(c.now) {
+			pending = append(pending, t)
+		} else {
+			t.ch <- c.now
+		}
+	}
+	c.timers = pending
+}
+
+// Timers is the number of pending timers.
+func (c *Clock) Timers() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.timers)
+}
+
+// WaitTimers waits until at least n timers are pending, so a test can
+// Advance only once the code under test is waiting. It fails the test after
+// two seconds.
+func (c *Clock) WaitTimers(t testing.TB, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+		got := c.Timers()
+		if got >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fake clock: %d timers pending, want %d", got, n)
+		}
+	}
 }
 
 // GitHub is an in-memory GitHub API. Feature tickets add state and methods.
@@ -53,6 +106,8 @@ type GitHub struct {
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
 	mutations []string
+	boardHold chan struct{} // while non-nil, Board waits for it to close
+	calls     int           // Board calls so far
 	changes   []StatusChange
 	changeErr error
 	hold      chan struct{}           // when set, SetItemStatus waits for it to close
@@ -129,6 +184,33 @@ func (g *GitHub) StatusChanges() []StatusChange {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return slices.Clone(g.changes)
+}
+
+// HoldBoards makes Board calls wait until release is called, simulating a slow
+// network. Calling release more than once is harmless.
+func (g *GitHub) HoldBoards() (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ch := make(chan struct{})
+	g.boardHold = ch
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			g.mu.Lock()
+			if g.boardHold == ch {
+				g.boardHold = nil
+			}
+			g.mu.Unlock()
+			close(ch)
+		})
+	}
+}
+
+// BoardCalls is the number of Board calls made so far.
+func (g *GitHub) BoardCalls() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.calls
 }
 
 type orgKey struct{ host, token, org string }
@@ -228,6 +310,13 @@ func (g *GitHub) SetBoard(host, token string, b app.Board) {
 }
 
 func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
+	g.mu.Lock()
+	g.calls++
+	hold := g.boardHold
+	g.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	b, ok := g.boards[boardKey{auth.Host, auth.Token, owner, number}]
@@ -450,6 +539,9 @@ func (s *System) Home() string { return s.home }
 
 // ConfigDir is <home>/.config.
 func (s *System) ConfigDir() string { return filepath.Join(s.home, ".config") }
+
+// CacheDir is <home>/.cache.
+func (s *System) CacheDir() string { return filepath.Join(s.home, ".cache") }
 
 // ReadFile reads from the real temp directory the System is rooted at.
 func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }

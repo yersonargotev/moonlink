@@ -52,6 +52,7 @@ func startPinned(t *testing.T) *teatest.TestModel {
 // startBoards starts the TUI with pinnedConfig, alice's gh token, and
 // boards for acme/12 (roadmapBoard) and acme/3 (no items). It returns the
 // fake System so tests can assert on the browser opener.
+// It waits for the startup refresh to finish.
 func startBoards(t *testing.T) (*teatest.TestModel, *fake.System) {
 	t.Helper()
 	tm, sys, _ := startBoardsGH(t)
@@ -62,13 +63,37 @@ func startBoards(t *testing.T) (*teatest.TestModel, *fake.System) {
 // on mutations.
 func startBoardsGH(t *testing.T) (*teatest.TestModel, *fake.System, *fake.GitHub) {
 	t.Helper()
+	sys := pinnedSystem(t, pinnedConfig)
+	gh := boardsGitHub()
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, "Updated 09:00")
+	return tm, sys, gh
+}
+
+// pinnedSystem is a fake System with config and alice's gh token.
+func pinnedSystem(t *testing.T, config string) *fake.System {
+	t.Helper()
 	sys := fake.NewSystem(t.TempDir())
-	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedConfig)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", config)
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
+	return sys
+}
+
+// boardsGitHub serves every project in pinnedConfig to alice: acme/12
+// (roadmapBoard), and acme/3 and alice/4 with no items.
+func boardsGitHub() *fake.GitHub {
 	gh := fake.NewGitHub()
 	gh.SetBoard("github.com", "tok-alice", roadmapBoard())
 	gh.SetBoard("github.com", "tok-alice", app.Board{Project: app.Project{ID: "PVT_3", Owner: "acme", Number: 3, Title: "Platform"}})
-	return startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))), sys, gh
+	gh.SetBoard("github.com", "tok-alice", app.Board{Project: app.Project{ID: "PVT_4", Owner: "alice", Number: 4, Title: "Reading list"}})
+	return gh
+}
+
+// waitText waits until text appears in the output.
+func waitText(t *testing.T, tm *teatest.TestModel, text string) {
+	t.Helper()
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(text)) },
+		teatest.WithDuration(2*time.Second))
 }
 
 // roadmapBoard is acme/12 for user alice: two issues assigned to her (one
@@ -125,9 +150,16 @@ func ctrlCAndGolden(t *testing.T, tm *teatest.TestModel) {
 	teatest.RequireEqualOutput(t, []byte(ansi.Strip(fm.View().Content)))
 }
 
+// newModel starts the TUI on a without waiting for anything.
+func newModel(t *testing.T, a *app.App) *teatest.TestModel {
+	t.Helper()
+	return teatest.NewTestModel(t, tui.New(a), teatest.WithInitialTermSize(100, 24))
+}
+
+// startApp starts the TUI on a and waits for its first frame.
 func startApp(t *testing.T, a *app.App) *teatest.TestModel {
 	t.Helper()
-	tm := teatest.NewTestModel(t, tui.New(a), teatest.WithInitialTermSize(100, 24))
+	tm := newModel(t, a)
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("Issues")) },
 		teatest.WithDuration(2*time.Second))
 	return tm
@@ -297,8 +329,7 @@ func TestBoardLoadFailureIsShownInTheList(t *testing.T) {
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
 	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys)))
 	press(tm, "\r")
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("not found")) },
-		teatest.WithDuration(2*time.Second))
+	waitText(t, tm, "Error: load") // in the list; the status line says "Refresh failed"
 	quitAndGolden(t, tm)
 }
 

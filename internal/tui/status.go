@@ -26,6 +26,7 @@ type statusPicker struct {
 // statusSetMsg reports the outcome of setting item (as it was before) to
 // opt on project ref.
 type statusSetMsg struct {
+	edit int // the optimistic edit showing opt
 	ref  string
 	item app.Item
 	opt  app.StatusOption
@@ -76,40 +77,22 @@ func (m Model) updatePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // setStatus shows it with opt at once and sets it on GitHub; statusSetMsg
 // confirms or reverts.
 func (m Model) setStatus(b board.Board, it app.Item, opt app.StatusOption) (Model, tea.Cmd) {
-	m.applyStatus(b.Ref(), it.ID, opt)
+	id := m.addEdit(b.Ref(), func(b board.Board) board.Board { return b.WithStatus(it.ID, opt) })
 	m.status = "Setting " + it.Key() + " to " + opt.Name + "…"
 	a := m.app
 	return m, func() tea.Msg {
 		err := board.SetStatus(context.Background(), a, b, it, opt)
-		return statusSetMsg{ref: b.Ref(), item: it, opt: opt, err: err}
+		return statusSetMsg{edit: id, ref: b.Ref(), item: it, opt: opt, err: err}
 	}
 }
 
 func (m *Model) statusSet(msg statusSetMsg) {
+	m.settleEdit(msg.edit, msg.err == nil) // a failure drops the edit, reverting it
 	if msg.err != nil {
-		m.applyStatus(msg.ref, msg.item.ID, app.StatusOption{ID: msg.item.StatusOptionID, Name: msg.item.Status})
 		m.status = "Error: " + msg.err.Error()
 		return
 	}
 	m.status = "Set " + msg.item.Key() + " to " + msg.opt.Name
-}
-
-// applyStatus shows item itemID of project ref with opt in every loaded
-// board of that project: the current board and Today's, which regroups.
-func (m *Model) applyStatus(ref, itemID string, opt app.StatusOption) {
-	if m.board != nil && m.board.Ref() == ref {
-		b := m.board.WithStatus(itemID, opt)
-		m.board = &b
-	}
-	if m.today != nil {
-		t := todayBoards{boards: slices.Clone(m.today.boards), errs: m.today.errs}
-		for i, b := range t.boards {
-			if b.Ref() == ref {
-				t.boards[i] = b.WithStatus(itemID, opt)
-			}
-		}
-		m.today = &t
-	}
 }
 
 // viewPicker renders the picker's options, scrolled to keep the cursor in

@@ -29,8 +29,8 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			boards, errs := board.LoadPinned(cmd.Context(), a, cfg)
-			s := today.Build(cfg, boards, a.Clock.Now(), board.Query{All: all})
+			snap, failed := board.Refresh(cmd.Context(), a, cfg, board.Snapshot{})
+			s := today.Build(cfg, snap.Boards, a.Clock.Now(), board.Query{All: all})
 			if asJSON {
 				err = writeTodayJSON(cmd.OutOrStdout(), s)
 			} else {
@@ -39,10 +39,12 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, e := range errs {
-				fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", e)
+			for _, p := range cfg.Pinned {
+				if e := failed[p.Ref()]; e != nil {
+					fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", e)
+				}
 			}
-			if len(errs) > 0 {
+			if len(failed) > 0 {
 				return exitCode(1)
 			}
 			return nil

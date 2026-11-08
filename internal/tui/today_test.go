@@ -19,12 +19,12 @@ const todayConfig = `profiles:
     user: alice
     organizations: [acme]
 pinned:
-  - owner: alice
-    number: 4
-    title: Reading list
   - owner: acme
     number: 12
     title: Roadmap
+  - owner: alice
+    number: 4
+    title: Reading list
 status_mapping:
   alice/4:
     Cooking: in_progress
@@ -64,36 +64,36 @@ func todayBoards() []app.Board {
 	}}
 }
 
-// startToday starts the TUI with todayConfig and boards, opens the Today
-// tab, and waits for it to load.
-func startToday(t *testing.T, boards []app.Board) (*teatest.TestModel, *fake.System, *fake.GitHub) {
+// startToday starts the TUI with todayConfig and boards, waits for the
+// startup refresh to show refreshed (the status line's "Updated" or
+// "Refresh failed"), and opens the Today tab.
+func startToday(t *testing.T, boards []app.Board, refreshed string) (*teatest.TestModel, *fake.System, *fake.GitHub) {
 	t.Helper()
-	sys := fake.NewSystem(t.TempDir())
-	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", todayConfig)
-	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
+	sys := pinnedSystem(t, todayConfig)
 	gh := fake.NewGitHub()
 	for _, b := range boards {
 		gh.SetBoard("github.com", "tok-alice", b)
 	}
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, refreshed)
 	press(tm, "3")
-	waitLoaded(t, tm)
+	waitText(t, tm, "Today · since")
 	return tm, sys, gh
 }
 
 func TestTodayTabGroupsMyItemsAcrossPinnedProjects(t *testing.T) {
-	tm, _, _ := startToday(t, todayBoards())
+	tm, _, _ := startToday(t, todayBoards(), "Updated 09:00")
 	quitAndGolden(t, tm)
 }
 
 func TestTodayTabMTogglesTheWholeProjects(t *testing.T) {
-	tm, _, _ := startToday(t, todayBoards())
+	tm, _, _ := startToday(t, todayBoards(), "Updated 09:00")
 	press(tm, "m")
 	quitAndGolden(t, tm)
 }
 
 func TestTodayJKMoveAcrossGroupsAndODetailFollow(t *testing.T) {
-	tm, sys, _ := startToday(t, todayBoards())
+	tm, sys, _ := startToday(t, todayBoards(), "Updated 09:00")
 	press(tm, "\tjjjo")
 	waitFor(t, tm, "Opened")
 
@@ -104,7 +104,7 @@ func TestTodayJKMoveAcrossGroupsAndODetailFollow(t *testing.T) {
 }
 
 func TestChangingStatusInTodayMovesTheItemToItsNewGroup(t *testing.T) {
-	tm, _, gh := startToday(t, todayBoards())
+	tm, _, gh := startToday(t, todayBoards(), "Updated 09:00")
 	press(tm, "\tsk\r") // acme/web#18: In Progress → Todo
 	waitFor(t, tm, "Set acme/web#18 to Todo")
 
@@ -119,6 +119,6 @@ func TestChangingStatusInTodayMovesTheItemToItsNewGroup(t *testing.T) {
 }
 
 func TestTodayShowsAProjectThatFailedToLoadAndTheRest(t *testing.T) {
-	tm, _, _ := startToday(t, todayBoards()[:1])
+	tm, _, _ := startToday(t, todayBoards()[:1], "Refresh failed")
 	quitAndGolden(t, tm)
 }

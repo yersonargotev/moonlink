@@ -10,47 +10,33 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
-// todayBoards are every pinned project's board, loaded through
-// board.LoadPinned when Today is first shown, and the pins that failed.
-type todayBoards struct {
-	boards []board.Board
-	errs   []error
-}
-
-// summary is the Today summary of the loaded boards for q, as of the
-// injected clock.
+// summary is the Today summary of the snapshot's boards (local edits
+// included, so a status change regroups at once) for q, as of the injected
+// clock.
 func (m Model) summary(q board.Query) today.Summary {
-	return today.Build(m.cfg, m.today.boards, m.app.Clock.Now(), q)
+	return today.Build(m.cfg, m.snap.Boards, m.app.Clock.Now(), q)
 }
 
 // viewToday renders the Today tab: each group under a "<title> (<count>)"
 // heading, one row per item (key, title, project, marker), over the detail
-// pane of the highlighted row.
+// pane of the highlighted row. Pins without a board yet show Loading… while
+// a refresh runs; pins whose last refresh failed show their error.
 func (m Model) viewToday(width, height int) string {
 	inner := width - 4
-	title := "Today"
-	tag := ""
-	if m.today != nil {
-		s := m.summary(m.query())
-		all := m.query()
-		all.All, all.Text = true, ""
-		title += " · since " + s.Since.Format("Mon Jan 2")
-		tag = m.tag(s.Count(), m.summary(all).Count())
+	s := m.summary(m.query())
+	all := m.query()
+	all.All, all.Text = true, ""
+	head := "Today · since " + s.Since.Format("Mon Jan 2")
+	lines := []string{headLine(head, m.tag(s.Count(), m.summary(all).Count()), inner)}
+	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
+		lines = append(lines, muted.Render("Loading…"))
 	}
-	lines := []string{headLine(title, tag, inner)}
-	if m.today == nil {
-		if m.todayLoading {
-			lines = append(lines, muted.Render("Loading…"))
-		} else {
-			lines = append(lines, muted.Render(tabs[tabToday].empty))
+	for _, p := range m.cfg.Pinned {
+		if err := m.failed[p.Ref()]; err != nil {
+			lines = append(lines, ansi.Truncate("Error: "+err.Error(), inner, "…"))
 		}
-		return m.viewList(width, height, lines, nil, 0)
-	}
-	for _, err := range m.today.errs {
-		lines = append(lines, ansi.Truncate("Error: "+err.Error(), inner, "…"))
 	}
 
-	s := m.summary(m.query())
 	sel := min(m.sel[tabToday], max(s.Count()-1, 0))
 	rows := todayRows(s.Rows(), sel, inner) // laid out together so columns align across groups
 	var body []string
@@ -69,8 +55,7 @@ func (m Model) viewToday(width, height int) string {
 }
 
 // todayRows lays rows out in columns: key, title, project, and marker
-// (styled like pull request states). sel is the highlighted row's index in
-// rows, possibly out of range.
+// (styled like pull request states). sel is the highlighted row's index.
 func todayRows(rows []today.Row, sel, width int) []string {
 	keyW, projW, markW := 0, 0, 0
 	for _, r := range rows {

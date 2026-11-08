@@ -1,7 +1,7 @@
 // Package today builds the Today summary: the user's items across loaded
 // project boards, grouped into In progress, Up next, and Done since
 // yesterday. The CLI (`moonlink today`) and the TUI's Today tab both build
-// it here from boards loaded by board.LoadPinned.
+// it here from the boards of a board.Snapshot (board.Refresh), in pin order.
 //
 // An open item goes to the group its project Status maps to (per-project
 // config overrides first, then the default names below); open items with an
