@@ -1,9 +1,12 @@
 // Package config loads MoonLink's YAML config from
 // <user config dir>/moonlink/config.yaml through the app.System port.
 //
-// Later tickets add fields (pinned projects, status mapping, refresh
-// interval, default scope) to Config; unknown keys are rejected so typos
-// surface early.
+// Later tickets add fields (status mapping, refresh interval, default scope)
+// to Config; unknown keys are rejected so typos surface early.
+//
+// MoonLink writes the file only through AddPin and RemovePin, which edit the
+// YAML node tree via app.System.WriteFile so the user's comments survive.
+// Follow the same edit pattern for any future config write.
 package config
 
 import (
@@ -12,6 +15,8 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -24,6 +29,23 @@ const DefaultHost = "github.com"
 // Config is the parsed config file.
 type Config struct {
 	Profiles []Profile `yaml:"profiles"`
+	Pinned   []Pin     `yaml:"pinned,omitempty"`
+}
+
+// Pin is a pinned project, shown in the TUI sidebar. Title is recorded at
+// pin time so the sidebar renders without a network call.
+type Pin struct {
+	Owner  string `yaml:"owner"`
+	Number int    `yaml:"number"`
+	Title  string `yaml:"title,omitempty"`
+}
+
+// Ref is the pin's "<owner>/<number>".
+func (p Pin) Ref() string { return fmt.Sprintf("%s/%d", p.Owner, p.Number) }
+
+// Is reports whether p names owner/number (owner compared case-insensitively).
+func (p Pin) Is(owner string, number int) bool {
+	return p.Number == number && strings.EqualFold(p.Owner, owner)
 }
 
 // Profile binds a host and a gh account to the organizations it owns.
@@ -33,6 +55,29 @@ type Profile struct {
 	Host          string   `yaml:"host"`
 	User          string   `yaml:"user"`
 	Organizations []string `yaml:"organizations"`
+}
+
+// Owners are the logins whose Projects the profile reaches: its
+// organizations, then its own user account, without duplicates.
+func (p Profile) Owners() []string {
+	var owners []string
+	for _, o := range append(slices.Clone(p.Organizations), p.User) {
+		if !slices.ContainsFunc(owners, func(s string) bool { return strings.EqualFold(s, o) }) {
+			owners = append(owners, o)
+		}
+	}
+	return owners
+}
+
+// ProfileFor returns the first profile whose Owners include owner
+// (logins compare case-insensitively, as on GitHub).
+func (c Config) ProfileFor(owner string) (Profile, bool) {
+	for _, p := range c.Profiles {
+		if slices.ContainsFunc(p.Owners(), func(s string) bool { return strings.EqualFold(s, owner) }) {
+			return p, true
+		}
+	}
+	return Profile{}, false
 }
 
 // Example is a minimal config file, shown when none exists.
@@ -102,5 +147,94 @@ func (c *Config) normalize() error {
 			p.Host = DefaultHost
 		}
 	}
+	for i, p := range c.Pinned {
+		if p.Owner == "" || p.Number <= 0 {
+			return fmt.Errorf("pinned %d: owner and a positive number are required", i+1)
+		}
+	}
 	return nil
+}
+
+// AddPin appends pin to the config file unless owner/number is already
+// pinned. It reports whether the file changed.
+func AddPin(sys app.System, pin Pin) (bool, error) {
+	c, err := Load(sys)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(c.Pinned, func(p Pin) bool { return p.Is(pin.Owner, pin.Number) }) {
+		return false, nil
+	}
+	return true, edit(sys, func(root *yaml.Node) error {
+		var n yaml.Node
+		if err := n.Encode(pin); err != nil {
+			return err
+		}
+		seq := pinnedNode(root)
+		seq.Style = 0 // block style, even if the user wrote `pinned: []`
+		seq.Content = append(seq.Content, &n)
+		return nil
+	})
+}
+
+// RemovePin removes owner/number from the config file's pins. It reports
+// whether the file changed.
+func RemovePin(sys app.System, owner string, number int) (bool, error) {
+	c, err := Load(sys)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(c.Pinned, func(p Pin) bool { return p.Is(owner, number) })
+	if i < 0 {
+		return false, nil
+	}
+	return true, edit(sys, func(root *yaml.Node) error {
+		seq := pinnedNode(root)
+		seq.Content = slices.Delete(seq.Content, i, i+1)
+		return nil
+	})
+}
+
+// edit rewrites the config file through its YAML node tree, so the user's
+// comments, key order, and unrelated values survive. Load must succeed first.
+func edit(sys app.System, change func(root *yaml.Node) error) error {
+	path := Path(sys)
+	data, err := sys.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+	if err := change(doc.Content[0]); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return err
+	}
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	return sys.WriteFile(path, buf.Bytes(), 0o600)
+}
+
+// pinnedNode returns the `pinned` sequence of the top-level mapping,
+// adding an empty one if absent.
+func pinnedNode(root *yaml.Node) *yaml.Node {
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "pinned" {
+			n := root.Content[i+1]
+			if n.Kind != yaml.SequenceNode { // `pinned:` with no value
+				*n = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+			}
+			return n
+		}
+	}
+	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pinned"}, seq)
+	return seq
 }

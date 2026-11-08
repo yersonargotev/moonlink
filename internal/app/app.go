@@ -23,6 +23,7 @@ package app
 
 import (
 	"context"
+	"io/fs"
 	"time"
 )
 
@@ -38,6 +39,20 @@ type GitHub interface {
 	// OrgAccess reports whether auth can read org's Projects, telling SAML
 	// SSO enforcement apart from other failures.
 	OrgAccess(ctx context.Context, auth Auth, org string) (OrgAccess, error)
+	// Projects lists every Project (v2) owned by owner, an organization or
+	// user login, that auth can read, including closed ones.
+	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
+}
+
+// Project is a GitHub Project (v2), owned by an organization or a user.
+// Owner and Number identify it on its host.
+type Project struct {
+	ID     string // node ID (PVT_...), needed by mutations
+	Owner  string
+	Number int
+	Title  string
+	URL    string
+	Closed bool
 }
 
 // Auth is who a GitHub request is made as: a host and that account's token.
@@ -67,6 +82,9 @@ type System interface {
 	// ReadFile reads the named file. A missing file yields an error
 	// matching fs.ErrNotExist.
 	ReadFile(name string) ([]byte, error)
+	// WriteFile replaces the named file with data, creating parent
+	// directories as needed. Production writes atomically (temp + rename).
+	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// Run executes an external command and returns its standard output.
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 }
