@@ -6,6 +6,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,9 +49,27 @@ func (c *Clock) Advance(d time.Duration) {
 type GitHub struct {
 	mu        sync.Mutex
 	orgAccess map[orgKey]app.OrgAccess
+	sshKeys   map[app.Auth][]app.SSHKey
 }
 
 type orgKey struct{ host, token, org string }
+
+// AddSSHKey registers key on the account of token on host.
+func (g *GitHub) AddSSHKey(host, token string, key app.SSHKey) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.sshKeys == nil {
+		g.sshKeys = map[app.Auth][]app.SSHKey{}
+	}
+	a := app.Auth{Host: host, Token: token}
+	g.sshKeys[a] = append(g.sshKeys[a], key)
+}
+
+func (g *GitHub) SSHKeys(_ context.Context, auth app.Auth) ([]app.SSHKey, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.sshKeys[auth]), nil
+}
 
 // NewGitHub returns an empty in-memory GitHub.
 func NewGitHub() *GitHub { return &GitHub{orgAccess: map[orgKey]app.OrgAccess{}} }
@@ -72,34 +91,40 @@ func (g *GitHub) OrgAccess(_ context.Context, auth app.Auth, org string) (app.Or
 	return app.OrgAccessNotFound, nil
 }
 
-// Command is one external command recorded by System.
-type Command struct {
-	Name string
-	Args []string
-}
-
-func (c Command) String() string { return strings.TrimSpace(c.Name + " " + strings.Join(c.Args, " ")) }
+// Command is one external command recorded by System. Commands run with Run
+// are recorded with only Name and Args.
+type Command = app.Command
 
 // Response is the scripted result of a command.
 type Response struct {
 	Stdout []byte
 	Err    error
+	// Effect, when set, runs before the command returns, to simulate what
+	// the command does (for example ssh-keygen creating key files). It may
+	// call Respond to change later answers.
+	Effect func()
 }
 
 // System is a temp-home filesystem plus a recording command runner. Commands
 // return the Response registered with Respond, or an error if none matches.
 type System struct {
-	home string
+	home     string
+	platform string
 
 	mu        sync.Mutex
 	commands  []Command
 	responses map[string]Response
 }
 
-// NewSystem returns a System rooted at home.
+// NewSystem returns a System rooted at home, on platform "linux".
 func NewSystem(home string) *System {
-	return &System{home: home, responses: map[string]Response{}}
+	return &System{home: home, platform: "linux", responses: map[string]Response{}}
 }
+
+// SetPlatform changes what Platform reports ("darwin", "linux", "windows").
+func (s *System) SetPlatform(p string) { s.platform = p }
+
+func (s *System) Platform() string { return s.platform }
 
 func (s *System) Home() string { return s.home }
 
@@ -108,6 +133,34 @@ func (s *System) ConfigDir() string { return filepath.Join(s.home, ".config") }
 
 // ReadFile reads from the real temp directory the System is rooted at.
 func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
+
+// SaveFile writes into the real temp directory the System is rooted at.
+func (s *System) SaveFile(name string, data []byte, perm fs.FileMode) error {
+	if err := s.inHome(name); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(name, data, perm)
+}
+
+// MkdirAll creates directories inside the temp home.
+func (s *System) MkdirAll(path string, perm fs.FileMode) error {
+	if err := s.inHome(path); err != nil {
+		return err
+	}
+	return os.MkdirAll(path, perm)
+}
+
+// inHome guards against a test writing outside its temp home.
+func (s *System) inHome(name string) error {
+	rel, err := filepath.Rel(s.home, name)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("fake: %s is outside the temp home %s", name, s.home)
+	}
+	return nil
+}
 
 // WriteFile creates name (and its parent directories) with data. It is a
 // test helper for seeding files, not part of the app.System port.
@@ -122,20 +175,28 @@ func (s *System) WriteFile(t testing.TB, name, data string) {
 }
 
 // Respond scripts the result of the exact command line, e.g. "gh auth status".
+// The command line never includes Command.Env.
 func (s *System) Respond(commandLine string, r Response) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.responses[commandLine] = r
 }
 
-func (s *System) Run(_ context.Context, name string, args ...string) ([]byte, error) {
+func (s *System) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return s.Exec(ctx, Command{Name: name, Args: args})
+}
+
+func (s *System) Exec(_ context.Context, c Command) ([]byte, error) {
+	c.Args, c.Env = slices.Clone(c.Args), slices.Clone(c.Env)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	c := Command{Name: name, Args: slices.Clone(args)}
 	s.commands = append(s.commands, c)
 	r, ok := s.responses[c.String()]
+	s.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("fake: no response scripted for %q", c.String())
+	}
+	if r.Effect != nil {
+		r.Effect()
 	}
 	return r.Stdout, r.Err
 }

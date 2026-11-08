@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,5 +73,56 @@ func TestOrgAccessReturnsOtherErrors(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "read:project") {
 		t.Fatalf("err = %v, want the scopes error", err)
+	}
+}
+
+// routes answers each request path with its canned JSON body and records
+// the requests it saw.
+type routes struct {
+	bodies map[string]string
+	seen   []string
+}
+
+func (r *routes) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.seen = append(r.seen, req.Header.Get("Authorization")+" "+req.URL.String())
+	body, ok := r.bodies[req.URL.Path]
+	status := 200
+	if !ok {
+		status, body = 404, `{"message":"Not Found"}`
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}, nil
+}
+
+func TestSSHKeysListsAuthenticationAndSigningKeys(t *testing.T) {
+	rt := &routes{bodies: map[string]string{
+		"/api/v3/user/keys":             `[{"id":1,"key":"ssh-ed25519 AAAAauth","title":"laptop"}]`,
+		"/api/v3/user/ssh_signing_keys": `[{"id":2,"key":"ssh-ed25519 AAAAsign","title":"laptop"}]`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.SSHKeys(context.Background(), app.Auth{Host: "ghe.example.com", Token: "tok-1"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []app.SSHKey{
+		{Key: "ssh-ed25519 AAAAauth", Type: app.SSHKeyAuthentication},
+		{Key: "ssh-ed25519 AAAAsign", Type: app.SSHKeySigning},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("SSHKeys = %v, want %v", got, want)
+	}
+	if len(rt.seen) != 2 {
+		t.Fatalf("requests = %v, want 2", rt.seen)
+	}
+	for _, s := range rt.seen {
+		if !strings.HasPrefix(s, "token tok-1 https://ghe.example.com/api/v3/user/") {
+			t.Errorf("request %q, want it authenticated to the enterprise host", s)
+		}
 	}
 }
