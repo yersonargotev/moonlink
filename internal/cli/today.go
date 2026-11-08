@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"text/tabwriter"
@@ -109,7 +108,5 @@ func writeTodayJSON(w io.Writer, s today.Summary) error {
 		}
 		out.Groups = append(out.Groups, todayGroup{ID: string(g.ID), Title: g.Title, Count: len(items), Items: items})
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	return writeJSON(w, out)
 }

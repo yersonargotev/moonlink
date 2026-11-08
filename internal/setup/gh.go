@@ -9,7 +9,6 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/doctor"
 	"github.com/moonlink-cli/moonlink/internal/gh"
 )
 
@@ -65,11 +64,7 @@ func Auth(ctx context.Context, s *Session, p config.Profile) (bool, error) {
 		return false, err
 	}
 	if acct == nil || !acct.OK {
-		_, err := s.Do(ctx, fmt.Sprintf("log in to %s with MoonLink's scopes (sign in as %s in the browser)", p.Host, p.User), app.Command{
-			Name:        "gh",
-			Args:        []string{"auth", "login", "-h", p.Host, "-p", "ssh", "--skip-ssh-key", "-w", "-s", strings.Join(gh.RequiredScopes, ",")},
-			Interactive: true,
-		})
+		_, err := s.Do(ctx, fmt.Sprintf("log in to %s with MoonLink's scopes (sign in as %s in the browser)", p.Host, p.User), gh.LoginCommand(p.Host))
 		if err != nil {
 			return false, err
 		}
@@ -154,7 +149,7 @@ func sso(ctx context.Context, s *Session, p config.Profile, active string) (bool
 // host. Otherwise it prints the switch, refresh, and switch-back commands
 // for the user and reports false.
 func refresh(ctx context.Context, s *Session, p config.Profile, active, what string, extra ...string) (bool, error) {
-	cmds := doctor.RefreshCommands(p, active, extra...)
+	cmds := gh.RefreshCommands(p.Host, p.User, active, extra...)
 	if len(cmds) == 1 {
 		args := append([]string{"auth", "refresh", "-h", p.Host}, extra...)
 		if _, err := s.Do(ctx, what, app.Command{Name: "gh", Args: args, Interactive: true}); err != nil {

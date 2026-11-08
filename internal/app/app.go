@@ -25,6 +25,8 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -155,6 +157,36 @@ type Item struct {
 
 // Key is the item's "<owner>/<repo>#<number>".
 func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }
+
+// ParseItemRef parses an item Key, "<owner>/<repo>#<number>", into repo
+// ("<owner>/<repo>") and number.
+func ParseItemRef(ref string) (repo string, number int, err error) {
+	repo, num, ok := strings.Cut(ref, "#")
+	owner, name, slash := strings.Cut(repo, "/")
+	n, convErr := strconv.Atoi(num)
+	if !ok || !slash || owner == "" || name == "" || strings.Contains(name, "/") || convErr != nil || n <= 0 {
+		return "", 0, fmt.Errorf("invalid item %q: want <owner>/<repo>#<number>, e.g. acme/web#18", ref)
+	}
+	return repo, n, nil
+}
+
+// AssignedTo reports whether login is among the assignees. Logins compare
+// case-insensitively, as on GitHub.
+func (i Item) AssignedTo(login string) bool {
+	return slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, login) })
+}
+
+// NoStatus is how an unset project Status is shown to people.
+const NoStatus = "No status"
+
+// StatusLabel is the project Status as shown to people: its name, or
+// NoStatus when unset.
+func (i Item) StatusLabel() string {
+	if i.Status == "" {
+		return NoStatus
+	}
+	return i.Status
+}
 
 // StateLabel is the state as shown to people: "draft" for an open draft pull
 // request, otherwise the State ("open", "closed", "merged").

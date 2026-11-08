@@ -3,8 +3,8 @@
 //
 // Doctor only reads: it runs `gh --version`, `gh auth status --json hosts`,
 // and `gh auth token -u <user> --hostname <host>`, plus read-only GitHub API
-// calls. Failed checks carry the exact commands that fix them. Setup shares
-// RefreshCommands and ends with a doctor Run.
+// calls. Failed checks carry the exact commands that fix them. Setup ends
+// with a doctor Run.
 package doctor
 
 import (
@@ -111,7 +111,7 @@ func checkProfile(ctx context.Context, a *app.App, p config.Profile, version str
 	}
 	checks = append(checks, Check{ID: CheckGHInstalled, Status: Pass, Detail: version})
 
-	login := loginCommand(p.Host)
+	login := gh.LoginCommand(p.Host).String()
 	if statusErr != nil {
 		checks = append(checks, Check{ID: CheckLoggedIn, Status: Fail, Detail: statusErr.Error()})
 		return skipRest("auth status unavailable")
@@ -144,7 +144,7 @@ func checkProfile(ctx context.Context, a *app.App, p config.Profile, version str
 		checks = append(checks, Check{
 			ID: CheckScopes, Status: Fail,
 			Detail: "missing " + strings.Join(missing, ", "),
-			Fix:    RefreshCommands(p, active, "-s", strings.Join(missing, ",")),
+			Fix:    gh.RefreshCommands(p.Host, p.User, active, "-s", strings.Join(missing, ",")),
 		})
 	} else {
 		checks = append(checks, Check{ID: CheckScopes, Status: Pass, Detail: strings.Join(gh.RequiredScopes, ", ")})
@@ -168,7 +168,7 @@ func checkSSO(ctx context.Context, a *app.App, auth app.Auth, p config.Profile, 
 	case access == app.OrgAccessSSORequired:
 		c.Status = Fail
 		c.Detail = fmt.Sprintf("token not authorized for SAML SSO; sign in at https://%s/orgs/%s/sso, then re-authorize gh", p.Host, org)
-		c.Fix = RefreshCommands(p, active)
+		c.Fix = gh.RefreshCommands(p.Host, p.User, active)
 	default:
 		c.Status, c.Detail = Fail, fmt.Sprintf("organization %s not found or not visible to %s", org, p.User)
 	}
@@ -187,24 +187,4 @@ func findAccount(accts []gh.Account, user string) (acct gh.Account, active strin
 		}
 	}
 	return acct, active, found
-}
-
-func loginCommand(host string) string {
-	return fmt.Sprintf("gh auth login -h %s -s %s", host, strings.Join(gh.RequiredScopes, ","))
-}
-
-// RefreshCommands returns the commands that run `gh auth refresh` for p.
-// gh refreshes only the active account and MoonLink never switches
-// accounts itself, so for an inactive account the user is told to switch,
-// refresh, and switch back.
-func RefreshCommands(p config.Profile, active string, extra ...string) []string {
-	refresh := strings.TrimSpace(fmt.Sprintf("gh auth refresh -h %s %s", p.Host, strings.Join(extra, " ")))
-	if active == "" || strings.EqualFold(active, p.User) {
-		return []string{refresh}
-	}
-	return []string{
-		fmt.Sprintf("gh auth switch -h %s -u %s", p.Host, p.User),
-		refresh,
-		fmt.Sprintf("gh auth switch -h %s -u %s", p.Host, active),
-	}
 }

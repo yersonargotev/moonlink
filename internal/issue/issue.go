@@ -9,30 +9,16 @@ package issue
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/project"
+	"github.com/moonlink-cli/moonlink/internal/gh"
 )
-
-// ParseRef parses "<owner>/<repo>#<number>" into repo ("<owner>/<repo>")
-// and number.
-func ParseRef(ref string) (repo string, number int, err error) {
-	repo, num, ok := strings.Cut(ref, "#")
-	owner, name, slash := strings.Cut(repo, "/")
-	n, convErr := strconv.Atoi(num)
-	if !ok || !slash || owner == "" || name == "" || strings.Contains(name, "/") || convErr != nil || n <= 0 {
-		return "", 0, fmt.Errorf("invalid issue %q: want <owner>/<repo>#<number>, e.g. acme/web#18", ref)
-	}
-	return repo, n, nil
-}
 
 // Get fetches issue ref as the profile that owns its repository.
 func Get(ctx context.Context, a *app.App, cfg config.Config, ref string) (app.Item, error) {
-	repo, number, err := ParseRef(ref)
+	repo, number, err := app.ParseItemRef(ref)
 	if err != nil {
 		return app.Item{}, err
 	}
@@ -65,7 +51,7 @@ func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, use
 	if user == "" {
 		user = prof.User
 	}
-	if slices.ContainsFunc(it.Assignees, func(l string) bool { return strings.EqualFold(l, user) }) {
+	if it.AssignedTo(user) {
 		return Assignment{Item: it, User: user}, nil
 	}
 	assignees, err := a.GitHub.AddAssignee(ctx, auth, it.ContentID, user)
@@ -97,10 +83,5 @@ func Comment(ctx context.Context, a *app.App, cfg config.Config, it app.Item, bo
 // authFor picks the profile whose owners include repo's owner and its token.
 func authFor(ctx context.Context, a *app.App, cfg config.Config, repo string) (config.Profile, app.Auth, error) {
 	owner, _, _ := strings.Cut(repo, "/")
-	prof, ok := cfg.ProfileFor(owner)
-	if !ok {
-		return config.Profile{}, app.Auth{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(a.System))
-	}
-	auth, err := project.Auth(ctx, a, prof)
-	return prof, auth, err
+	return gh.AuthFor(ctx, a.System, cfg, owner)
 }

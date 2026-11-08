@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,11 +54,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
 				return err
 			}
-			from := it.Status
-			if from == "" {
-				from = "No status"
-			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), from, opt.Name)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), it.StatusLabel(), opt.Name)
 			return err
 		},
 	}
@@ -95,9 +90,7 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if asJSON {
-				enc := json.NewEncoder(out)
-				enc.SetIndent("", "  ")
-				if jerr := enc.Encode(toListed(b, it)); jerr != nil {
+				if jerr := writeJSON(out, toListed(b, it)); jerr != nil {
 					return jerr
 				}
 			} else {
@@ -187,9 +180,7 @@ func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
 	for _, it := range items {
 		list = append(list, toListed(b, it))
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(list)
+	return writeJSON(w, list)
 }
 
 func toListed(b board.Board, it app.Item) listedItem {

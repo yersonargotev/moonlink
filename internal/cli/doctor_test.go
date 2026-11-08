@@ -180,7 +180,7 @@ func TestDoctorReportsLoggedOutAccountAndUnauthorizedSSO(t *testing.T) {
 	}
 	for _, want := range []string{
 		"✗ logged in: alice is not logged in to github.com",
-		"run: gh auth login -h github.com -s repo,read:org,project,admin:public_key,admin:ssh_signing_key",
+		"run: gh auth login -h github.com -p ssh --skip-ssh-key -w -s repo,read:org,project,admin:public_key,admin:ssh_signing_key",
 		"✓ SSO acme: authorized",
 		"✗ SSO acme-oss: token not authorized for SAML SSO; sign in at https://github.com/orgs/acme-oss/sso",
 		"run: gh auth refresh -h github.com\n",

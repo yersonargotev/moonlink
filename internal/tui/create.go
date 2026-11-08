@@ -218,7 +218,7 @@ func (m Model) viewCreate(width, height int) string {
 	}
 	status := f.statuses[f.status]
 	if status == "" {
-		status = "No status"
+		status = app.NoStatus
 	}
 	f.title.SetWidth(inner - 12)
 	f.body.SetWidth(inner - 10)

@@ -208,10 +208,6 @@ func plural(n int, noun string) string {
 // count, project, repo, assignees, and linked branches and pull requests. A
 // pull request shows its author in place of linked pull requests.
 func (m Model) viewDetail(b board.Board, it app.Item, width int) string {
-	status := it.Status
-	if status == "" {
-		status = "No status"
-	}
 	prs := make([]string, 0, len(it.PullRequests))
 	for _, p := range it.PullRequests {
 		prs = append(prs, p.Key())
@@ -229,7 +225,7 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) string {
 	}
 	lines := []string{
 		heading.Render(it.Title),
-		strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "),
+		strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "),
 		field("Project", []string{b.Ref() + " " + b.Project.Title}),
 		field("Repo", []string{it.Repo}),
 		field("Assignees", it.Assignees),

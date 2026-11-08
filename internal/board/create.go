@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/project"
+	"github.com/moonlink-cli/moonlink/internal/gh"
 )
 
 // IssueDraft is what Create needs: a repository already in the project
@@ -64,7 +64,7 @@ func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, e
 			return app.Item{}, err
 		}
 	}
-	auth, err := project.Auth(ctx, a, b.Profile)
+	auth, err := gh.Auth(ctx, a.System, b.Profile)
 	if err != nil {
 		return app.Item{}, err
 	}
@@ -76,8 +76,7 @@ func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, e
 		return it, &PartialError{Issue: it, Step: "add it to " + b.Ref(), Err: err}
 	}
 	if option.ID != "" {
-		c := app.StatusChange{ProjectID: b.Project.ID, ItemID: it.ID, FieldID: b.Status.ID, OptionID: option.ID}
-		if err := a.GitHub.SetItemStatus(ctx, auth, c); err != nil {
+		if err := a.GitHub.SetItemStatus(ctx, auth, b.statusChange(it.ID, option)); err != nil {
 			return it, &PartialError{Issue: it, Step: "set its status to " + option.Name, Err: err}
 		}
 		it.Status, it.StatusOptionID = option.Name, option.ID
