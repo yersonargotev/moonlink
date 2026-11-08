@@ -178,6 +178,27 @@ func TestTodayDoneSinceYesterdayFollowsTheClock(t *testing.T) {
 	}
 }
 
+// An open item whose Status maps to done counts as done since yesterday
+// only when it was updated since then.
+func TestTodayOpenItemsWithADoneStatusNeedARecentUpdate(t *testing.T) {
+	a := todayApp(t, "")
+	b := todayBoard()
+	mine := []string{"alice-acme"}
+	b.Items = append(b.Items,
+		app.Item{ID: "PVTI_10", Kind: app.KindIssue, Repo: "acme/web", Number: 40, Title: "Moved to Done Sunday",
+			State: app.StateOpen, Status: "Done", Assignees: mine, UpdatedAt: at(4, 10)},
+		app.Item{ID: "PVTI_11", Kind: app.KindIssue, Repo: "acme/web", Number: 41, Title: "Done for a week",
+			State: app.StateOpen, Status: "Done", Assignees: mine, UpdatedAt: at(3, 23)},
+	)
+	a.GitHub.(*fake.GitHub).SetBoard("github.com", "tok-acme", b)
+
+	got := runToday(t, a)
+
+	if g, want := groupKeys(got)[2], "done 3: acme/api#2 done, acme/api#19 merged, acme/web#40 Done"; g != want {
+		t.Fatalf("done = %q, want %q", g, want)
+	}
+}
+
 func TestTodayAllIncludesOtherPeoplesItems(t *testing.T) {
 	got := runToday(t, todayApp(t, ""), "--all")
 
