@@ -52,6 +52,7 @@ type GitHub struct {
 	projects  map[orgKey][]app.Project
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
+	mutations []string
 }
 
 type orgKey struct{ host, token, org string }
@@ -156,6 +157,88 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	}
 	b.Items = slices.Clone(b.Items)
 	return b, nil
+}
+
+// Issue finds the issue among the boards scripted for token on host.
+func (g *GitHub) Issue(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for k, b := range g.boards {
+		if k.host != auth.Host || k.token != auth.Token {
+			continue
+		}
+		for _, it := range b.Items {
+			if it.Kind == app.KindIssue && it.Repo == repo && it.Number == number {
+				it.ID, it.Status, it.StatusOptionID = "", "", ""
+				return it, nil
+			}
+		}
+	}
+	return app.Item{}, fmt.Errorf("fake: issue %s#%d not found on %s for this token", repo, number, auth.Host)
+}
+
+// AddAssignee adds login to the assignees of content contentID in every
+// board scripted for token on host, so later reads reflect it.
+func (g *GitHub) AddAssignee(_ context.Context, auth app.Auth, contentID, login string) ([]string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mutations = append(g.mutations, fmt.Sprintf("%s AddAssignee %s %s", auth.Token, contentID, login))
+	var assignees []string
+	found := g.updateContent(auth, contentID, func(it *app.Item) {
+		if !slices.Contains(it.Assignees, login) {
+			it.Assignees = append(slices.Clone(it.Assignees), login)
+		}
+		assignees = slices.Clone(it.Assignees)
+	})
+	if !found {
+		return nil, fmt.Errorf("fake: %s not found on %s for this token", contentID, auth.Host)
+	}
+	return assignees, nil
+}
+
+// AddComment counts a comment on content contentID in every board scripted
+// for token on host and returns "<item URL>#issuecomment-<new count>".
+func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mutations = append(g.mutations, fmt.Sprintf("%s AddComment %s %q", auth.Token, contentID, body))
+	var url string
+	found := g.updateContent(auth, contentID, func(it *app.Item) {
+		it.Comments++
+		url = fmt.Sprintf("%s#issuecomment-%d", it.URL, it.Comments)
+	})
+	if !found {
+		return "", fmt.Errorf("fake: %s not found on %s for this token", contentID, auth.Host)
+	}
+	return url, nil
+}
+
+// updateContent applies f to every item with contentID in the boards
+// scripted for auth and reports whether there was one.
+func (g *GitHub) updateContent(auth app.Auth, contentID string, f func(*app.Item)) bool {
+	found := false
+	for k, b := range g.boards {
+		if k.host != auth.Host || k.token != auth.Token {
+			continue
+		}
+		b.Items = slices.Clone(b.Items)
+		for i := range b.Items {
+			if b.Items[i].ContentID == contentID {
+				f(&b.Items[i])
+				found = true
+			}
+		}
+		g.boards[k] = b
+	}
+	return found
+}
+
+// Mutations lists every mutation call so far, in order, as
+// "<token> <Method> <args...>".
+func (g *GitHub) Mutations() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.mutations)
 }
 
 // Response is the scripted result of a command.
