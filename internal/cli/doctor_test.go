@@ -1,0 +1,295 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/cli"
+	"github.com/moonlink-cli/moonlink/internal/fake"
+)
+
+func runApp(t *testing.T, a *app.App, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code = cli.Run(context.Background(), a, args, strings.NewReader(""), &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+const twoProfilesConfig = `profiles:
+  - name: personal
+    user: alice
+    organizations: [alice-labs]
+  - name: work
+    host: github.com
+    user: alice-acme
+    organizations: [acme, acme-oss]
+`
+
+const allScopes = "admin:public_key, admin:ssh_signing_key, gist, project, read:org, repo"
+
+// healthyMachine scripts gh for two accounts on github.com (alice active)
+// with every required scope, and grants each org only to its own token.
+func healthyMachine(t *testing.T) (*fake.System, *fake.GitHub) {
+	t.Helper()
+	sys := fake.NewSystem(t.TempDir())
+	sys.WriteFile(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig)
+	sys.Respond("gh --version", fake.Response{Stdout: []byte("gh version 2.103.3 (2026-10-20)\n")})
+	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(allScopes, allScopes))})
+	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
+	sys.Respond("gh auth token -u alice-acme --hostname github.com", fake.Response{Stdout: []byte("tok-acme\n")})
+
+	gh := fake.NewGitHub()
+	gh.SetOrgAccess("github.com", "tok-alice", "alice-labs", app.OrgAccessOK)
+	gh.SetOrgAccess("github.com", "tok-acme", "acme", app.OrgAccessOK)
+	gh.SetOrgAccess("github.com", "tok-acme", "acme-oss", app.OrgAccessOK)
+	return sys, gh
+}
+
+func authStatus(aliceScopes, acmeScopes string) string {
+	return `{"hosts":{"github.com":[
+  {"active":true,"host":"github.com","login":"alice","scopes":"` + aliceScopes + `","state":"success","tokenSource":"keyring"},
+  {"active":false,"host":"github.com","login":"alice-acme","scopes":"` + acmeScopes + `","state":"success","tokenSource":"keyring"}]}}`
+}
+
+type jsonReport struct {
+	OK       bool `json:"ok"`
+	Profiles []struct {
+		Name   string `json:"name"`
+		Host   string `json:"host"`
+		User   string `json:"user"`
+		OK     bool   `json:"ok"`
+		Checks []struct {
+			ID     string   `json:"id"`
+			Org    string   `json:"org"`
+			Status string   `json:"status"`
+			Detail string   `json:"detail"`
+			Fix    []string `json:"fix"`
+		} `json:"checks"`
+	} `json:"profiles"`
+}
+
+func doctorJSON(t *testing.T, a *app.App) (int, jsonReport) {
+	t.Helper()
+	code, out, errOut := runApp(t, a, "doctor", "--json")
+	var r jsonReport
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatalf("stdout is not JSON: %v\nstdout: %s\nstderr: %s", err, out, errOut)
+	}
+	return code, r
+}
+
+func TestDoctorJSONPassesHealthyProfilesOnSameHost(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, r := doctorJSON(t, a)
+
+	if code != 0 || !r.OK {
+		t.Fatalf("code=%d ok=%v, want 0/true: %+v", code, r.OK, r)
+	}
+	type row struct{ profile, id, org, status string }
+	var got []row
+	for _, p := range r.Profiles {
+		for _, c := range p.Checks {
+			got = append(got, row{p.Name, c.ID, c.Org, c.Status})
+		}
+	}
+	want := []row{
+		{"personal", "gh_installed", "", "pass"},
+		{"personal", "logged_in", "", "pass"},
+		{"personal", "scopes", "", "pass"},
+		{"personal", "sso", "alice-labs", "pass"},
+		{"work", "gh_installed", "", "pass"},
+		{"work", "logged_in", "", "pass"},
+		{"work", "scopes", "", "pass"},
+		{"work", "sso", "acme", "pass"},
+		{"work", "sso", "acme-oss", "pass"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("checks =\n%v\nwant\n%v", got, want)
+	}
+	if r.Profiles[0].Host != "github.com" || r.Profiles[1].User != "alice-acme" {
+		t.Errorf("profile identity wrong: %+v", r.Profiles)
+	}
+}
+
+func TestDoctorWithoutConfigExplainsWhereToCreateIt(t *testing.T) {
+	sys := fake.NewSystem(t.TempDir())
+	a := fake.NewApp(t, fake.WithSystem(sys))
+
+	code, _, errOut := runApp(t, a, "doctor")
+
+	if code == 0 {
+		t.Fatal("exit code 0, want non-zero")
+	}
+	for _, want := range []string{sys.ConfigDir() + "/moonlink/config.yaml", "profiles:"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr = %q, want it to mention %q", errOut, want)
+		}
+	}
+}
+
+func TestDoctorReportsMissingGhWithInstallCommand(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Respond("gh --version", fake.Response{Err: fmt.Errorf("gh --version: %w", exec.ErrNotFound)})
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, _ := runApp(t, a, "doctor")
+
+	if code == 0 {
+		t.Fatal("exit code 0, want non-zero")
+	}
+	for _, want := range []string{
+		"personal (alice on github.com)",
+		"✗ gh installed",
+		"run: brew install gh",
+		"- logged in",
+		"- SSO acme",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
+	}
+	if got := sys.Commands(); len(got) != 1 {
+		t.Errorf("ran %v, want only gh --version", got)
+	}
+}
+
+func TestDoctorReportsLoggedOutAccountAndUnauthorizedSSO(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(`{"hosts":{"github.com":[
+  {"active":true,"host":"github.com","login":"alice-acme","scopes":"` + allScopes + `","state":"success"}]}}`)})
+	gh.SetOrgAccess("github.com", "tok-acme", "acme-oss", app.OrgAccessSSORequired)
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, _ := runApp(t, a, "doctor")
+
+	if code == 0 {
+		t.Fatal("exit code 0, want non-zero")
+	}
+	for _, want := range []string{
+		"✗ logged in: alice is not logged in to github.com",
+		"run: gh auth login -h github.com -s repo,read:org,project,admin:public_key,admin:ssh_signing_key",
+		"✓ SSO acme: authorized",
+		"✗ SSO acme-oss: token not authorized for SAML SSO; sign in at https://github.com/orgs/acme-oss/sso",
+		"run: gh auth refresh -h github.com\n",
+		"Some checks failed.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestDoctorPrintsChecklistPerProfile(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, errOut := runApp(t, a, "doctor")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	want := `personal (alice on github.com)
+  ✓ gh installed: gh version 2.103.3 (2026-10-20)
+  ✓ logged in: alice on github.com
+  ✓ scopes: repo, read:org, project, admin:public_key, admin:ssh_signing_key
+  ✓ SSO alice-labs: authorized
+
+work (alice-acme on github.com)
+  ✓ gh installed: gh version 2.103.3 (2026-10-20)
+  ✓ logged in: alice-acme on github.com
+  ✓ scopes: repo, read:org, project, admin:public_key, admin:ssh_signing_key
+  ✓ SSO acme: authorized
+  ✓ SSO acme-oss: authorized
+
+All checks passed.
+`
+	if out != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
+	}
+}
+
+func TestDoctorMakesNoWritesAndRunsOnlyReadOnlyCommands(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus("repo", "repo"))})
+	gh.SetOrgAccess("github.com", "tok-acme", "acme", app.OrgAccessSSORequired)
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+	before := snapshot(t, sys.Home())
+
+	runApp(t, a, "doctor")
+	runApp(t, a, "doctor", "--json")
+
+	readOnly := []string{
+		"gh --version",
+		"gh auth status --json hosts",
+		"gh auth token -u alice --hostname github.com",
+		"gh auth token -u alice-acme --hostname github.com",
+	}
+	for _, c := range sys.Commands() {
+		if !slices.Contains(readOnly, c.String()) {
+			t.Errorf("doctor ran %q, which is not a known read-only command", c)
+		}
+	}
+	if after := snapshot(t, sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("home changed:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+// snapshot maps every file under root to its contents.
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		files[path] = string(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestDoctorReportsMissingScopesWithFixForActiveAndInactiveAccounts(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(
+		"gist, read:org, repo",
+		"admin:public_key, gist, project, read:org, repo",
+	))})
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, r := doctorJSON(t, a)
+
+	if code == 0 || r.OK {
+		t.Fatalf("code=%d ok=%v, want non-zero/false", code, r.OK)
+	}
+	personal := r.Profiles[0].Checks[2]
+	wantPersonal := []string{"gh auth refresh -h github.com -s project,admin:public_key,admin:ssh_signing_key"}
+	if personal.ID != "scopes" || personal.Status != "fail" || !slices.Equal(personal.Fix, wantPersonal) {
+		t.Errorf("active account scopes check = %+v, want fail with fix %q", personal, wantPersonal)
+	}
+	work := r.Profiles[1].Checks[2]
+	wantWork := []string{
+		"gh auth switch -h github.com -u alice-acme",
+		"gh auth refresh -h github.com -s admin:ssh_signing_key",
+		"gh auth switch -h github.com -u alice",
+	}
+	if work.ID != "scopes" || work.Status != "fail" || !slices.Equal(work.Fix, wantWork) {
+		t.Errorf("inactive account scopes check = %+v, want fail with fix %q", work, wantWork)
+	}
+}

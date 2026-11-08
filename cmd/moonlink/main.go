@@ -10,6 +10,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/cli"
+	"github.com/moonlink-cli/moonlink/internal/github"
 	"github.com/moonlink-cli/moonlink/internal/system"
 )
 
@@ -19,10 +20,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	a := app.New(app.Deps{
-		GitHub: nil, // the go-gh adapter is wired once the port gains methods
-		System: system.NewOS(home),
+		GitHub: github.New(),
+		System: system.NewOS(home, configDir),
 		Clock:  system.Clock{},
 	})
 	code := cli.Run(ctx, a, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)

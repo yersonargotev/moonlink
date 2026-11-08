@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -13,13 +14,19 @@ import (
 
 // OS is the real machine.
 type OS struct {
-	home string
+	home      string
+	configDir string
 }
 
-// NewOS returns an OS whose file access is rooted at home.
-func NewOS(home string) *OS { return &OS{home: home} }
+// NewOS returns an OS whose file access is rooted at home, with the user
+// config directory at configDir.
+func NewOS(home, configDir string) *OS { return &OS{home: home, configDir: configDir} }
 
 func (o *OS) Home() string { return o.home }
+
+func (o *OS) ConfigDir() string { return o.configDir }
+
+func (o *OS) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
 
 func (o *OS) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	var stderr bytes.Buffer

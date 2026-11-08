@@ -31,8 +31,29 @@ import (
 var Version = "dev"
 
 // GitHub is the port to the GitHub API (projects, items, pull requests,
-// mutations). It has no methods yet; feature tickets add them as needed.
-type GitHub interface{}
+// mutations). Every call names the Auth it is made as, so each request uses
+// the token of the profile that owns the organization. Feature tickets add
+// methods as needed.
+type GitHub interface {
+	// OrgAccess reports whether auth can read org's Projects, telling SAML
+	// SSO enforcement apart from other failures.
+	OrgAccess(ctx context.Context, auth Auth, org string) (OrgAccess, error)
+}
+
+// Auth is who a GitHub request is made as: a host and that account's token.
+type Auth struct {
+	Host  string
+	Token string
+}
+
+// OrgAccess is the outcome of GitHub.OrgAccess.
+type OrgAccess string
+
+const (
+	OrgAccessOK          OrgAccess = "ok"
+	OrgAccessSSORequired OrgAccess = "sso_required" // token not authorized for the org's SAML SSO
+	OrgAccessNotFound    OrgAccess = "not_found"    // no such org, or not visible to the token
+)
 
 // System is the port to the local machine: a filesystem rooted at a
 // configurable home directory and a runner for external commands
@@ -40,6 +61,12 @@ type GitHub interface{}
 type System interface {
 	// Home is the user's home directory. All file access is rooted here.
 	Home() string
+	// ConfigDir is the user config directory (os.UserConfigDir in
+	// production). MoonLink's config lives in ConfigDir()/moonlink.
+	ConfigDir() string
+	// ReadFile reads the named file. A missing file yields an error
+	// matching fs.ErrNotExist.
+	ReadFile(name string) ([]byte, error)
 	// Run executes an external command and returns its standard output.
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 }
