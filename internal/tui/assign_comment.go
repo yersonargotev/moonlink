@@ -13,6 +13,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/issue"
+	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
 // composerHeight is the textarea's height inside the detail pane, leaving
@@ -44,17 +45,18 @@ func newComposer() textarea.Model {
 	return ta
 }
 
-// assign assigns the owning profile's user to it through the domain layer.
-func (m Model) assign(it app.Item) tea.Cmd {
-	a, cfg, ref := m.app, m.cfg, m.boardRef()
+// assign assigns the owning profile's user to row r's item through the
+// domain layer.
+func (m Model) assign(r today.Row) tea.Cmd {
+	a, cfg, ref, it := m.app, m.cfg, r.Board.Ref(), r.Item
 	return func() tea.Msg {
 		res, err := issue.Assign(context.Background(), a, cfg, it, "")
 		return assignedMsg{ref: ref, key: it.Key(), res: res, err: err}
 	}
 }
 
-func (m Model) comment(it app.Item, body string) tea.Cmd {
-	a, cfg, ref := m.app, m.cfg, m.boardRef()
+func (m Model) comment(r today.Row, body string) tea.Cmd {
+	a, cfg, ref, it := m.app, m.cfg, r.Board.Ref(), r.Item
 	return func() tea.Msg {
 		updated, url, err := issue.Comment(context.Background(), a, cfg, it, body)
 		return commentedMsg{ref: ref, item: updated, url: url, err: err}
@@ -80,7 +82,7 @@ func (m Model) assigned(msg assignedMsg) Model {
 func (m Model) commented(msg commentedMsg) Model {
 	m.sending = false
 	if msg.err != nil {
-		m.status = fmt.Sprintf("Could not comment on %s: %v", m.commentOn.Key(), msg.err)
+		m.status = fmt.Sprintf("Could not comment on %s: %v", m.commentOn.Item.Key(), msg.err)
 		return m
 	}
 	m.composing = false
@@ -91,22 +93,11 @@ func (m Model) commented(msg commentedMsg) Model {
 	return m
 }
 
-// boardRef is the current board's project ref, or "" without one.
-func (m Model) boardRef() string {
-	if m.board == nil {
-		return ""
-	}
-	return m.board.Ref()
-}
-
 // editItem shows a succeeded mutation on the item with project item ID id
 // of project ref as a local edit, settled at once: it holds until a refresh
 // started after now reflects it. set changes only the mutated fields, so it
 // composes with other edits of the same item (a pending status change).
 func (m *Model) editItem(ref, id string, set func(*app.Item)) {
-	if ref == "" {
-		return
-	}
 	e := m.addEdit(ref, func(b board.Board) board.Board {
 		b.Items = slices.Clone(b.Items)
 		for i := range b.Items {
@@ -119,8 +110,8 @@ func (m *Model) editItem(ref, id string, set func(*app.Item)) {
 	m.settleEdit(e, true)
 }
 
-func (m Model) openComposer(it app.Item) (tea.Model, tea.Cmd) {
-	m.composing, m.commentOn = true, it
+func (m Model) openComposer(r today.Row) (tea.Model, tea.Cmd) {
+	m.composing, m.commentOn = true, r
 	m.composer.Reset()
 	return m, m.composer.Focus()
 }
@@ -143,7 +134,7 @@ func (m Model) updateComposer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+s":
 		m.sending = true
-		m.status = "Commenting on " + m.commentOn.Key() + "…"
+		m.status = "Commenting on " + m.commentOn.Item.Key() + "…"
 		return m, m.comment(m.commentOn, m.composer.Value())
 	}
 	var cmd tea.Cmd
@@ -155,7 +146,7 @@ func (m Model) updateComposer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) viewComposer(width int) string {
 	m.composer.SetWidth(width)
 	return strings.Join([]string{
-		heading.Render(ansi.Truncate("Comment on "+m.commentOn.Key(), width, "…")),
+		heading.Render(ansi.Truncate("Comment on "+m.commentOn.Item.Key(), width, "…")),
 		m.composer.View(),
 		muted.Render(ansi.Truncate("ctrl+s send · esc cancel", width, "…")),
 	}, "\n")

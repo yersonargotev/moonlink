@@ -23,8 +23,9 @@
 //
 // `n` opens the new issue form (create.go) for the current project.
 //
-// `a` assigns the profile user to the highlighted item and `c` writes a
-// comment on it (assign_comment.go); both go through internal/issue.
+// `a` assigns the profile user to the highlighted item (on an item tab or
+// Today) and `c` writes a comment on it (assign_comment.go); both go
+// through internal/issue.
 package tui
 
 import (
@@ -45,6 +46,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
 type tab int
@@ -126,7 +128,7 @@ type Model struct {
 
 	composer  textarea.Model // comment being written (assign_comment.go)
 	composing bool           // keys go to the composer
-	commentOn app.Item       // item the composer comments on
+	commentOn today.Row      // row whose item the composer comments on
 	sending   bool           // the comment is being posted
 }
 
@@ -302,7 +304,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inSidebar := m.focus == focusSidebar
 	listTab := m.listTab()
-	itemTab := tabs[m.tab].kind != ""
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -348,14 +349,14 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if r, ok := m.highlighted(); ok {
 			return m.openStatusPicker(r.Board, r.Item), nil
 		}
-	case itemTab && key.Matches(msg, m.keys.Assign):
+	case key.Matches(msg, m.keys.Assign):
 		if r, ok := m.highlighted(); ok {
 			m.status = "Assigning " + r.Item.Key() + "…"
-			return m, m.assign(r.Item)
+			return m, m.assign(r)
 		}
-	case itemTab && key.Matches(msg, m.keys.Comment):
+	case key.Matches(msg, m.keys.Comment):
 		if r, ok := m.highlighted(); ok {
-			return m.openComposer(r.Item)
+			return m.openComposer(r)
 		}
 	}
 	return m, nil
