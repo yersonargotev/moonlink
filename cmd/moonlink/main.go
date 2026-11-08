@@ -31,11 +31,11 @@ func main() {
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	a := app.New(app.Deps{
+	a := &app.App{
 		GitHub: github.New(),
 		System: system.NewOS(home, configDir, cacheDir),
 		Clock:  system.Clock{},
-	})
+	}
 	code := cli.Run(ctx, a, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)

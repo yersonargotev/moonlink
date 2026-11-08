@@ -25,7 +25,7 @@ var ErrNotInstalled = errors.New("gh is not installed")
 
 // Version returns the first line of `gh --version`, or ErrNotInstalled.
 func Version(ctx context.Context, sys app.System) (string, error) {
-	out, err := sys.Run(ctx, "gh", "--version")
+	out, err := run(ctx, sys, "--version")
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", ErrNotInstalled
 	}
@@ -47,7 +47,7 @@ type Account struct {
 
 // Status returns every logged-in account, keyed by host.
 func Status(ctx context.Context, sys app.System) (map[string][]Account, error) {
-	out, err := sys.Run(ctx, "gh", "auth", "status", "--json", "hosts")
+	out, err := run(ctx, sys, "auth", "status", "--json", "hosts")
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func Status(ctx context.Context, sys app.System) (map[string][]Account, error) {
 
 // Token returns user's token on host, without switching the active account.
 func Token(ctx context.Context, sys app.System, host, user string) (string, error) {
-	out, err := sys.Run(ctx, "gh", "auth", "token", "-u", user, "--hostname", host)
+	out, err := run(ctx, sys, "auth", "token", "-u", user, "--hostname", host)
 	if err != nil {
 		return "", err
 	}
@@ -102,4 +102,9 @@ func MissingScopes(have []string) []string {
 		}
 	}
 	return missing
+}
+
+// run runs a non-interactive gh command and returns its standard output.
+func run(ctx context.Context, sys app.System, args ...string) ([]byte, error) {
+	return sys.Exec(ctx, app.Command{Name: "gh", Args: args})
 }

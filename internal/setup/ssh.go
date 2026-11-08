@@ -150,7 +150,7 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 	if err != nil {
 		return err
 	}
-	listed, _ := s.App.System.Run(ctx, "ssh-add", "-l") // exits non-zero when the agent is empty
+	listed, _ := s.App.System.Exec(ctx, app.Command{Name: "ssh-add", Args: []string{"-l"}}) // exits non-zero when the agent is empty
 	if strings.Contains(string(listed), fp) {
 		s.OK("agent", "key loaded")
 		return nil

@@ -14,7 +14,7 @@
 //	tm := teatest.NewTestModel(t, tui.New(a))   // TUI: drive the root model with teatest
 //
 // To customize a fake, build it and pass it in:
-// fake.NewApp(t, fake.WithClock(...)), or construct app.New(app.Deps{...}).
+// fake.NewApp(t, fake.WithClock(...)), or construct &app.App{...}.
 //
 // Extending a port: add the method to the interface here, implement it in
 // the production adapter and in internal/fake. Keep each port cohesive; add a
@@ -267,8 +267,6 @@ type System interface {
 	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// MkdirAll creates the directory path and any missing parents.
 	MkdirAll(path string, perm fs.FileMode) error
-	// Run executes an external command and returns its standard output.
-	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 	// OpenBrowser opens url in the user's web browser.
 	OpenBrowser(url string) error
 	// Exec runs c, which may add environment variables or take over the
@@ -303,21 +301,10 @@ type Clock interface {
 	After(d time.Duration) <-chan time.Time
 }
 
-// Deps holds the adapters an App is built from.
-type Deps struct {
-	GitHub GitHub
-	System System
-	Clock  Clock
-}
-
-// App is the wired application shared by the CLI and the TUI.
+// App is the wired application shared by the CLI and the TUI: the adapters
+// of its three ports.
 type App struct {
 	GitHub GitHub
 	System System
 	Clock  Clock
-}
-
-// New builds an App from its adapters.
-func New(d Deps) *App {
-	return &App{GitHub: d.GitHub, System: d.System, Clock: d.Clock}
 }
