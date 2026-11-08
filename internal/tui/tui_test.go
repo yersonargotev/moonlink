@@ -96,41 +96,8 @@ func waitText(t *testing.T, tm *teatest.TestModel, text string) {
 		teatest.WithDuration(2*time.Second))
 }
 
-// roadmapBoard is acme/12 for user alice: two issues assigned to her (one
-// closed), two that are not, and pull requests the Issues tab leaves out:
-// three of hers (open and assigned, a draft she authored, merged and
-// assigned) and two that are not (closed, open with changes requested).
-func roadmapBoard() app.Board {
-	return app.Board{
-		Project: app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/acme/projects/12"},
-		Status: app.StatusField{ID: "PVTSSF_1", Options: []app.StatusOption{
-			{ID: "o1", Name: "Todo"}, {ID: "o2", Name: "In Progress"}, {ID: "o3", Name: "Done"}}},
-		Items: []app.Item{
-			{ID: "PVTI_1", ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
-				URL: "https://github.com/acme/web/issues/18", State: app.StateOpen, Status: "In Progress",
-				Author: "bob", Assignees: []string{"Alice", "carol"}, Branches: []string{"18-fix-login"},
-				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}}},
-			{ID: "PVTI_2", ContentID: "I_2", Kind: app.KindIssue, Repo: "acme/api", Number: 5, Title: "Rate limit search",
-				URL: "https://github.com/acme/api/issues/5", State: app.StateOpen, Status: "Todo", Author: "alice", Assignees: []string{"bob"}},
-			{ID: "PVTI_3", ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
-				URL: "https://github.com/acme/web/pull/21", State: app.StateOpen, Author: "alice", Assignees: []string{"alice"}},
-			{ID: "PVTI_4", ContentID: "I_3", Kind: app.KindIssue, Repo: "acme/web", Number: 30, Title: "Dark mode",
-				URL: "https://github.com/acme/web/issues/30", State: app.StateOpen, Author: "carol"},
-			{ID: "PVTI_5", ContentID: "I_4", Kind: app.KindIssue, Repo: "acme/api", Number: 2, Title: "Login audit log",
-				URL: "https://github.com/acme/api/issues/2", State: app.StateClosed, Status: "Done", Author: "bob", Assignees: []string{"alice"}},
-			{ID: "PVTI_6", Kind: app.KindPullRequest, Repo: "acme/web", Number: 22, Title: "Dark mode toggle",
-				URL: "https://github.com/acme/web/pull/22", State: app.StateOpen, Draft: true, Status: "In Progress",
-				Author: "Alice", Branches: []string{"30-dark-mode"}},
-			{ID: "PVTI_7", Kind: app.KindPullRequest, Repo: "acme/api", Number: 19, Title: "Cache search results",
-				URL: "https://github.com/acme/api/pull/19", State: app.StateMerged, ReviewDecision: "APPROVED", Status: "Done",
-				Author: "bob", Assignees: []string{"alice"}, Branches: []string{"19-cache"}},
-			{ID: "PVTI_8", Kind: app.KindPullRequest, Repo: "acme/api", Number: 7, Title: "Bump deps",
-				URL: "https://github.com/acme/api/pull/7", State: app.StateClosed, Author: "carol", Assignees: []string{"bob"}},
-			{ID: "PVTI_9", Kind: app.KindPullRequest, Repo: "acme/web", Number: 23, Title: "Rewrite auth",
-				URL: "https://github.com/acme/web/pull/23", State: app.StateOpen, ReviewDecision: "CHANGES_REQUESTED", Author: "bob"},
-		},
-	}
-}
+// roadmapBoard is fake.RoadmapBoard for alice, pinnedConfig's user.
+func roadmapBoard() app.Board { return fake.RoadmapBoard("alice") }
 
 // ctrlCAndGolden is quitAndGolden for states where q would be typed into
 // the filter.
