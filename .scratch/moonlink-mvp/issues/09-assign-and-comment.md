@@ -22,3 +22,5 @@ Implementation notes:
 - TUI (`internal/tui/assign_comment.go`): `a`/`c` on any item tab (PRs too once 05 lands). The composer replaces the detail pane; keys go to it (ctrl+s send, esc cancel, ctrl+c quit; paste supported); on failure it stays open with the text. `m.replaceItem(it)` swaps the board's item by project item ID after a mutation; reuse it in 08/10. The detail's second line now shows the comment count.
 - Test gotcha: the renderer only redraws changed cells, so a status that shares a prefix with the previous one ("Commenting…" → "Commented") never appears contiguous in the output; wait for a distinctive suffix.
 - Merge with 07: `replaceItem` is gone. Assign/comment results go through `m.editItem(ref, itemID, set)` (a local edit settled at once that sets only the mutated field), so a background refresh keeps them and they compose with a pending status edit.
+
+- Review fix: `a` and `c` also work in Today, on the highlighted row's own board and item.
