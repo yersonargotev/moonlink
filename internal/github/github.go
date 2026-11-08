@@ -6,6 +6,7 @@ package github
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -110,4 +111,61 @@ func (c *Client) SSHKeys(ctx context.Context, auth app.Auth) ([]app.SSHKey, erro
 		}
 	}
 	return keys, nil
+}
+
+const projectsQuery = `query($login: String!, $after: String) {
+  repositoryOwner(login: $login) {
+    login
+    ... on ProjectV2Owner {
+      projectsV2(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id number title url closed }
+      }
+    }
+  }
+}`
+
+// Projects pages through the owner's Projects (v2). repositoryOwner resolves
+// both organizations and users; an unknown login comes back as null.
+func (c *Client) Projects(ctx context.Context, auth app.Auth, owner string) ([]app.Project, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return nil, err
+	}
+	var out []app.Project
+	vars := map[string]any{"login": owner, "after": nil}
+	for {
+		var resp struct {
+			RepositoryOwner *struct {
+				Login      string
+				ProjectsV2 struct {
+					PageInfo struct {
+						HasNextPage bool
+						EndCursor   string
+					}
+					Nodes []struct {
+						ID     string
+						Number int
+						Title  string
+						URL    string
+						Closed bool
+					}
+				}
+			}
+		}
+		if err := gql.DoWithContext(ctx, projectsQuery, vars, &resp); err != nil {
+			return nil, err
+		}
+		o := resp.RepositoryOwner
+		if o == nil {
+			return nil, fmt.Errorf("no user or organization %q on %s", owner, auth.Host)
+		}
+		for _, n := range o.ProjectsV2.Nodes {
+			out = append(out, app.Project{ID: n.ID, Owner: o.Login, Number: n.Number, Title: n.Title, URL: n.URL, Closed: n.Closed})
+		}
+		if !o.ProjectsV2.PageInfo.HasNextPage {
+			return out, nil
+		}
+		vars["after"] = o.ProjectsV2.PageInfo.EndCursor
+	}
 }

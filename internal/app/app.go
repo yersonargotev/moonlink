@@ -43,6 +43,20 @@ type GitHub interface {
 	// SSHKeys lists the authentication and signing SSH keys of auth's
 	// account.
 	SSHKeys(ctx context.Context, auth Auth) ([]SSHKey, error)
+	// Projects lists every Project (v2) owned by owner, an organization or
+	// user login, that auth can read, including closed ones.
+	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
+}
+
+// Project is a GitHub Project (v2), owned by an organization or a user.
+// Owner and Number identify it on its host.
+type Project struct {
+	ID     string // node ID (PVT_...), needed by mutations
+	Owner  string
+	Number int
+	Title  string
+	URL    string
+	Closed bool
 }
 
 // SSHKey is a public key registered on a GitHub account.
@@ -89,9 +103,9 @@ type System interface {
 	// ReadFile reads the named file. A missing file yields an error
 	// matching fs.ErrNotExist.
 	ReadFile(name string) ([]byte, error)
-	// SaveFile writes data to name, creating missing parent directories
-	// with mode 0700. An existing file keeps its mode; a new one gets perm.
-	SaveFile(name string, data []byte, perm fs.FileMode) error
+	// WriteFile replaces the named file with data, creating parent
+	// directories as needed. Production writes atomically (temp + rename).
+	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// MkdirAll creates the directory path and any missing parents.
 	MkdirAll(path string, perm fs.FileMode) error
 	// Run executes an external command and returns its standard output.

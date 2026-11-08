@@ -6,14 +6,14 @@
                                                                                                     
                                                                                                     
                                                                                                     
-                                ╭──────────────────────────────────╮                                
-                                │ Keys                             │                                
-                                │                                  │                                
-                                │ 1 issues           ? toggle help │                                
-                                │ 2 pull requests    q quit        │                                
-                                │ 3 today                          │                                
-                                ╰──────────────────────────────────╯                                
-                                                                                                    
+                     ╭────────────────────────────────────────────────────────╮                     
+                     │ Keys                                                   │                     
+                     │                                                        │                     
+                     │ k/↑   up              1 issues           ? toggle help │                     
+                     │ j/↓   down            2 pull requests    q quit        │                     
+                     │ enter select          3 today                          │                     
+                     │ tab   sidebar/list                                     │                     
+                     ╰────────────────────────────────────────────────────────╯                     
                                                                                                     
                                                                                                     
                                                                                                     

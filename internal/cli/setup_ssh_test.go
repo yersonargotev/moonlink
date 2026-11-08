@@ -50,8 +50,8 @@ func (m *sshMachine) scriptProfile(t *testing.T, profile, user, token, pub, fing
 	key := filepath.Join(m.ssh, "id_ed25519_"+profile)
 	m.scriptKey(profile, key, user, token, pub, fingerprint)
 	m.sys.Respond("ssh-keygen -t ed25519 -C "+user+"@github.com -f "+key, fake.Response{Effect: func() {
-		m.sys.WriteFile(t, key, "-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----\n")
-		m.sys.WriteFile(t, key+".pub", pub+" "+user+"@github.com\n")
+		m.sys.Seed(t, key, "-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----\n")
+		m.sys.Seed(t, key+".pub", pub+" "+user+"@github.com\n")
 	}})
 }
 
@@ -205,9 +205,9 @@ Host github.com-work
 		t.Run(tc.name, func(t *testing.T) {
 			m := newSSHMachine(t, "linux")
 			key := filepath.Join(m.ssh, tc.key)
-			m.sys.WriteFile(t, filepath.Join(m.ssh, "config"), tc.config)
-			m.sys.WriteFile(t, key, "fake private key\n")
-			m.sys.WriteFile(t, key+".pub", workPub+" old-comment\n")
+			m.sys.Seed(t, filepath.Join(m.ssh, "config"), tc.config)
+			m.sys.Seed(t, key, "fake private key\n")
+			m.sys.Seed(t, key+".pub", workPub+" old-comment\n")
 			m.scriptKey("work", key, "alice-acme", "tok-acme", workPub, workFingerprint)
 			a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
 			before := snapshot(t, m.sys.Home())

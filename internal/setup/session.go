@@ -104,7 +104,7 @@ func (s *Session) Do(ctx context.Context, what string, c app.Command) ([]byte, e
 }
 
 // Edit applies change to the file at path. A missing file reads as empty
-// and is created with perm. When the content changes, Edit prints a
+// and the written file gets perm. When the content changes, Edit prints a
 // unified diff, confirms, backs up the existing file, and writes. It reports
 // whether it wrote.
 func (s *Session) Edit(path string, perm fs.FileMode, change func(old string) (string, error)) (bool, error) {
@@ -137,13 +137,13 @@ func (s *Session) Edit(path string, perm fs.FileMode, change func(old string) (s
 	}
 	if exists && !s.backedUp[path] {
 		backup := path + BackupSuffix + s.App.Clock.Now().UTC().Format("20060102T150405Z")
-		if err := sys.SaveFile(backup, data, 0o600); err != nil {
+		if err := sys.WriteFile(backup, data, 0o600); err != nil {
 			return false, fmt.Errorf("back up %s: %w", shown, err)
 		}
 		s.backedUp[path] = true
 		s.Printf("      backed up to %s\n", s.Tilde(backup))
 	}
-	if err := sys.SaveFile(path, []byte(updated), perm); err != nil {
+	if err := sys.WriteFile(path, []byte(updated), perm); err != nil {
 		return false, err
 	}
 	s.changes++

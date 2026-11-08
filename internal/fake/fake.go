@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -50,6 +49,8 @@ type GitHub struct {
 	mu        sync.Mutex
 	orgAccess map[orgKey]app.OrgAccess
 	sshKeys   map[app.Auth][]app.SSHKey
+	projects  map[orgKey][]app.Project
+	errs      map[orgKey]error
 }
 
 type orgKey struct{ host, token, org string }
@@ -72,7 +73,13 @@ func (g *GitHub) SSHKeys(_ context.Context, auth app.Auth) ([]app.SSHKey, error)
 }
 
 // NewGitHub returns an empty in-memory GitHub.
-func NewGitHub() *GitHub { return &GitHub{orgAccess: map[orgKey]app.OrgAccess{}} }
+func NewGitHub() *GitHub {
+	return &GitHub{
+		orgAccess: map[orgKey]app.OrgAccess{},
+		projects:  map[orgKey][]app.Project{},
+		errs:      map[orgKey]error{},
+	}
+}
 
 // SetOrgAccess scripts OrgAccess for token on host. Unscripted combinations
 // report app.OrgAccessNotFound.
@@ -94,6 +101,36 @@ func (g *GitHub) OrgAccess(_ context.Context, auth app.Auth, org string) (app.Or
 // Command is one external command recorded by System. Commands run with Run
 // are recorded with only Name and Args.
 type Command = app.Command
+
+// SetProjects scripts the projects owner (an org or user login) has, as
+// seen by token on host. Calling it with no projects makes owner visible but
+// empty. Projects for unscripted combinations fail as not found.
+func (g *GitHub) SetProjects(host, token, owner string, projects ...app.Project) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.projects[orgKey{host, token, owner}] = slices.Clone(projects)
+}
+
+// FailProjects makes Projects for owner, as seen by token on host, return err.
+func (g *GitHub) FailProjects(host, token, owner string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.errs[orgKey{host, token, owner}] = err
+}
+
+func (g *GitHub) Projects(_ context.Context, auth app.Auth, owner string) ([]app.Project, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	k := orgKey{auth.Host, auth.Token, owner}
+	if err, ok := g.errs[k]; ok {
+		return nil, err
+	}
+	ps, ok := g.projects[k]
+	if !ok {
+		return nil, fmt.Errorf("fake: no owner %q on %s visible to this token", owner, auth.Host)
+	}
+	return slices.Clone(ps), nil
+}
 
 // Response is the scripted result of a command.
 type Response struct {
@@ -134,42 +171,32 @@ func (s *System) ConfigDir() string { return filepath.Join(s.home, ".config") }
 // ReadFile reads from the real temp directory the System is rooted at.
 func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
 
-// SaveFile writes into the real temp directory the System is rooted at.
-func (s *System) SaveFile(name string, data []byte, perm fs.FileMode) error {
-	if err := s.inHome(name); err != nil {
-		return err
+// WriteFile writes into the real temp directory the System is rooted at,
+// creating parent directories. Writes outside the home fail, so a test can
+// never touch the real machine.
+func (s *System) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("fake: write outside home: %s", name)
 	}
-	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(name, data, perm)
 }
 
-// MkdirAll creates directories inside the temp home.
+// MkdirAll creates directories inside the temp home; others fail.
 func (s *System) MkdirAll(path string, perm fs.FileMode) error {
-	if err := s.inHome(path); err != nil {
-		return err
+	if rel, err := filepath.Rel(s.home, path); err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("fake: mkdir outside home: %s", path)
 	}
 	return os.MkdirAll(path, perm)
 }
 
-// inHome guards against a test writing outside its temp home.
-func (s *System) inHome(name string) error {
-	rel, err := filepath.Rel(s.home, name)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("fake: %s is outside the temp home %s", name, s.home)
-	}
-	return nil
-}
-
-// WriteFile creates name (and its parent directories) with data. It is a
-// test helper for seeding files, not part of the app.System port.
-func (s *System) WriteFile(t testing.TB, name, data string) {
+// Seed creates name (and its parent directories) with data. It is a test
+// helper for arranging files, not part of the app.System port.
+func (s *System) Seed(t testing.TB, name, data string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
+	if err := s.WriteFile(name, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
