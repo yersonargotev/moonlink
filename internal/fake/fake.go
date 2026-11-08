@@ -6,6 +6,8 @@ package fake
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -41,10 +43,34 @@ func (c *Clock) Advance(d time.Duration) {
 }
 
 // GitHub is an in-memory GitHub API. Feature tickets add state and methods.
-type GitHub struct{}
+// State is keyed by the Auth a call is made as, so a call with the wrong
+// profile's token observably fails.
+type GitHub struct {
+	mu        sync.Mutex
+	orgAccess map[orgKey]app.OrgAccess
+}
+
+type orgKey struct{ host, token, org string }
 
 // NewGitHub returns an empty in-memory GitHub.
-func NewGitHub() *GitHub { return &GitHub{} }
+func NewGitHub() *GitHub { return &GitHub{orgAccess: map[orgKey]app.OrgAccess{}} }
+
+// SetOrgAccess scripts OrgAccess for token on host. Unscripted combinations
+// report app.OrgAccessNotFound.
+func (g *GitHub) SetOrgAccess(host, token, org string, access app.OrgAccess) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.orgAccess[orgKey{host, token, org}] = access
+}
+
+func (g *GitHub) OrgAccess(_ context.Context, auth app.Auth, org string) (app.OrgAccess, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if a, ok := g.orgAccess[orgKey{auth.Host, auth.Token, org}]; ok {
+		return a, nil
+	}
+	return app.OrgAccessNotFound, nil
+}
 
 // Command is one external command recorded by System.
 type Command struct {
@@ -76,6 +102,24 @@ func NewSystem(home string) *System {
 }
 
 func (s *System) Home() string { return s.home }
+
+// ConfigDir is <home>/.config.
+func (s *System) ConfigDir() string { return filepath.Join(s.home, ".config") }
+
+// ReadFile reads from the real temp directory the System is rooted at.
+func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
+
+// WriteFile creates name (and its parent directories) with data. It is a
+// test helper for seeding files, not part of the app.System port.
+func (s *System) WriteFile(t testing.TB, name, data string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Respond scripts the result of the exact command line, e.g. "gh auth status".
 func (s *System) Respond(commandLine string, r Response) {

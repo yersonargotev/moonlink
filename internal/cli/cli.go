@@ -6,6 +6,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -23,12 +24,24 @@ func Run(ctx context.Context, a *app.App, args []string, stdin io.Reader, stdout
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	if err := root.ExecuteContext(ctx); err != nil {
+	err := root.ExecuteContext(ctx)
+	var code exitCode
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &code):
+		return int(code)
+	default:
 		fmt.Fprintln(stderr, "Error:", err)
 		return 1
 	}
-	return 0
 }
+
+// exitCode is returned by a command that has already reported its outcome
+// and only needs a non-zero exit status.
+type exitCode int
+
+func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
 
 func newRootCmd(a *app.App) *cobra.Command {
 	root := &cobra.Command{
@@ -46,7 +59,7 @@ func newRootCmd(a *app.App) *cobra.Command {
 			return err
 		},
 	}
-	root.AddCommand(newVersionCmd())
+	root.AddCommand(newVersionCmd(), newDoctorCmd(a))
 	return root
 }
 
