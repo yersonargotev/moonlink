@@ -33,6 +33,8 @@ func (o *OS) Platform() string { return runtime.GOOS }
 
 func (o *OS) Home() string { return o.home }
 
+func (o *OS) Getenv(key string) string { return os.Getenv(key) }
+
 func (o *OS) ConfigDir() string { return o.configDir }
 
 func (o *OS) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }

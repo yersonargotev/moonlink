@@ -178,6 +178,8 @@ type System interface {
 	Platform() string
 	// Home is the user's home directory. All file access is rooted here.
 	Home() string
+	// Getenv returns the environment variable key, or "" when unset.
+	Getenv(key string) string
 	// ConfigDir is the user config directory (os.UserConfigDir in
 	// production). MoonLink's config lives in ConfigDir()/moonlink.
 	ConfigDir() string
