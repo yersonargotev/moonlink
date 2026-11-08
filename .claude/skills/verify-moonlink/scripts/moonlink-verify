@@ -22,9 +22,12 @@ Usage: moonlink-verify <command> [args]
   snapshot <owner>/<repo>#<n>   record the item's Status so cleanup restores it (do this before a TUI status change)
   tui start                     launch the TUI in a private tmux server (120x40)
   tui keys <key>...             send tmux keys (e.g. j, Enter, Escape, 3, s, q)
+  tui click <col> <row>         left-click a screen cell (0-based, as counted in a capture)
+  tui wheel up|down <col> <row> turn the mouse wheel over a screen cell
   tui wait <regex> [seconds]    wait until the screen matches an extended regex (default 30s)
   tui capture <label>           save the screen to evidence/<label>.txt (and .ansi)
   tui stop                      kill the run's tmux server
+  config clear                  move the run's config aside (to drive first-run `moonlink init`)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
 Environment:
@@ -241,8 +244,36 @@ cmd_tui() {
       cat "$V_EVIDENCE/$label.txt"
       echo "[evidence $V_EVIDENCE/$label.txt]" >&2
       ;;
+    click | wheel)
+      # SGR mouse reports (1-based) typed into the pane: press then release
+      # for a click, a single report for a wheel turn.
+      local button=0
+      if [[ "$sub" == wheel ]]; then
+        case "${1:-}" in up) button=64 ;; down) button=65 ;; *) die "usage: tui wheel up|down <col> <row>" ;; esac
+        shift
+      fi
+      local col="${1:?col}" row="${2:?row}" seq
+      seq=$'\e'"[<$button;$((col + 1));$((row + 1))M"
+      [[ "$sub" == click ]] && seq+=$'\e'"[<0;$((col + 1));$((row + 1))m"
+      tm send-keys -t "$SESSION" -l "$seq"
+      printf '%s %s\n' "$sub" "$*" >>"$V_EVIDENCE/tui-keys.log"
+      ;;
     stop) tm kill-server 2>/dev/null || true ;;
-    *) die "usage: tui start|keys|wait|capture|stop" ;;
+    *) die "usage: tui start|keys|click|wheel|wait|capture|stop" ;;
+  esac
+}
+
+# cmd_config clear moves the run's config to the run dir, so `moonlink init`
+# can be driven as on a first run. Only the disposable HOME is touched.
+cmd_config() {
+  load_run
+  case "${1:-}" in
+    clear)
+      [[ -f "$V_CONFIG" ]] || { echo "no config at $V_CONFIG"; return 0; }
+      mv "$V_CONFIG" "$RUN_DIR/config.yaml.cleared"
+      echo "moved $V_CONFIG to $RUN_DIR/config.yaml.cleared"
+      ;;
+    *) die "usage: config clear" ;;
   esac
 }
 
@@ -281,6 +312,7 @@ case "${1:-}" in
   gh-status) shift; cmd_gh_status "$@" ;;
   snapshot) shift; cmd_snapshot "$@" ;;
   tui) shift; cmd_tui "$@" ;;
+  config) shift; cmd_config "$@" ;;
   cleanup) cmd_cleanup ;;
   -h | --help | help | "") usage ;;
   *) usage >&2; exit 2 ;;

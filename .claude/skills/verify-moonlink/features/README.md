@@ -15,6 +15,7 @@ This directory is the maintained source for verifying MoonLink's user-facing beh
 - Start every recipe from a fresh TUI (`tui start`) or a plain CLI call, unless its preconditions say otherwise.
 - Prefer stable screen text (`Issues · <owner>/<n>`, `[all 3/3]`, `Set status · `, `Updated hh:mm`) over row or column positions.
 - Treat every command as literal. Keep quoted names and flags unchanged.
+- Run [init](./init.md) last in a run, or in its own run: it replaces the `sandbox` profile with one profile per gh account.
 - Run terminal actions through `scripts/moonlink-verify cli <label> -- <args>` and TUI actions through `scripts/moonlink-verify tui ...`.
 - Restore every Status you change, and confirm it with `gh-status`. `cleanup` restores snapshotted items as a safety net, not as the plan.
 
@@ -40,6 +41,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 
 - [Today summary](./today.md) covers `today` as a table and as JSON, in the mine and all scopes.
 - [Issue list](./issue-list.md) covers `issue list` and `pr list` as tables and JSON, in the mine and all scopes.
-- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope, detail focus, and quitting.
+- [First run and init](./init.md) covers `moonlink init` (write, refuse, decline), the missing-config hint, and the TUI's no-config and no-pins sidebar.
+- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope and its empty-mine hint, detail focus, mouse clicks and wheel, the help, and quitting.
 - [Change status](./status.md) covers the `issue status` CLI round-trip and the TUI `s` picker round-trip, both checked through gh.
 - [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.
