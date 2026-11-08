@@ -20,3 +20,7 @@ Finish with a `doctor` run. It uses the same preview, backup, and idempotence gu
 - [ ] Commit signing is configured (`gpg.format ssh`, signing key, `commit.gpgsign`) only after confirmation
 - [ ] `mlk` alias installation is optional and shell-aware (zsh/bash/fish/PowerShell)
 - [ ] The full flow is idempotent against a temp home; it ends with `doctor` all-green on the fake system
+
+## Comments
+
+Decision (user): gh only refreshes scopes for the active account, and MoonLink never runs `gh auth switch`. So setup runs `gh auth refresh -h <host> -s …` only when the profile's account is the active gh account for that host; otherwise it prints the exact commands for the user to run (switch, refresh, switch back) and continues.
