@@ -54,6 +54,7 @@ type GitHub struct {
 	boards    map[boardKey]app.Board
 	changes   []StatusChange
 	changeErr error
+	hold      chan struct{} // when set, SetItemStatus waits for it to close
 }
 
 // StatusChange is one SetItemStatus call recorded by GitHub, with the Auth
@@ -67,6 +68,12 @@ type StatusChange struct {
 // it to the scripted board of that project and token, so a later Board call
 // reflects it. An unknown project, item, or option fails.
 func (g *GitHub) SetItemStatus(_ context.Context, auth app.Auth, c app.StatusChange) error {
+	g.mu.Lock()
+	hold := g.hold
+	g.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.changes = append(g.changes, StatusChange{Auth: auth, StatusChange: c})
@@ -96,6 +103,16 @@ func (g *GitHub) FailStatusChanges(err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.changeErr = err
+}
+
+// HoldStatusChanges makes later SetItemStatus calls wait until release is
+// called, so a test can observe the UI before GitHub answers.
+func (g *GitHub) HoldStatusChanges() (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := make(chan struct{})
+	g.hold = h
+	return sync.OnceFunc(func() { close(h) })
 }
 
 // StatusChanges returns every SetItemStatus call so far, in order.
