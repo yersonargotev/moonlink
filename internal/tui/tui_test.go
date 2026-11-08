@@ -9,13 +9,44 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
+	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/fake"
 	"github.com/moonlink-cli/moonlink/internal/tui"
 )
 
 func start(t *testing.T) *teatest.TestModel {
 	t.Helper()
-	tm := teatest.NewTestModel(t, tui.New(fake.NewApp(t)), teatest.WithInitialTermSize(100, 24))
+	return startApp(t, fake.NewApp(t))
+}
+
+// pinnedConfig pins two acme projects and one user-owned project, with the
+// owners interleaved so grouping is observable.
+const pinnedConfig = `profiles:
+  - name: work
+    user: alice
+    organizations: [acme]
+pinned:
+  - owner: acme
+    number: 12
+    title: Roadmap
+  - owner: alice
+    number: 4
+    title: Reading list
+  - owner: acme
+    number: 3
+    title: Platform with a title too long for the sidebar
+`
+
+func startPinned(t *testing.T) *teatest.TestModel {
+	t.Helper()
+	sys := fake.NewSystem(t.TempDir())
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedConfig)
+	return startApp(t, fake.NewApp(t, fake.WithSystem(sys)))
+}
+
+func startApp(t *testing.T, a *app.App) *teatest.TestModel {
+	t.Helper()
+	tm := teatest.NewTestModel(t, tui.New(a), teatest.WithInitialTermSize(100, 24))
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("Issues")) },
 		teatest.WithDuration(2*time.Second))
 	return tm
@@ -59,6 +90,51 @@ func TestQuestionMarkTogglesFullHelp(t *testing.T) {
 		tm.Type("??")
 		quitAndGolden(t, tm)
 	})
+}
+
+// press types keys, sending "\r" as enter and "\t" as tab.
+func press(tm *teatest.TestModel, keys string) {
+	for _, r := range keys {
+		switch r {
+		case '\r':
+			tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+		case '\t':
+			tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
+		default:
+			tm.Send(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
+}
+
+func TestSidebarGroupsPinnedProjectsByOwner(t *testing.T) {
+	quitAndGolden(t, startPinned(t))
+}
+
+func TestJKAndEnterSelectTheCurrentProject(t *testing.T) {
+	for _, tc := range []struct{ name, keys string }{
+		{"FirstOnEnter", "\r"},
+		{"DownStopsAtLastAndUpMovesBack", "jjjk\r"},
+		{"UpStopsAtFirst", "kk\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm := startPinned(t)
+			press(tm, tc.keys)
+			quitAndGolden(t, tm)
+		})
+	}
+}
+
+func TestTabMovesFocusBetweenSidebarAndList(t *testing.T) {
+	for _, tc := range []struct{ name, keys string }{
+		{"ListFocused", "\t"},
+		{"SidebarKeysIgnoredWhileListFocused", "\tj\r\tj\r"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm := startPinned(t)
+			press(tm, tc.keys)
+			quitAndGolden(t, tm)
+		})
+	}
 }
 
 func TestCtrlCQuits(t *testing.T) {
