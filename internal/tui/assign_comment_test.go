@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
@@ -15,8 +14,6 @@ func waitStatus(t *testing.T, tm *teatest.TestModel, text string) {
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(text)) },
 		teatest.WithDuration(2*time.Second))
 }
-
-func ctrlS(tm *teatest.TestModel) { tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}) }
 
 // acme/api#5 (assigned to bob) is the second row of the whole project.
 func TestAAssignsTheProfileUserToTheHighlightedIssue(t *testing.T) {

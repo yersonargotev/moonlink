@@ -53,6 +53,82 @@ type GitHub struct {
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
 	mutations []string
+	changes   []StatusChange
+	changeErr error
+	hold      chan struct{}           // when set, SetItemStatus waits for it to close
+	issues    map[string]createdIssue // by content ID
+	numbers   map[string]int          // last issue number per repo
+	failures  map[string]error        // by method name, see FailMutation
+}
+
+type createdIssue struct {
+	item app.Item
+	body string
+}
+
+// StatusChange is one SetItemStatus call recorded by GitHub, with the Auth
+// it was made as.
+type StatusChange struct {
+	Auth app.Auth
+	app.StatusChange
+}
+
+// SetItemStatus records c and, unless FailStatusChanges was called, applies
+// it to the scripted board of that project and token, so a later Board call
+// reflects it. An unknown project, item, or option fails.
+func (g *GitHub) SetItemStatus(_ context.Context, auth app.Auth, c app.StatusChange) error {
+	g.mu.Lock()
+	hold := g.hold
+	g.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.changes = append(g.changes, StatusChange{Auth: auth, StatusChange: c})
+	if g.changeErr != nil {
+		return g.changeErr
+	}
+	for k, b := range g.boards {
+		if k.host != auth.Host || k.token != auth.Token || b.Project.ID != c.ProjectID || b.Status.ID != c.FieldID {
+			continue
+		}
+		i := slices.IndexFunc(b.Items, func(it app.Item) bool { return it.ID == c.ItemID })
+		o := slices.IndexFunc(b.Status.Options, func(o app.StatusOption) bool { return o.ID == c.OptionID })
+		if i < 0 || o < 0 {
+			return fmt.Errorf("fake: no item %s or option %s in project %s", c.ItemID, c.OptionID, c.ProjectID)
+		}
+		b.Items = slices.Clone(b.Items)
+		b.Items[i].Status, b.Items[i].StatusOptionID = b.Status.Options[o].Name, c.OptionID
+		g.boards[k] = b
+		return nil
+	}
+	return fmt.Errorf("fake: project %s with field %s not found on %s for this token", c.ProjectID, c.FieldID, auth.Host)
+}
+
+// FailStatusChanges makes every later SetItemStatus return err (still
+// recording the call).
+func (g *GitHub) FailStatusChanges(err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.changeErr = err
+}
+
+// HoldStatusChanges makes later SetItemStatus calls wait until release is
+// called, so a test can observe the UI before GitHub answers.
+func (g *GitHub) HoldStatusChanges() (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := make(chan struct{})
+	g.hold = h
+	return sync.OnceFunc(func() { close(h) })
+}
+
+// StatusChanges returns every SetItemStatus call so far, in order.
+func (g *GitHub) StatusChanges() []StatusChange {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.changes)
 }
 
 type orgKey struct{ host, token, org string }
@@ -81,6 +157,9 @@ func NewGitHub() *GitHub {
 		projects:  map[orgKey][]app.Project{},
 		errs:      map[orgKey]error{},
 		boards:    map[boardKey]app.Board{},
+		issues:    map[string]createdIssue{},
+		numbers:   map[string]int{},
+		failures:  map[string]error{},
 	}
 }
 
@@ -241,6 +320,82 @@ func (g *GitHub) Mutations() []string {
 	return slices.Clone(g.mutations)
 }
 
+// FailMutation makes every later call to the mutation method (for example
+// "CreateIssue" or "AddToProject") return err. For SetItemStatus use
+// FailStatusChanges.
+func (g *GitHub) FailMutation(method string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.failures[method] = err
+}
+
+// CreateIssue numbers issues per repository from 100 and records them so
+// AddToProject can add them to a scripted board.
+func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app.Item, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.failures["CreateIssue"]; err != nil {
+		return app.Item{}, err
+	}
+	if g.numbers[n.Repo] == 0 {
+		g.numbers[n.Repo] = 99
+	}
+	g.numbers[n.Repo]++
+	num := g.numbers[n.Repo]
+	it := app.Item{
+		ContentID: fmt.Sprintf("I_%s#%d", n.Repo, num), Kind: app.KindIssue, Repo: n.Repo, Number: num,
+		Title: n.Title, URL: fmt.Sprintf("https://github.com/%s/issues/%d", n.Repo, num), State: app.StateOpen,
+		Assignees: slices.Clone(n.Assignees),
+	}
+	g.issues[it.ContentID] = createdIssue{item: it, body: n.Body}
+	return it, nil
+}
+
+// IssueBody is the body CreateIssue received for repo#number.
+func (g *GitHub) IssueBody(repo string, number int) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, c := range g.issues {
+		if c.item.Repo == repo && c.item.Number == number {
+			return c.body
+		}
+	}
+	return ""
+}
+
+// AddToProject appends an issue created through CreateIssue to the scripted
+// board whose project ID is projectID, as seen by auth.
+func (g *GitHub) AddToProject(_ context.Context, auth app.Auth, projectID, contentID string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.failures["AddToProject"]; err != nil {
+		return "", err
+	}
+	k, ok := g.boardByID(auth, projectID)
+	if !ok {
+		return "", fmt.Errorf("fake: project %s not found on %s for this token", projectID, auth.Host)
+	}
+	c, ok := g.issues[contentID]
+	if !ok {
+		return "", fmt.Errorf("fake: no content %s", contentID)
+	}
+	b := g.boards[k]
+	it := c.item
+	it.ID = fmt.Sprintf("PVTI_new%d", len(b.Items)+1)
+	b.Items = append(slices.Clone(b.Items), it)
+	g.boards[k] = b
+	return it.ID, nil
+}
+
+func (g *GitHub) boardByID(auth app.Auth, projectID string) (boardKey, bool) {
+	for k, b := range g.boards {
+		if k.host == auth.Host && k.token == auth.Token && b.Project.ID == projectID {
+			return k, true
+		}
+	}
+	return boardKey{}, false
+}
+
 // Response is the scripted result of a command.
 type Response struct {
 	Stdout []byte
@@ -256,6 +411,7 @@ type Response struct {
 type System struct {
 	home     string
 	platform string
+	env      map[string]string
 
 	mu        sync.Mutex
 	commands  []Command
@@ -272,6 +428,23 @@ func NewSystem(home string) *System {
 func (s *System) SetPlatform(p string) { s.platform = p }
 
 func (s *System) Platform() string { return s.platform }
+
+// SetEnv sets an environment variable Getenv reports. The fake environment
+// starts empty; the real one is never read.
+func (s *System) SetEnv(key, value string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.env == nil {
+		s.env = map[string]string{}
+	}
+	s.env[key] = value
+}
+
+func (s *System) Getenv(key string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.env[key]
+}
 
 func (s *System) Home() string { return s.home }
 

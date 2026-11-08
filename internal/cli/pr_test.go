@@ -1,0 +1,90 @@
+package cli_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/moonlink-cli/moonlink/internal/fake"
+)
+
+func TestPRListJSONShowsPullRequestsAuthoredByOrAssignedToTheProfileUser(t *testing.T) {
+	got := itemListJSON(t, "pr", "list", "--project", "acme/12")
+
+	want := []listedItem{
+		{Key: "acme/web#21", Kind: "pull_request", Repo: "acme/web", Number: 21, Title: "Fix login redirect", State: "open",
+			Project: "acme/12", Author: "alice-acme", Assignees: []string{"alice-acme"},
+			Branches: []string{}, PullRequests: []string{}, URL: "https://github.com/acme/web/pull/21"},
+		{Key: "acme/web#22", Kind: "pull_request", Repo: "acme/web", Number: 22, Title: "Dark mode toggle", State: "open",
+			Status: "In Progress", Project: "acme/12", Author: "Alice-Acme", Assignees: []string{},
+			Branches: []string{"30-dark-mode"}, PullRequests: []string{}, Draft: true, URL: "https://github.com/acme/web/pull/22"},
+		{Key: "acme/api#19", Kind: "pull_request", Repo: "acme/api", Number: 19, Title: "Cache search results", State: "merged",
+			Status: "Done", Project: "acme/12", Author: "bob", Assignees: []string{"alice-acme"},
+			Branches: []string{"19-cache"}, PullRequests: []string{}, ReviewDecision: "APPROVED", URL: "https://github.com/acme/api/pull/19"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("pull requests =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestPRListAllShowsEveryPullRequestInProjectOrder(t *testing.T) {
+	got := itemListJSON(t, "pr", "list", "--project", "acme/12", "--all")
+
+	var keys []string
+	for _, it := range got {
+		keys = append(keys, it.Key)
+	}
+	if want := []string{"acme/web#21", "acme/web#22", "acme/api#19", "acme/api#7", "acme/web#23"}; !reflect.DeepEqual(keys, want) {
+		t.Fatalf("keys = %v, want %v", keys, want)
+	}
+	if got[3].State != "closed" || got[4].ReviewDecision != "CHANGES_REQUESTED" {
+		t.Errorf("pull requests not authored by or assigned to the user = %+v", got[3:])
+	}
+}
+
+// Issues and pull requests share one JSON schema: every key is always
+// present and no value is null, so scripts can rely on it.
+func TestItemListJSONHasAStableSchema(t *testing.T) {
+	want := []string{"key", "kind", "repo", "number", "title", "state", "status", "project", "author",
+		"assignees", "branches", "pullRequests", "draft", "reviewDecision", "url"}
+	for _, cmd := range []string{"issue", "pr"} {
+		t.Run(cmd, func(t *testing.T) {
+			sys, gh := healthyMachine(t)
+			gh.SetBoard("github.com", "tok-acme", roadmapBoard())
+			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+			code, out, errOut := runApp(t, a, cmd, "list", "--project", "acme/12", "--all", "--json")
+
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			for _, k := range want {
+				if strings.Count(out, `"`+k+`":`) != strings.Count(out, `"key":`) {
+					t.Errorf("key %q is not on every item:\n%s", k, out)
+				}
+			}
+			if strings.Contains(out, "null") {
+				t.Errorf("output has a null:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestPRListTableShowsKeyTitleStateReviewStatus(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	gh.SetBoard("github.com", "tok-acme", roadmapBoard())
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, errOut := runApp(t, a, "pr", "list", "--project", "acme/12")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	want := "KEY          TITLE                 STATE   REVIEW    STATUS\n" +
+		"acme/web#21  Fix login redirect    open    -         -\n" +
+		"acme/web#22  Dark mode toggle      draft   -         In Progress\n" +
+		"acme/api#19  Cache search results  merged  approved  Done\n"
+	if out != want {
+		t.Fatalf("stdout =\n%s\nwant\n%s", out, want)
+	}
+}

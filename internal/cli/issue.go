@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"text/tabwriter"
@@ -21,6 +22,99 @@ func newIssueCmd(a *app.App) *cobra.Command {
 	}
 	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the project's issues assigned to you (or all with --all)"))
 	cmd.AddCommand(newIssueAssignCmd(a), newIssueCommentCmd(a))
+	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
+	return cmd
+}
+
+// newIssueStatusCmd is `issue status <owner>/<repo>#<n> <status> --project
+// <owner>/<n>`: it sets the item's project Status, matched by name
+// case-insensitively.
+func newIssueStatusCmd(a *app.App) *cobra.Command {
+	var ref string
+	cmd := &cobra.Command{
+		Use:   "status <owner>/<repo>#<number> <status>",
+		Short: "Set an issue's project Status (by name, case-insensitive)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			b, err := board.Load(cmd.Context(), a, cfg, ref)
+			if err != nil {
+				return err
+			}
+			it, err := b.Item(args[0])
+			if err != nil {
+				return err
+			}
+			opt, err := b.StatusOption(args[1])
+			if err != nil {
+				return err
+			}
+			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
+				return err
+			}
+			from := it.Status
+			if from == "" {
+				from = "No status"
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), from, opt.Name)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	_ = cmd.MarkFlagRequired("project")
+	return cmd
+}
+
+// newIssueCreateCmd is `issue create --project <owner>/<n> --repo <r>
+// --title <t> [--body] [--status] [--json]`. A partial failure still prints
+// the created issue, then fails with its URL.
+func newIssueCreateCmd(a *app.App) *cobra.Command {
+	var ref string
+	var n board.NewIssue
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "create",
+		Short: "Create an issue in one of the project's repositories, add it to the project, and assign it to you",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			b, err := board.Load(cmd.Context(), a, cfg, ref)
+			if err != nil {
+				return err
+			}
+			it, err := board.Create(cmd.Context(), a, b, n)
+			var partial *board.PartialError
+			if err != nil && !errors.As(err, &partial) {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if asJSON {
+				enc := json.NewEncoder(out)
+				enc.SetIndent("", "  ")
+				if jerr := enc.Encode(toListed(b, it)); jerr != nil {
+					return jerr
+				}
+			} else {
+				fmt.Fprintln(out, "Created", it.Key(), it.URL)
+			}
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	cmd.Flags().StringVar(&n.Repo, "repo", "", "repository already in the project, as <owner>/<name> or <name>")
+	cmd.Flags().StringVar(&n.Title, "title", "", "issue title")
+	cmd.Flags().StringVar(&n.Body, "body", "", "issue body (Markdown)")
+	cmd.Flags().StringVar(&n.Status, "status", "", "initial project Status option name")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the created issue as JSON (the list --json item schema)")
+	for _, f := range []string{"project", "repo", "title"} {
+		_ = cmd.MarkFlagRequired(f)
+	}
 	return cmd
 }
 
@@ -47,6 +141,13 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 				return writeItemsJSON(cmd.OutOrStdout(), b, items)
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			if kind == app.KindPullRequest {
+				fmt.Fprintln(tw, "KEY\tTITLE\tSTATE\tREVIEW\tSTATUS")
+				for _, it := range items {
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", it.Key(), it.Title, it.StateLabel(), orDash(it.ReviewLabel()), orDash(it.Status))
+				}
+				return tw.Flush()
+			}
 			fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
 			for _, it := range items {
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Key(), it.Title, it.Status)
@@ -61,40 +162,54 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 	return cmd
 }
 
-// listedItem is the stable `<kind> list --json` schema. Slices are never
-// null.
+// listedItem is the stable `<kind> list --json` schema, shared by issues
+// and pull requests. Every key is always present; slices are never null.
 type listedItem struct {
-	Key          string   `json:"key"`
-	Kind         string   `json:"kind"`
-	Repo         string   `json:"repo"`
-	Number       int      `json:"number"`
-	Title        string   `json:"title"`
-	State        string   `json:"state"`
-	Status       string   `json:"status"`
-	Project      string   `json:"project"`
-	Author       string   `json:"author"`
-	Assignees    []string `json:"assignees"`
-	Branches     []string `json:"branches"`
-	PullRequests []string `json:"pullRequests"`
-	URL          string   `json:"url"`
+	Key            string   `json:"key"`
+	Kind           string   `json:"kind"`
+	Repo           string   `json:"repo"`
+	Number         int      `json:"number"`
+	Title          string   `json:"title"`
+	State          string   `json:"state"`
+	Status         string   `json:"status"`
+	Project        string   `json:"project"`
+	Author         string   `json:"author"`
+	Assignees      []string `json:"assignees"`
+	Branches       []string `json:"branches"`
+	PullRequests   []string `json:"pullRequests"`
+	Draft          bool     `json:"draft"`          // pull requests only
+	ReviewDecision string   `json:"reviewDecision"` // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
+	URL            string   `json:"url"`
 }
 
 func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
 	list := make([]listedItem, 0, len(items))
 	for _, it := range items {
-		prs := make([]string, 0, len(it.PullRequests))
-		for _, p := range it.PullRequests {
-			prs = append(prs, p.Key())
-		}
-		list = append(list, listedItem{
-			Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-			State: string(it.State), Status: it.Status, Project: b.Ref(), Author: it.Author,
-			Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs, URL: it.URL,
-		})
+		list = append(list, toListed(b, it))
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(list)
+}
+
+func toListed(b board.Board, it app.Item) listedItem {
+	prs := make([]string, 0, len(it.PullRequests))
+	for _, p := range it.PullRequests {
+		prs = append(prs, p.Key())
+	}
+	return listedItem{
+		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
+		State: string(it.State), Status: it.Status, Project: b.Ref(), Author: it.Author,
+		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
+		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
+	}
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func nonNil(s []string) []string {

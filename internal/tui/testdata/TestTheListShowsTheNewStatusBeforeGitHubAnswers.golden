@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 2/4] ┃
+│ acme                     │┃ › #18  Fix login                                      acme/web  Done ┃
+│ ›● Roadmap #12           │┃   #2   Login audit log                                acme/api  Done ┃
+│    Platform with a titl… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│    Reading list #4       │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Fix login                                                            │
+│                          ││ acme/web#18 · open · Done · 0 comments                               │
+│                          ││ Project    acme/12 Roadmap                                           │
+│                          ││ Repo       acme/web                                                  │
+│                          ││ Assignees  Alice, carol                                              │
+│                          ││ Branch     18-fix-login                                              │
+│                          ││ PRs        acme/web#21                                               │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Setting acme/web#18 to Done…                                                                        
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

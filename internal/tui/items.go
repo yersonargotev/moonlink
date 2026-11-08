@@ -76,7 +76,9 @@ func (m Model) viewItemTab(width, height int) string {
 	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
 
 	detail := muted.Render("No item selected")
-	if m.composing {
+	if m.picker != nil {
+		detail = m.viewPicker(inner)
+	} else if m.composing {
 		detail = m.viewComposer(inner)
 	} else if it, ok := m.highlighted(); ok {
 		detail = m.viewDetail(it, inner)
@@ -85,24 +87,58 @@ func (m Model) viewItemTab(width, height int) string {
 		pane.Width(width).Height(detailHeight).Render(detail))
 }
 
-// itemRows lays rows out in columns: number, title, repo, status. The
-// title takes the space the other columns leave.
+// stateStyles style pull request state labels so merged, open, draft, and
+// closed rows are told apart at a glance.
+var stateStyles = map[string]lipgloss.Style{
+	"open":   lipgloss.NewStyle().Foreground(lipgloss.Green),
+	"draft":  lipgloss.NewStyle().Faint(true).Italic(true),
+	"merged": lipgloss.NewStyle().Foreground(lipgloss.Magenta),
+	"closed": lipgloss.NewStyle().Foreground(lipgloss.Red),
+}
+
+// itemRows lays rows out in columns: number, title, repo, then (pull
+// requests only) state and review, then status. The title takes the space
+// the other columns leave. The highlighted row is plain reverse video.
 func itemRows(rows []app.Item, sel, width int) []string {
-	var numW, repoW, statusW int
+	type column struct {
+		w      int
+		value  func(app.Item) string
+		styled bool // values are styled by stateStyles
+	}
+	cols := []column{{w: 20, value: func(it app.Item) string { return it.Repo }}}
+	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
+		cols = append(cols, column{w: 6, value: app.Item.StateLabel, styled: true}, column{w: 8, value: app.Item.ReviewLabel})
+	}
+	cols = append(cols, column{w: 14, value: func(it app.Item) string { return it.Status }})
+
+	numW, fixed := 0, 2
+	widths := make([]int, len(cols))
 	for _, it := range rows {
 		numW = max(numW, len(fmt.Sprintf("#%d", it.Number)))
-		repoW = max(repoW, min(ansi.StringWidth(it.Repo), 20))
-		statusW = max(statusW, min(ansi.StringWidth(it.Status), 14))
+		for c, col := range cols {
+			widths[c] = max(widths[c], min(ansi.StringWidth(col.value(it)), col.w))
+		}
 	}
-	titleW := max(width-2-numW-repoW-statusW-6, 8)
+	for _, w := range widths {
+		fixed += w + 2
+	}
+	titleW := max(width-fixed-numW-2, 8)
+
 	out := make([]string, 0, len(rows))
 	for i, it := range rows {
 		mark := "  "
 		if i == sel {
 			mark = "› "
 		}
-		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + pad(it.Title, titleW) + "  " +
-			pad(it.Repo, repoW) + "  " + ansi.Truncate(it.Status, statusW, "…")
+		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + pad(it.Title, titleW)
+		for c, col := range cols {
+			v := pad(col.value(it), widths[c])
+			if style, ok := stateStyles[col.value(it)]; ok && col.styled && i != sel {
+				trimmed := strings.TrimRight(v, " ")
+				v = style.Render(trimmed) + v[len(trimmed):]
+			}
+			line += "  " + v
+		}
 		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
 		if i == sel {
 			line = selectedRow.Render(line)
@@ -126,8 +162,9 @@ func plural(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// viewDetail describes it: title, key, state, status and comment count, project, repo,
-// assignees, and linked branches and pull requests.
+// viewDetail describes it: title, key, state, review, status and comment
+// count, project, repo, assignees, and linked branches and pull requests. A
+// pull request shows its author in place of linked pull requests.
 func (m Model) viewDetail(it app.Item, width int) string {
 	status := it.Status
 	if status == "" {
@@ -144,14 +181,21 @@ func (m Model) viewDetail(it app.Item, width int) string {
 		}
 		return muted.Render(pad(name, 11)) + v
 	}
+	summary := []string{it.Key(), it.StateLabel()}
+	if r := it.ReviewLabel(); r != "" {
+		summary = append(summary, r)
+	}
 	lines := []string{
 		heading.Render(it.Title),
-		fmt.Sprintf("%s · %s · %s · %s", it.Key(), it.State, status, plural(it.Comments, "comment")),
+		strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "),
 		field("Project", []string{m.board.Ref() + " " + m.board.Project.Title}),
 		field("Repo", []string{it.Repo}),
 		field("Assignees", it.Assignees),
 		field("Branch", it.Branches),
 		field("PRs", prs),
+	}
+	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs
+		lines[len(lines)-1] = field("Author", []string{it.Author})
 	}
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, width, "…")

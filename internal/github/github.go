@@ -456,3 +456,19 @@ func (c *Client) AddComment(ctx context.Context, auth app.Auth, subjectID, body 
 	}
 	return resp.AddComment.CommentEdge.Node.URL, nil
 }
+
+const setItemStatusMutation = `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+  updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
+    value: {singleSelectOptionId: $option}}) { projectV2Item { id } }
+}`
+
+// SetItemStatus sets the item's single-select Status field.
+func (c *Client) SetItemStatus(ctx context.Context, auth app.Auth, s app.StatusChange) error {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return err
+	}
+	vars := map[string]any{"project": s.ProjectID, "item": s.ItemID, "field": s.FieldID, "option": s.OptionID}
+	var resp struct{ UpdateProjectV2ItemFieldValue *struct{} }
+	return gql.DoWithContext(ctx, setItemStatusMutation, vars, &resp)
+}

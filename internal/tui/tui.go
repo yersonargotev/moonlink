@@ -11,9 +11,13 @@
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
 // kind through board.Select, with a mine/all scope (`m`), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
-// below, and `o` to open the highlighted item through app.System. `a`
-// assigns the profile user to the highlighted item and `c` writes a comment
-// on it (assign_comment.go); both go through internal/issue.
+// below, `o` to open the highlighted item through app.System, and `s` to
+// change its project Status through a picker (see status.go).
+//
+// `n` opens the new issue form (create.go) for the current project.
+//
+// `a` assigns the profile user to the highlighted item and `c` writes a
+// comment on it (assign_comment.go); both go through internal/issue.
 package tui
 
 import (
@@ -53,7 +57,7 @@ var tabs = []struct {
 	kind  app.ItemKind
 }{
 	tabIssues: {"Issues", "No issues", app.KindIssue},
-	tabPRs:    {"PRs", "No pull requests", ""},
+	tabPRs:    {"PRs", "No pull requests", app.KindPullRequest},
 	tabToday:  {"Today", "Nothing for today", ""},
 }
 
@@ -101,7 +105,10 @@ type Model struct {
 	filtering bool            // keys go to the filter
 	sel       [3]int          // highlighted row per tab
 
-	composer  textarea.Model // comment being written; see assign_comment.go
+	picker *statusPicker // open Status picker; keys go to it
+	form   *createForm   // new issue form, while open (create.go)
+
+	composer  textarea.Model // comment being written (assign_comment.go)
 	composing bool           // keys go to the composer
 	commentOn app.Item       // item the composer comments on
 	sending   bool           // the comment is being posted
@@ -171,11 +178,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.board = &msg.board
 			}
 		}
+	case createdMsg:
+		return m.created(msg), nil
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
 			m.status = fmt.Sprintf("Could not open %s: %v", msg.url, msg.err)
 		}
+	case statusSetMsg:
+		m.statusSet(msg)
 	case assignedMsg:
 		m = m.assigned(msg)
 	case commentedMsg:
@@ -189,6 +200,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.composing {
 			return m.updateComposer(msg)
+		}
+		if m.picker != nil {
+			return m.updatePicker(msg)
+		}
+		if m.form != nil {
+			return m.updateCreate(msg)
 		}
 		if m.filtering {
 			return m.updateFilter(msg)
@@ -235,9 +252,15 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
+	case key.Matches(msg, m.keys.New):
+		return m.openCreate()
 	case key.Matches(msg, m.keys.Open):
 		if it, ok := m.highlighted(); ok {
 			return m, m.open(it.URL)
+		}
+	case key.Matches(msg, m.keys.Status):
+		if it, ok := m.highlighted(); ok {
+			return m.openStatusPicker(*m.board, it), nil
 		}
 	case itemTab && key.Matches(msg, m.keys.Assign):
 		if it, ok := m.highlighted(); ok {
@@ -302,9 +325,12 @@ func (m Model) View() tea.View {
 		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
 			Render(m.viewSidebar(sidebarWidth - 4))
 		var main string
-		if tabs[m.tab].kind != "" {
+		switch {
+		case m.form != nil:
+			main = m.viewCreate(listWidth, bodyHeight)
+		case tabs[m.tab].kind != "":
 			main = m.viewItemTab(listWidth, bodyHeight)
-		} else {
+		default:
 			main = m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
 				Render(heading.Render(ansi.Truncate(m.title(), listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
 		}
