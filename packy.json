@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "packs": [
+    {
+      "id": "matty",
+      "surface_intents": [
+        {
+          "surface": "claude",
+          "version": "5.0.0",
+          "selection": {
+            "mode": "all",
+            "roots": []
+          },
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "id": "pstack",
+      "surface_intents": [
+        {
+          "surface": "claude",
+          "version": "6.2.0",
+          "selection": {
+            "mode": "custom",
+            "roots": [
+              {
+                "kind": "skill",
+                "id": "create-verification-skill"
+              },
+              {
+                "kind": "skill",
+                "id": "maintain-verification-skill"
+              },
+              {
+                "kind": "skill",
+                "id": "principle-prove-it-works"
+              }
+            ]
+          },
+          "aliases": []
+        }
+      ]
+    }
+  ]
+}
