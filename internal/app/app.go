@@ -51,6 +51,18 @@ type GitHub interface {
 	// non-archived issue and pull request item, in project order. Draft
 	// issues and redacted items are left out.
 	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
+	// SetItemStatus sets a project item's Status single-select field to
+	// one of its options (updateProjectV2ItemFieldValue).
+	SetItemStatus(ctx context.Context, auth Auth, c StatusChange) error
+}
+
+// StatusChange names a project item's new Status option: node IDs of the
+// project, the item, and the Status field, plus the short option ID.
+type StatusChange struct {
+	ProjectID string
+	ItemID    string
+	FieldID   string
+	OptionID  string
 }
 
 // Board is a project with its Status field and its items: everything the

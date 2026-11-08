@@ -52,6 +52,74 @@ type GitHub struct {
 	projects  map[orgKey][]app.Project
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
+	changes   []StatusChange
+	changeErr error
+	hold      chan struct{} // when set, SetItemStatus waits for it to close
+}
+
+// StatusChange is one SetItemStatus call recorded by GitHub, with the Auth
+// it was made as.
+type StatusChange struct {
+	Auth app.Auth
+	app.StatusChange
+}
+
+// SetItemStatus records c and, unless FailStatusChanges was called, applies
+// it to the scripted board of that project and token, so a later Board call
+// reflects it. An unknown project, item, or option fails.
+func (g *GitHub) SetItemStatus(_ context.Context, auth app.Auth, c app.StatusChange) error {
+	g.mu.Lock()
+	hold := g.hold
+	g.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.changes = append(g.changes, StatusChange{Auth: auth, StatusChange: c})
+	if g.changeErr != nil {
+		return g.changeErr
+	}
+	for k, b := range g.boards {
+		if k.host != auth.Host || k.token != auth.Token || b.Project.ID != c.ProjectID || b.Status.ID != c.FieldID {
+			continue
+		}
+		i := slices.IndexFunc(b.Items, func(it app.Item) bool { return it.ID == c.ItemID })
+		o := slices.IndexFunc(b.Status.Options, func(o app.StatusOption) bool { return o.ID == c.OptionID })
+		if i < 0 || o < 0 {
+			return fmt.Errorf("fake: no item %s or option %s in project %s", c.ItemID, c.OptionID, c.ProjectID)
+		}
+		b.Items = slices.Clone(b.Items)
+		b.Items[i].Status, b.Items[i].StatusOptionID = b.Status.Options[o].Name, c.OptionID
+		g.boards[k] = b
+		return nil
+	}
+	return fmt.Errorf("fake: project %s with field %s not found on %s for this token", c.ProjectID, c.FieldID, auth.Host)
+}
+
+// FailStatusChanges makes every later SetItemStatus return err (still
+// recording the call).
+func (g *GitHub) FailStatusChanges(err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.changeErr = err
+}
+
+// HoldStatusChanges makes later SetItemStatus calls wait until release is
+// called, so a test can observe the UI before GitHub answers.
+func (g *GitHub) HoldStatusChanges() (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := make(chan struct{})
+	g.hold = h
+	return sync.OnceFunc(func() { close(h) })
+}
+
+// StatusChanges returns every SetItemStatus call so far, in order.
+func (g *GitHub) StatusChanges() []StatusChange {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.changes)
 }
 
 type orgKey struct{ host, token, org string }

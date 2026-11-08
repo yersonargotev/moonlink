@@ -76,7 +76,9 @@ func (m Model) viewItemTab(width, height int) string {
 	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
 
 	detail := muted.Render("No item selected")
-	if it, ok := m.highlighted(); ok {
+	if m.picker != nil {
+		detail = m.viewPicker(inner)
+	} else if it, ok := m.highlighted(); ok {
 		detail = m.viewDetail(it, inner)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
