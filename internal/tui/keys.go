@@ -14,6 +14,7 @@ type keyMap struct {
 	Scope   key.Binding
 	Open    key.Binding
 	Refresh key.Binding
+	Status  key.Binding
 	Issues  key.Binding
 	PRs     key.Binding
 	Today   key.Binding
@@ -32,6 +33,7 @@ func defaultKeyMap() keyMap {
 		Scope:   key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "mine/all")),
 		Open:    key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open in browser")),
 		Refresh: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
+		Status:  key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "change status")),
 		Issues:  key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "issues")),
 		PRs:     key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "pull requests")),
 		Today:   key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "today")),
@@ -49,7 +51,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Select, k.Focus},
-		{k.Filter, k.Clear, k.Scope, k.Open},
+		{k.Filter, k.Clear, k.Scope, k.Open, k.Status},
 		{k.Issues, k.PRs, k.Today},
 		{k.Refresh, k.Help, k.Quit},
 	}

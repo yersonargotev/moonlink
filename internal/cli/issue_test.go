@@ -12,7 +12,10 @@ import (
 
 // roadmapBoard is acme/12 as seen by the work profile (user alice-acme):
 // issues assigned to alice-acme, to someone else, and to nobody, plus a pull
-// request assigned to alice-acme that the Issues view leaves out.
+// request assigned to alice-acme that the Issues view leaves out. The pull
+// requests cover each state: open (assigned), draft (authored), merged
+// (assigned, approved), and two that are not alice-acme's (closed, and open
+// with changes requested).
 func roadmapBoard() app.Board {
 	return app.Board{
 		Project: app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/acme/projects/12"},
@@ -33,33 +36,52 @@ func roadmapBoard() app.Board {
 			{ID: "PVTI_5", ContentID: "I_4", Kind: app.KindIssue, Repo: "acme/api", Number: 2, Title: "Login audit log",
 				URL: "https://github.com/acme/api/issues/2", State: app.StateClosed, Status: "Done", StatusOptionID: "o3",
 				Author: "bob", Assignees: []string{"alice-acme"}},
+			{ID: "PVTI_6", ContentID: "PR_2", Kind: app.KindPullRequest, Repo: "acme/web", Number: 22, Title: "Dark mode toggle",
+				URL: "https://github.com/acme/web/pull/22", State: app.StateOpen, Draft: true, Status: "In Progress", StatusOptionID: "o2",
+				Author: "Alice-Acme", Branches: []string{"30-dark-mode"}},
+			{ID: "PVTI_7", ContentID: "PR_3", Kind: app.KindPullRequest, Repo: "acme/api", Number: 19, Title: "Cache search results",
+				URL: "https://github.com/acme/api/pull/19", State: app.StateMerged, ReviewDecision: "APPROVED", Status: "Done", StatusOptionID: "o3",
+				Author: "bob", Assignees: []string{"alice-acme"}, Branches: []string{"19-cache"}},
+			{ID: "PVTI_8", ContentID: "PR_4", Kind: app.KindPullRequest, Repo: "acme/api", Number: 7, Title: "Bump deps",
+				URL: "https://github.com/acme/api/pull/7", State: app.StateClosed, Author: "carol", Assignees: []string{"bob"}},
+			{ID: "PVTI_9", ContentID: "PR_5", Kind: app.KindPullRequest, Repo: "acme/web", Number: 23, Title: "Rewrite auth",
+				URL: "https://github.com/acme/web/pull/23", State: app.StateOpen, ReviewDecision: "CHANGES_REQUESTED", Author: "bob"},
 		},
 	}
 }
 
 type listedItem struct {
-	Key          string   `json:"key"`
-	Kind         string   `json:"kind"`
-	Repo         string   `json:"repo"`
-	Number       int      `json:"number"`
-	Title        string   `json:"title"`
-	State        string   `json:"state"`
-	Status       string   `json:"status"`
-	Project      string   `json:"project"`
-	Author       string   `json:"author"`
-	Assignees    []string `json:"assignees"`
-	Branches     []string `json:"branches"`
-	PullRequests []string `json:"pullRequests"`
-	URL          string   `json:"url"`
+	Key            string   `json:"key"`
+	Kind           string   `json:"kind"`
+	Repo           string   `json:"repo"`
+	Number         int      `json:"number"`
+	Title          string   `json:"title"`
+	State          string   `json:"state"`
+	Status         string   `json:"status"`
+	Project        string   `json:"project"`
+	Author         string   `json:"author"`
+	Assignees      []string `json:"assignees"`
+	Branches       []string `json:"branches"`
+	PullRequests   []string `json:"pullRequests"`
+	Draft          bool     `json:"draft"`
+	ReviewDecision string   `json:"reviewDecision"`
+	URL            string   `json:"url"`
 }
 
 func issueListJSON(t *testing.T, args ...string) []listedItem {
+	t.Helper()
+	return itemListJSON(t, append([]string{"issue", "list"}, args...)...)
+}
+
+// itemListJSON runs args plus --json against roadmapBoard and decodes the
+// listed items.
+func itemListJSON(t *testing.T, args ...string) []listedItem {
 	t.Helper()
 	sys, gh := healthyMachine(t)
 	gh.SetBoard("github.com", "tok-acme", roadmapBoard())
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-	code, out, errOut := runApp(t, a, append([]string{"issue", "list", "--json"}, args...)...)
+	code, out, errOut := runApp(t, a, append(args, "--json")...)
 
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)

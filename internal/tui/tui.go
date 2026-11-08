@@ -17,7 +17,8 @@
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
 // kind through board.Select, with a mine/all scope (`m`), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
-// below, and `o` to open the highlighted item through app.System.
+// below, `o` to open the highlighted item through app.System, and `s` to
+// change its project Status through a picker (see status.go).
 package tui
 
 import (
@@ -57,7 +58,7 @@ var tabs = []struct {
 	kind  app.ItemKind
 }{
 	tabIssues: {"Issues", "No issues", app.KindIssue},
-	tabPRs:    {"PRs", "No pull requests", ""},
+	tabPRs:    {"PRs", "No pull requests", app.KindPullRequest},
 	tabToday:  {"Today", "Nothing for today", ""},
 }
 
@@ -110,6 +111,8 @@ type Model struct {
 	filter    textinput.Model // its value filters item tabs
 	filtering bool            // keys go to the filter
 	sel       [3]int          // highlighted row per tab
+
+	picker *statusPicker // open Status picker; keys go to it
 }
 
 // New builds the root model from the wired app, reading pinned projects
@@ -244,7 +247,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.status = fmt.Sprintf("Could not open %s: %v", msg.url, msg.err)
 		}
+	case statusSetMsg:
+		m.statusSet(msg)
 	case tea.KeyPressMsg:
+		if m.picker != nil {
+			return m.updatePicker(msg)
+		}
 		if m.filtering {
 			return m.updateFilter(msg)
 		}
@@ -294,6 +302,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Open):
 		if it, ok := m.highlighted(); ok {
 			return m, m.open(it.URL)
+		}
+	case key.Matches(msg, m.keys.Status):
+		if it, ok := m.highlighted(); ok {
+			return m.openStatusPicker(*m.board, it), nil
 		}
 	}
 	return m, nil
@@ -363,21 +375,24 @@ func (m Model) View() tea.View {
 	return v
 }
 
-// statusLine is the refresh state followed by the last action's outcome.
+// statusLine is the last action's outcome on the left and the refresh state
+// on the right, which gets at most half the width when both are shown.
 func (m Model) statusLine() string {
-	var parts []string
+	var state string
 	switch {
 	case m.refreshing:
-		parts = append(parts, "Refreshing…")
+		state = "Refreshing…"
 	case m.refreshErr != nil:
-		parts = append(parts, "Refresh failed: "+m.refreshErr.Error())
+		state = "Refresh failed: " + m.refreshErr.Error()
 	case !m.updated.IsZero():
-		parts = append(parts, "Updated "+m.updated.Format("15:04"))
+		state = "Updated " + m.updated.Format("15:04")
 	}
-	if m.status != "" {
-		parts = append(parts, m.status)
+	if m.status == "" || state == "" {
+		return m.status + state
 	}
-	return strings.Join(parts, " · ")
+	state = ansi.Truncate(state, m.width/2, "…")
+	left := ansi.Truncate(m.status, max(m.width-ansi.StringWidth(state)-1, 0), "…")
+	return left + strings.Repeat(" ", max(m.width-ansi.StringWidth(left)-ansi.StringWidth(state), 1)) + state
 }
 
 // title is the list heading: the tab and the current project.

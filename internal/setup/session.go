@@ -15,8 +15,11 @@
 // With Yes set (`--yes`) confirmations are answered automatically; a
 // declined confirmation returns ErrDeclined.
 //
-// Steps: SSH (ssh.go). Ticket 12 adds gh install, auth, git rewrites,
-// signing, and the mlk alias on the same Session.
+// Steps, in the order `moonlink setup` runs them: GH (install gh) once;
+// per profile Auth (login, scopes, SSO; gh.go), SSH (ssh.go), Rewrites and
+// Signing (git.go); then the optional MlkAlias (alias.go). Auth stops a
+// profile, after printing the commands to run, when only the user can act:
+// gh refreshes only the active account and MoonLink never switches.
 package setup
 
 import (

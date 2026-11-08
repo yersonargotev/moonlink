@@ -1,0 +1,24 @@
+   Issues  [ PRs ]  Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ PRs · acme/12 Roadmap                                      [all 5/5] ┃
+│ acme                     │┃   #21  Fix login redirect    acme/web  open                          ┃
+│ ›● Roadmap #12           │┃   #22  Dark mode toggle      acme/web  draft             In Progress ┃
+│    Platform with a titl… │┃   #19  Cache search results  acme/api  merged  approved  Done        ┃
+│ alice                    │┃   #7   Bump deps             acme/api  closed                        ┃
+│    Reading list #4       │┃ › #23  Rewrite auth          acme/web  open    changes               ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Rewrite auth                                                         │
+│                          ││ acme/web#23 · open · changes · No status                             │
+│                          ││ Project    acme/12 Roadmap                                           │
+│                          ││ Repo       acme/web                                                  │
+│                          ││ Assignees  —                                                         │
+│                          ││ Branch     —                                                         │
+│                          ││ Author     bob                                                       │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

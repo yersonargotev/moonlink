@@ -27,7 +27,7 @@ func TestStartsFromTheCachedSnapshotWhileRefreshing(t *testing.T) {
 	runOnce(t, sys)
 
 	gh := fake.NewGitHub()
-	t.Cleanup(gh.Hold())
+	t.Cleanup(gh.HoldBoards())
 	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	press(tm, "\r")
 	waitText(t, tm, "Fix login")
@@ -39,7 +39,7 @@ func TestCorruptCacheIsIgnored(t *testing.T) {
 	sys := pinnedSystem(t, pinnedConfig)
 	sys.Seed(t, sys.CacheDir()+"/moonlink/snapshot.json", `{"boards": [{"Project": 12`)
 	gh := boardsGitHub()
-	release := gh.Hold()
+	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	press(tm, "\r")
@@ -114,7 +114,7 @@ func TestRefreshesAutomaticallyAtTheConfiguredInterval(t *testing.T) {
 // join it instead of starting more.
 func TestRRefreshesAndConcurrentRequestsCoalesce(t *testing.T) {
 	gh := boardsGitHub()
-	release := gh.Hold()
+	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(pinnedSystem(t, pinnedConfig)), fake.WithGitHub(gh)))
 	waitText(t, tm, "Refreshing…")

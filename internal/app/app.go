@@ -51,6 +51,18 @@ type GitHub interface {
 	// non-archived issue and pull request item, in project order. Draft
 	// issues and redacted items are left out.
 	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
+	// SetItemStatus sets a project item's Status single-select field to
+	// one of its options (updateProjectV2ItemFieldValue).
+	SetItemStatus(ctx context.Context, auth Auth, c StatusChange) error
+}
+
+// StatusChange names a project item's new Status option: node IDs of the
+// project, the item, and the Status field, plus the short option ID.
+type StatusChange struct {
+	ProjectID string
+	ItemID    string
+	FieldID   string
+	OptionID  string
 }
 
 // Board is a project with its Status field and its items: everything the
@@ -119,6 +131,30 @@ type Item struct {
 // Key is the item's "<owner>/<repo>#<number>".
 func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }
 
+// StateLabel is the state as shown to people: "draft" for an open draft pull
+// request, otherwise the State ("open", "closed", "merged").
+func (i Item) StateLabel() string {
+	if i.Draft && i.State == StateOpen {
+		return "draft"
+	}
+	return string(i.State)
+}
+
+// ReviewLabel is a pull request's review decision as shown to people:
+// "approved", "changes", "review" (review required), or "" when there is
+// none.
+func (i Item) ReviewLabel() string {
+	switch i.ReviewDecision {
+	case "APPROVED":
+		return "approved"
+	case "CHANGES_REQUESTED":
+		return "changes"
+	case "REVIEW_REQUIRED":
+		return "review"
+	}
+	return ""
+}
+
 // PullRef points at a pull request linked to an issue.
 type PullRef struct {
 	Repo   string
@@ -178,6 +214,8 @@ type System interface {
 	Platform() string
 	// Home is the user's home directory. All file access is rooted here.
 	Home() string
+	// Getenv returns the environment variable key, or "" when unset.
+	Getenv(key string) string
 	// ConfigDir is the user config directory (os.UserConfigDir in
 	// production). MoonLink's config lives in ConfigDir()/moonlink.
 	ConfigDir() string
