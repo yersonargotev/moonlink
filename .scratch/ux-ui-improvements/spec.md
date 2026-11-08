@@ -23,7 +23,7 @@ The TUI can open an item in the browser (`o`), but it cannot copy anything. To p
   - otherwise: `Sent <value> to the terminal clipboard` (OSC 52 cannot confirm delivery; the full value stays visible so it can be selected by hand)
   - (`Could not copy` was dropped while implementing: OSC 52 can always be sent, so no failure is observable)
 - The short help shows `y copy link` in place of `tab sidebar/list`.
-- The remaining improvements are a backlog, one issue each, in priority order (issues 02–06).
+- The remaining improvements are a backlog, one issue each, in priority order (issues 02–07).
 
 ## User Stories
 
