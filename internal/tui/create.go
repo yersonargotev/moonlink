@@ -179,9 +179,16 @@ func (m Model) created(msg createdMsg) Model {
 	if msg.item.ID == "" || m.board == nil || m.board.Ref() != msg.ref {
 		return m
 	}
+	// A local edit, settled at once: it shows the issue until a refresh
+	// started after now lists it.
+	id := m.addEdit(msg.ref, func(b board.Board) board.Board {
+		if !slices.ContainsFunc(b.Items, func(it app.Item) bool { return it.ID == msg.item.ID }) {
+			b.Items = append(slices.Clone(b.Items), msg.item)
+		}
+		return b
+	})
+	m.settleEdit(id, true)
 	b := *m.board
-	b.Items = append(slices.Clone(b.Items), msg.item)
-	m.board = &b
 	m.tab, m.focus = tabIssues, focusList
 	m.clearFilter()
 	if !board.Mine(msg.item, b.Profile.User) {

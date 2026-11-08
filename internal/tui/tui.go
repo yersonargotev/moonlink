@@ -99,7 +99,11 @@ type Model struct {
 	cursor  int          // highlighted pin
 	current int          // index in pins of the current project, or -1
 
-	snap       board.Snapshot   // every pinned project's board: cached, then refreshed
+	base       board.Snapshot   // every pinned project's board as fetched: cached, then refreshed
+	snap       board.Snapshot   // base with the local edits applied; what the views show
+	edits      []edit           // see edits.go
+	lastEdit   int              // id of the last edit
+	gen        int              // generation of the last refresh started
 	refreshing bool             // a refresh is running; requests meanwhile coalesce into it
 	failed     map[string]error // per pin ref, from the last refresh
 	refreshErr error            // the last refresh's failure, until one succeeds
@@ -137,8 +141,11 @@ func New(a *app.App) Model {
 			return cmp.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
 		})
 	}
-	m.snap = board.LoadCache(a.System)
-	m.refreshing = len(m.pins) > 0 // Init starts it
+	m.base = board.LoadCache(a.System)
+	m.snap = m.base
+	if len(m.pins) > 0 { // Init starts the refresh
+		m.refreshing, m.gen = true, 1
+	}
 	return m
 }
 
@@ -151,6 +158,7 @@ func (m Model) Init() tea.Cmd {
 
 // refreshMsg delivers a refreshed snapshot.
 type refreshMsg struct {
+	gen     int
 	snap    board.Snapshot
 	failed  map[string]error
 	saveErr error
@@ -172,16 +180,17 @@ func (m *Model) startRefresh() tea.Cmd {
 		return nil
 	}
 	m.refreshing = true
+	m.gen++
 	m.syncBoard()
 	return m.refresh()
 }
 
 // refresh loads every pinned board and caches the result.
 func (m Model) refresh() tea.Cmd {
-	a, cfg, prev := m.app, m.cfg, m.snap
+	a, cfg, prev, gen := m.app, m.cfg, m.base, m.gen
 	return func() tea.Msg {
 		s, failed := board.Refresh(context.Background(), a, cfg, prev)
-		return refreshMsg{snap: s, failed: failed, saveErr: board.SaveCache(a.System, s)}
+		return refreshMsg{gen: gen, snap: s, failed: failed, saveErr: board.SaveCache(a.System, s)}
 	}
 }
 
@@ -211,7 +220,8 @@ func (m *Model) syncBoard() {
 // applyRefresh takes a finished refresh's snapshot and outcome.
 func (m *Model) applyRefresh(msg refreshMsg) {
 	m.refreshing = false
-	m.snap, m.failed = msg.snap, msg.failed
+	m.base, m.failed = msg.snap, msg.failed
+	m.dropSupersededEdits(msg.gen)
 	m.updated = m.app.Clock.Now()
 	var errs []error
 	for _, p := range m.cfg.Pinned {
@@ -228,7 +238,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 	case msg.saveErr != nil:
 		m.refreshErr = fmt.Errorf("save cache: %w", msg.saveErr)
 	}
-	m.syncBoard()
+	m.rebuild()
 }
 
 func (m Model) open(url string) tea.Cmd {

@@ -77,6 +77,23 @@ func TestRefreshFailureKeepsStaleDataUntilTheNextSuccess(t *testing.T) {
 	})
 }
 
+// A refresh that lands while a status change is still pending on GitHub
+// returns the old status; the list keeps showing the new one.
+func TestARefreshDoesNotClobberAPendingStatusChange(t *testing.T) {
+	var releaseStatus func()
+	tm, gh := startStatus(t, func(gh *fake.GitHub) { releaseStatus = gh.HoldStatusChanges() })
+	t.Cleanup(releaseStatus)
+	press(tm, "sj\r")
+	waitFor(t, tm, "Setting acme/web#18 to Done")
+	releaseBoards := gh.HoldBoards()
+	t.Cleanup(releaseBoards)
+	press(tm, "r")
+	waitFor(t, tm, "Refreshing…")
+	releaseBoards()
+	waitFor(t, tm, "Updated 09:00")
+	ctrlCAndGolden(t, tm)
+}
+
 // Refresh runs again every refresh_minutes (default 5) on the app clock.
 func TestRefreshesAutomaticallyAtTheConfiguredInterval(t *testing.T) {
 	for _, tc := range []struct {
