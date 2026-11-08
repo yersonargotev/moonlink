@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/issue"
 )
 
@@ -18,15 +19,18 @@ import (
 // room for its heading and hint lines.
 const composerHeight = detailHeight - 4
 
-// assignedMsg reports the outcome of assigning the profile user to key.
+// assignedMsg reports the outcome of assigning the profile user to key,
+// an item of project ref.
 type assignedMsg struct {
+	ref string
 	key string
 	res issue.Assignment
 	err error
 }
 
-// commentedMsg reports the outcome of commenting on item.
+// commentedMsg reports the outcome of commenting on item of project ref.
 type commentedMsg struct {
+	ref  string
 	item app.Item // with its comment count afterwards
 	url  string
 	err  error
@@ -42,18 +46,18 @@ func newComposer() textarea.Model {
 
 // assign assigns the owning profile's user to it through the domain layer.
 func (m Model) assign(it app.Item) tea.Cmd {
-	a, cfg := m.app, m.cfg
+	a, cfg, ref := m.app, m.cfg, m.boardRef()
 	return func() tea.Msg {
 		res, err := issue.Assign(context.Background(), a, cfg, it, "")
-		return assignedMsg{key: it.Key(), res: res, err: err}
+		return assignedMsg{ref: ref, key: it.Key(), res: res, err: err}
 	}
 }
 
 func (m Model) comment(it app.Item, body string) tea.Cmd {
-	a, cfg := m.app, m.cfg
+	a, cfg, ref := m.app, m.cfg, m.boardRef()
 	return func() tea.Msg {
 		updated, url, err := issue.Comment(context.Background(), a, cfg, it, body)
-		return commentedMsg{item: updated, url: url, err: err}
+		return commentedMsg{ref: ref, item: updated, url: url, err: err}
 	}
 }
 
@@ -64,7 +68,8 @@ func (m Model) assigned(msg assignedMsg) Model {
 	case !msg.res.Changed:
 		m.status = fmt.Sprintf("%s is already assigned to %s", msg.key, msg.res.User)
 	default:
-		m.replaceItem(msg.res.Item)
+		assignees := msg.res.Item.Assignees
+		m.editItem(msg.ref, msg.res.Item.ID, func(it *app.Item) { it.Assignees = assignees })
 		m.status = fmt.Sprintf("Assigned %s to %s", msg.res.User, msg.key)
 	}
 	return m
@@ -80,25 +85,38 @@ func (m Model) commented(msg commentedMsg) Model {
 	}
 	m.composing = false
 	m.composer.Blur()
-	m.replaceItem(msg.item)
+	comments := msg.item.Comments
+	m.editItem(msg.ref, msg.item.ID, func(it *app.Item) { it.Comments = comments })
 	m.status = fmt.Sprintf("Commented on %s: %s", msg.item.Key(), msg.url)
 	return m
 }
 
-// replaceItem swaps the board's copy of it (matched by project item ID)
-// for it, so the list and detail reflect a mutation.
-func (m *Model) replaceItem(it app.Item) {
+// boardRef is the current board's project ref, or "" without one.
+func (m Model) boardRef() string {
 	if m.board == nil {
+		return ""
+	}
+	return m.board.Ref()
+}
+
+// editItem shows a succeeded mutation on the item with project item ID id
+// of project ref as a local edit, settled at once: it holds until a refresh
+// started after now reflects it. set changes only the mutated fields, so it
+// composes with other edits of the same item (a pending status change).
+func (m *Model) editItem(ref, id string, set func(*app.Item)) {
+	if ref == "" {
 		return
 	}
-	b := *m.board
-	b.Items = slices.Clone(b.Items)
-	for i := range b.Items {
-		if b.Items[i].ID == it.ID {
-			b.Items[i] = it
+	e := m.addEdit(ref, func(b board.Board) board.Board {
+		b.Items = slices.Clone(b.Items)
+		for i := range b.Items {
+			if b.Items[i].ID == id {
+				set(&b.Items[i])
+			}
 		}
-	}
-	m.board = &b
+		return b
+	})
+	m.settleEdit(e, true)
 }
 
 func (m Model) openComposer(it app.Item) (tea.Model, tea.Cmd) {

@@ -1,7 +1,7 @@
 // Package config loads MoonLink's YAML config from
 // <user config dir>/moonlink/config.yaml through the app.System port.
 //
-// Later tickets add fields (status mapping, refresh interval, default scope)
+// Later tickets add fields (status mapping, default scope)
 // to Config; unknown keys are rejected so typos surface early.
 //
 // MoonLink writes the file only through AddPin and RemovePin, which edit the
@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -30,6 +31,21 @@ const DefaultHost = "github.com"
 type Config struct {
 	Profiles []Profile `yaml:"profiles"`
 	Pinned   []Pin     `yaml:"pinned,omitempty"`
+	// RefreshMinutes is how often the TUI refreshes automatically; zero
+	// means DefaultRefreshMinutes.
+	RefreshMinutes int `yaml:"refresh_minutes,omitempty"`
+}
+
+// DefaultRefreshMinutes is the automatic refresh interval when the config
+// sets none.
+const DefaultRefreshMinutes = 5
+
+// RefreshInterval is how often the TUI refreshes automatically.
+func (c Config) RefreshInterval() time.Duration {
+	if c.RefreshMinutes > 0 {
+		return time.Duration(c.RefreshMinutes) * time.Minute
+	}
+	return DefaultRefreshMinutes * time.Minute
 }
 
 // Pin is a pinned project, shown in the TUI sidebar. Title is recorded at
@@ -146,6 +162,9 @@ func (c *Config) normalize() error {
 		if p.Host == "" {
 			p.Host = DefaultHost
 		}
+	}
+	if c.RefreshMinutes < 0 {
+		return errors.New("refresh_minutes must be positive")
 	}
 	for i, p := range c.Pinned {
 		if p.Owner == "" || p.Number <= 0 {

@@ -17,11 +17,8 @@ import (
 // list focused, and returns the fake GitHub to script and inspect mutations.
 func startStatus(t *testing.T, script func(*fake.GitHub)) (*teatest.TestModel, *fake.GitHub) {
 	t.Helper()
-	sys := fake.NewSystem(t.TempDir())
-	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedConfig)
-	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
-	gh := fake.NewGitHub()
-	gh.SetBoard("github.com", "tok-alice", roadmapBoard())
+	sys := pinnedSystem(t, pinnedConfig)
+	gh := boardsGitHub()
 	if script != nil {
 		script(gh)
 	}
