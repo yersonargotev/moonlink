@@ -240,3 +240,160 @@ Host github.com-work
 		})
 	}
 }
+
+func TestSetupSSHPreviewsAndConfirmsEveryChange(t *testing.T) {
+	m := newSSHMachine(t, "darwin")
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	// keygen, ssh-add, two uploads, ssh config write
+	code, out, errOut := runAppIn(t, a, "y\ny\ny\nY\nyes\n", "setup", "ssh", "--profile", "work")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	if n := strings.Count(out, "[y/N]"); n != 5 {
+		t.Errorf("asked %d times, want 5:\n%s", n, out)
+	}
+	diff := strings.Index(out, "+Host github.com-work")
+	ask := strings.Index(out, "Write it? [y/N]")
+	if diff < 0 || ask < diff || !strings.Contains(out, "--- /dev/null\n") || !strings.Contains(out, "+  IdentityFile ~/.ssh/id_ed25519_work\n") {
+		t.Errorf("want a diff of ~/.ssh/config before the write prompt:\n%s", out)
+	}
+	keygen := strings.Index(out, "$ ssh-keygen -t ed25519")
+	if keygen < 0 || strings.Index(out[keygen:], "Run it? [y/N]") < 0 {
+		t.Errorf("want the keygen command shown before its prompt:\n%s", out)
+	}
+}
+
+func TestSetupSSHDecliningStopsWithoutWriting(t *testing.T) {
+	m := newSSHMachine(t, "darwin")
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, _ := runAppIn(t, a, "y\ny\ny\ny\nn\n", "setup", "ssh", "--profile", "work")
+
+	if code == 0 {
+		t.Fatalf("exit 0 after declining, stdout:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(m.ssh, "config")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("ssh config written after declining: %v", err)
+	}
+	if !strings.Contains(out, "Aborted") {
+		t.Errorf("stdout should say it aborted:\n%s", out)
+	}
+}
+
+func TestSetupSSHWithoutAnswersChangesNothing(t *testing.T) {
+	m := newSSHMachine(t, "darwin")
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+	before := snapshot(t, m.sys.Home())
+
+	code, _, _ := runAppIn(t, a, "", "setup", "ssh")
+
+	if code == 0 {
+		t.Error("exit 0 without confirmation")
+	}
+	if got := m.sys.Commands(); len(got) != 0 {
+		t.Errorf("ran %v without confirmation", got)
+	}
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("home changed without confirmation")
+	}
+}
+
+func TestSetupSSHBacksUpTheConfigOnceAndKeepsItsContent(t *testing.T) {
+	m := newSSHMachine(t, "linux")
+	original := `# global options stay first
+ServerAliveInterval 30
+
+Host build-box
+  HostName 10.0.0.5
+`
+	cfgPath := filepath.Join(m.ssh, "config")
+	m.sys.Seed(t, cfgPath, original)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	backups, _ := filepath.Glob(cfgPath + ".moonlink-backup-*")
+	want := cfgPath + ".moonlink-backup-20260105T090000Z"
+	if !slices.Equal(backups, []string{want}) {
+		t.Fatalf("backups = %v, want only %s", backups, want)
+	}
+	if got := readFile(t, want); got != original {
+		t.Errorf("backup =\n%s\nwant the original\n%s", got, original)
+	}
+	wantCfg := `# global options stay first
+ServerAliveInterval 30
+
+Host github.com-work
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519_work
+  IdentitiesOnly yes
+  AddKeysToAgent yes
+
+Host github.com-personal
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519_personal
+  IdentitiesOnly yes
+  AddKeysToAgent yes
+
+Host build-box
+  HostName 10.0.0.5
+`
+	if got := readFile(t, cfgPath); got != wantCfg {
+		t.Errorf("ssh config =\n%s\nwant\n%s", got, wantCfg)
+	}
+}
+
+func TestSetupSSHLoadsTheAgentPerOS(t *testing.T) {
+	cases := []struct {
+		platform, addCmd, hint string
+		keychain               bool
+	}{
+		{"darwin", "ssh-add --apple-use-keychain", "", true},
+		{"linux", "ssh-add", `eval "$(ssh-agent -s)"`, false},
+		{"windows", "ssh-add", "Start-Service ssh-agent", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.platform, func(t *testing.T) {
+			m := newSSHMachine(t, tc.platform)
+			a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+			key := filepath.Join(m.ssh, "id_ed25519_work")
+
+			code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "work", "--yes")
+
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+			}
+			var added bool
+			for _, c := range m.sys.Commands() {
+				added = added || (c.String() == tc.addCmd+" "+key && c.Interactive)
+			}
+			if !added {
+				t.Errorf("did not run %q interactively; ran %v", tc.addCmd+" "+key, m.sys.Commands())
+			}
+			cfg := readFile(t, filepath.Join(m.ssh, "config"))
+			if strings.Contains(cfg, "UseKeychain yes") != tc.keychain {
+				t.Errorf("UseKeychain in config = %v, want %v:\n%s", !tc.keychain, tc.keychain, cfg)
+			}
+			if tc.hint == "" {
+				return
+			}
+
+			m2 := newSSHMachine(t, tc.platform)
+			m2.sys.Respond(tc.addCmd+" "+filepath.Join(m2.ssh, "id_ed25519_work"), fake.Response{Err: errors.New("exit status 2")})
+			a2 := fake.NewApp(t, fake.WithSystem(m2.sys), fake.WithGitHub(m2.gh))
+
+			code, _, errOut = runAppIn(t, a2, "", "setup", "ssh", "--profile", "work", "--yes")
+
+			if code == 0 || !strings.Contains(errOut, tc.hint) {
+				t.Errorf("agent failure: exit %d, stderr %q, want the hint %q", code, errOut, tc.hint)
+			}
+		})
+	}
+}
