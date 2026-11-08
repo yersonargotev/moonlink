@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,12 +44,7 @@ func SSHConfigPath(sys app.System) string { return filepath.Join(sys.Home(), ".s
 // the key scopes the upload is skipped and everything else still runs.
 func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (SSHResult, error) {
 	sys := s.App.System
-	cfgPath := SSHConfigPath(sys)
-	data, err := sys.ReadFile(cfgPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return SSHResult{}, err
-	}
-	r, existing, err := findAlias(s, string(data), p)
+	r, existing, err := FindSSH(sys, p)
 	if err != nil {
 		return SSHResult{}, err
 	}
@@ -58,13 +52,8 @@ func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (S
 	if err := ensureKey(ctx, s, p, r.KeyPath, existing); err != nil {
 		return SSHResult{}, err
 	}
-	pubData, err := sys.ReadFile(r.PublicKeyPath)
-	if err != nil {
-		return SSHResult{}, fmt.Errorf("read public key: %w (recreate it with: ssh-keygen -y -f %s)", err, r.KeyPath)
-	}
-	r.PublicKey, err = normalizeKey(string(pubData))
-	if err != nil {
-		return SSHResult{}, fmt.Errorf("%s: %w", s.Tilde(r.PublicKeyPath), err)
+	if r.PublicKey, err = ReadPublicKey(sys, r); err != nil {
+		return SSHResult{}, err
 	}
 	if err := ensureAgent(ctx, s, r); err != nil {
 		return SSHResult{}, err
@@ -78,7 +67,7 @@ func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (S
 		return r, nil
 	}
 	block := hostBlockText(sys.Platform(), r.Alias, p.Host, s.Tilde(r.KeyPath))
-	if _, err := s.Edit(cfgPath, 0o600, func(old string) (string, error) {
+	if _, err := s.Edit(SSHConfigPath(sys), 0o600, func(old string) (string, error) {
 		return insertHostBlock(old, block), nil
 	}); err != nil {
 		return SSHResult{}, err
@@ -89,8 +78,8 @@ func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (S
 
 // findAlias picks the alias and key for p, reusing a matching ssh config
 // block when there is one.
-func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error) {
-	alias, keyPath := SSHAlias(p), SSHKeyPath(s.App.System, p)
+func findAlias(sys app.System, cfg string, p config.Profile) (SSHResult, bool, error) {
+	alias, keyPath := SSHAlias(p), SSHKeyPath(sys, p)
 	for _, b := range parseSSHConfig(cfg) {
 		named := b.hasPattern(alias)
 		if named && !strings.EqualFold(b.hostName(), p.Host) {
@@ -101,7 +90,7 @@ func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error
 		}
 		var files []string
 		for _, f := range b.identityFiles {
-			files = append(files, s.Untilde(f))
+			files = append(files, untilde(sys, f))
 		}
 		usesKey := false
 		for _, f := range files {
@@ -114,11 +103,11 @@ func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error
 			return SSHResult{}, false, fmt.Errorf("ssh config Host %s has no IdentityFile; add one or remove the block", alias)
 		}
 		for _, f := range files {
-			if _, err := s.App.System.ReadFile(f); err == nil {
+			if _, err := sys.ReadFile(f); err == nil {
 				return SSHResult{Alias: b.alias(), KeyPath: f, PublicKeyPath: f + ".pub"}, true, nil
 			}
 		}
-		return SSHResult{}, false, fmt.Errorf("ssh config Host %s uses %s, which does not exist; restore the key or remove the block", b.alias(), s.Tilde(files[0]))
+		return SSHResult{}, false, fmt.Errorf("ssh config Host %s uses %s, which does not exist; restore the key or remove the block", b.alias(), Tilde(sys, files[0]))
 	}
 	return SSHResult{Alias: alias, KeyPath: keyPath, PublicKeyPath: keyPath + ".pub"}, false, nil
 }
@@ -227,9 +216,10 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	if p.Host != config.DefaultHost {
 		env[1] = "GH_ENTERPRISE_TOKEN=" + token
 	}
-	for _, typ := range []app.SSHKeyType{app.SSHKeyAuthentication, app.SSHKeySigning} {
+	missingUses := MissingUploads(keys, r.PublicKey)
+	for _, typ := range keyUses {
 		what := fmt.Sprintf("GitHub %s key", typ)
-		if hasKey(keys, r.PublicKey, typ) {
+		if !slices.Contains(missingUses, typ) {
 			s.OK(what, "uploaded")
 			continue
 		}
@@ -245,6 +235,9 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	}
 	return nil
 }
+
+// keyUses are what GitHub must have p's key for.
+var keyUses = []app.SSHKeyType{app.SSHKeyAuthentication, app.SSHKeySigning}
 
 func hasKey(keys []app.SSHKey, pub string, typ app.SSHKeyType) bool {
 	for _, k := range keys {

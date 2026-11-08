@@ -43,14 +43,12 @@ func fileExists(sys app.System, path string) bool {
 // git@<host>:<owner>/ goes through p's SSH alias. A prefix the config
 // already rewrites is left as it is.
 func Rewrites(s *Session, p config.Profile, r SSHResult) error {
-	type rule struct{ from, to, kept string }
-	var rules []rule
+	var rules []rewrite
 	_, err := s.Edit(GitConfigPath(s.App.System), 0o644, func(old string) (string, error) {
 		cfg := parseGitConfig(old)
 		rules = nil
 		var add strings.Builder
-		for _, owner := range p.Owners() {
-			ru := rule{from: "git@" + p.Host + ":" + owner + "/", to: "git@" + r.Alias + ":" + owner + "/"}
+		for _, ru := range rewrites(p, r.Alias) {
 			if base, ok := cfg.rewriteOf(ru.from); ok {
 				ru.kept = base
 			} else {
@@ -80,26 +78,14 @@ func Rewrites(s *Session, p config.Profile, r SSHResult) error {
 // and owners. Repositories of other profiles and accounts are unaffected.
 func Signing(s *Session, p config.Profile, r SSHResult) error {
 	sys := s.App.System
-	file := SigningConfigPath(sys, p)
-	content := fmt.Sprintf("# Written by moonlink setup: SSH commit signing for profile %s.\n[user]\n\tsigningkey = %s\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n",
-		p.Name, gitValue(filepath.ToSlash(r.PublicKeyPath)))
-	if _, err := s.Edit(file, 0o644, func(string) (string, error) { return content, nil }); err != nil {
+	sg := signingFor(sys, p, r)
+	if _, err := s.Edit(sg.file, 0o644, func(string) (string, error) { return sg.content, nil }); err != nil {
 		return err
 	}
-
-	patterns := []string{"git@" + r.Alias + ":**"}
-	for _, owner := range p.Owners() {
-		patterns = append(patterns, "git@"+p.Host+":"+owner+"/**", "https://"+p.Host+"/"+owner+"/**")
-	}
-	include := filepath.ToSlash(s.Tilde(file))
 	if _, err := s.Edit(GitConfigPath(sys), 0o644, func(old string) (string, error) {
-		cfg := parseGitConfig(old)
 		var add strings.Builder
-		for _, pat := range patterns {
-			sub := "hasconfig:remote.*.url:" + pat
-			if !cfg.has("includeif", sub, "path", include) {
-				fmt.Fprintf(&add, "[includeIf %s]\n\tpath = %s\n", gitSubsection(sub), gitValue(include))
-			}
+		for _, sub := range sg.missingIncludes(parseGitConfig(old)) {
+			fmt.Fprintf(&add, "[includeIf %s]\n\tpath = %s\n", gitSubsection(sub), gitValue(sg.include))
 		}
 		return appendBlock(old, add.String()), nil
 	}); err != nil {
@@ -107,6 +93,55 @@ func Signing(s *Session, p config.Profile, r SSHResult) error {
 	}
 	s.OK("commit signing", "SSH key "+s.Tilde(r.PublicKeyPath)+" in "+p.Name+"'s repositories")
 	return nil
+}
+
+// rewrite is a `url.<to>.insteadOf = <from>` rule; kept is the base URL of
+// a rule the config already has for from.
+type rewrite struct{ from, to, kept string }
+
+// rewrites are the rules routing each of p's owners through alias.
+func rewrites(p config.Profile, alias string) []rewrite {
+	var rules []rewrite
+	for _, owner := range p.Owners() {
+		rules = append(rules, rewrite{from: "git@" + p.Host + ":" + owner + "/", to: "git@" + alias + ":" + owner + "/"})
+	}
+	return rules
+}
+
+// signing is p's commit signing setup: the MoonLink-owned file with its
+// content, and the includeIf conditions that pull it into the global git
+// config.
+type signing struct {
+	file, content, include string
+	conditions             []string
+}
+
+func signingFor(sys app.System, p config.Profile, r SSHResult) signing {
+	file := SigningConfigPath(sys, p)
+	sg := signing{
+		file: file,
+		content: fmt.Sprintf("# Written by moonlink setup: SSH commit signing for profile %s.\n[user]\n\tsigningkey = %s\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n",
+			p.Name, gitValue(filepath.ToSlash(r.PublicKeyPath))),
+		include:    filepath.ToSlash(Tilde(sys, file)),
+		conditions: []string{"hasconfig:remote.*.url:git@" + r.Alias + ":**"},
+	}
+	for _, owner := range p.Owners() {
+		sg.conditions = append(sg.conditions,
+			"hasconfig:remote.*.url:git@"+p.Host+":"+owner+"/**",
+			"hasconfig:remote.*.url:https://"+p.Host+"/"+owner+"/**")
+	}
+	return sg
+}
+
+// missingIncludes are the conditions cfg does not include the file for.
+func (sg signing) missingIncludes(cfg gitConfig) []string {
+	var missing []string
+	for _, c := range sg.conditions {
+		if !cfg.has("includeif", c, "path", sg.include) {
+			missing = append(missing, c)
+		}
+	}
+	return missing
 }
 
 // appendBlock appends block to text, separated by a blank line. An empty

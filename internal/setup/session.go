@@ -12,6 +12,7 @@
 //
 // Steps decide what is missing by reading state first, so a second run
 // against an already set-up machine confirms nothing and changes nothing.
+// Doctor reads the same state, read-only, through inspect.go.
 // With Yes set (`--yes`) confirmations are answered automatically; a
 // declined confirmation returns ErrDeclined.
 //
@@ -155,22 +156,25 @@ func (s *Session) Edit(path string, perm fs.FileMode, change func(old string) (s
 }
 
 // Tilde shows path relative to the home directory as ~/...
-func (s *Session) Tilde(path string) string {
-	rel, err := filepath.Rel(s.App.System.Home(), path)
+func (s *Session) Tilde(path string) string { return Tilde(s.App.System, path) }
+
+// Tilde shows path relative to sys's home directory as ~/...
+func Tilde(sys app.System, path string) string {
+	rel, err := filepath.Rel(sys.Home(), path)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return path
 	}
 	return "~/" + filepath.ToSlash(rel)
 }
 
-// Untilde expands a leading ~/ (as ssh and git configs write it) against
-// the home directory.
-func (s *Session) Untilde(path string) string {
+// untilde expands a leading ~/ (as ssh and git configs write it) against
+// sys's home directory.
+func untilde(sys app.System, path string) string {
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		return filepath.Join(s.App.System.Home(), filepath.FromSlash(rest))
+		return filepath.Join(sys.Home(), filepath.FromSlash(rest))
 	}
 	if path == "~" {
-		return s.App.System.Home()
+		return sys.Home()
 	}
 	return path
 }
