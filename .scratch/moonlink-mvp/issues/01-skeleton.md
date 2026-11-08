@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Go module `github.com/moonlink-cli/moonlink` with Bubble Tea, Bubbles, Lip Gloss, Cobra
-- [ ] `moonlink version` prints a version string (CLI test via the Cobra root)
-- [ ] `moonlink` opens the TUI; `1/2/3` switch tabs; `?` toggles help; `q` quits (teatest golden test)
-- [ ] Keymap defined once with `bubbles/key` and rendered by `bubbles/help`
-- [ ] Composition root accepts injected `GitHub`, `System`, `Clock`; tests use fakes
-- [ ] `go test ./...` and `go vet ./...` pass
+- [x] Go module `github.com/moonlink-cli/moonlink` with Bubble Tea, Bubbles, Lip Gloss, Cobra
+- [x] `moonlink version` prints a version string (CLI test via the Cobra root)
+- [x] `moonlink` opens the TUI; `1/2/3` switch tabs; `?` toggles help; `q` quits (teatest golden test)
+- [x] Keymap defined once with `bubbles/key` and rendered by `bubbles/help`
+- [x] Composition root accepts injected `GitHub`, `System`, `Clock`; tests use fakes
+- [x] `go test ./...` and `go vet ./...` pass
