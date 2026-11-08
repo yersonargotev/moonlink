@@ -81,6 +81,49 @@ func (c *Client) OrgAccess(ctx context.Context, auth app.Auth, org string) (app.
 	return "", err
 }
 
+const organizationsQuery = `query($after: String) {
+  viewer {
+    organizations(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { login }
+    }
+  }
+}`
+
+// Organizations reads the viewer's organizations, every page.
+func (c *Client) Organizations(ctx context.Context, auth app.Auth) ([]string, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	vars := map[string]any{"after": nil}
+	for {
+		var resp struct {
+			Viewer struct {
+				Organizations struct {
+					PageInfo struct {
+						HasNextPage bool
+						EndCursor   string
+					}
+					Nodes []struct{ Login string }
+				}
+			}
+		}
+		if err := gql.DoWithContext(ctx, organizationsQuery, vars, &resp); err != nil {
+			return nil, err
+		}
+		orgs := resp.Viewer.Organizations
+		for _, n := range orgs.Nodes {
+			out = append(out, n.Login)
+		}
+		if !orgs.PageInfo.HasNextPage {
+			return out, nil
+		}
+		vars["after"] = orgs.PageInfo.EndCursor
+	}
+}
+
 // SSHKeys reads the account's authentication and signing keys over REST.
 func (c *Client) SSHKeys(ctx context.Context, auth app.Auth) ([]app.SSHKey, error) {
 	rest, err := api.NewRESTClient(api.ClientOptions{

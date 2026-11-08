@@ -60,7 +60,7 @@ func newRootCmd(a *app.App) *cobra.Command {
 			return err
 		},
 	}
-	root.AddCommand(newVersionCmd(), newDoctorCmd(a), newProjectCmd(a), newIssueCmd(a), newPRCmd(a), newTodayCmd(a), newSetupCmd(a))
+	root.AddCommand(newVersionCmd(), newInitCmd(a), newDoctorCmd(a), newProjectCmd(a), newIssueCmd(a), newPRCmd(a), newTodayCmd(a), newSetupCmd(a))
 	return root
 }
 

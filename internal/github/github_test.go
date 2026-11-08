@@ -179,6 +179,26 @@ func TestProjectsFollowsPagesAndKeepsOwnerLogin(t *testing.T) {
 	}
 }
 
+func TestOrganizationsFollowsPages(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"viewer":{"organizations":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[{"login":"acme"}]}}}}`,
+		`{"data":{"viewer":{"organizations":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[{"login":"acme-oss"}]}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Organizations(context.Background(), app.Auth{Host: "github.com", Token: "t"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"acme", "acme-oss"}; !slices.Equal(got, want) {
+		t.Errorf("Organizations = %v, want %v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["after"] != nil || rt.vars[1]["after"] != "C1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
 func TestProjectsReportsUnknownOwner(t *testing.T) {
 	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repositoryOwner":null}}`}))
 

@@ -102,6 +102,8 @@ type GitHub struct {
 	mu        sync.Mutex
 	orgAccess map[orgKey]app.OrgAccess
 	sshKeys   map[app.Auth][]app.SSHKey
+	orgs      map[app.Auth][]string
+	orgsErr   map[app.Auth]error
 	projects  map[orgKey][]app.Project
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
@@ -232,10 +234,36 @@ func (g *GitHub) SSHKeys(_ context.Context, auth app.Auth) ([]app.SSHKey, error)
 	return slices.Clone(g.sshKeys[auth]), nil
 }
 
+// SetOrganizations scripts the organizations of the account of token on
+// host.
+func (g *GitHub) SetOrganizations(host, token string, orgs ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.orgs[app.Auth{Host: host, Token: token}] = orgs
+}
+
+// FailOrganizations makes Organizations fail with err for token on host.
+func (g *GitHub) FailOrganizations(host, token string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.orgsErr[app.Auth{Host: host, Token: token}] = err
+}
+
+func (g *GitHub) Organizations(_ context.Context, auth app.Auth) ([]string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.orgsErr[auth]; err != nil {
+		return nil, err
+	}
+	return slices.Clone(g.orgs[auth]), nil
+}
+
 // NewGitHub returns an empty in-memory GitHub.
 func NewGitHub() *GitHub {
 	return &GitHub{
 		orgAccess: map[orgKey]app.OrgAccess{},
+		orgs:      map[app.Auth][]string{},
+		orgsErr:   map[app.Auth]error{},
 		projects:  map[orgKey][]app.Project{},
 		errs:      map[orgKey]error{},
 		boards:    map[boardKey]app.Board{},
