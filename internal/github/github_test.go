@@ -264,3 +264,32 @@ func TestBoardReportsMissingProject(t *testing.T) {
 		t.Fatalf("err = %v, want project not found", err)
 	}
 }
+
+func TestSetItemStatusSendsTheFieldValueMutation(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_1"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.SetItemStatus(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.StatusChange{ProjectID: "PVT_12", ItemID: "PVTI_1", FieldID: "PVTSSF_1", OptionID: "o3"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"project": "PVT_12", "item": "PVTI_1", "field": "PVTSSF_1", "option": "o3"}
+	if len(rt.vars) != 1 || !reflect.DeepEqual(rt.vars[0], want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
+	}
+}
+
+func TestSetItemStatusReturnsGraphQLErrors(t *testing.T) {
+	rt := &replay{status: 200, body: `{"data":{"updateProjectV2ItemFieldValue":null},
+		"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"}]}`}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.SetItemStatus(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.StatusChange{ProjectID: "PVT_12", ItemID: "PVTI_1", FieldID: "PVTSSF_1", OptionID: "o3"})
+
+	if err == nil || !strings.Contains(err.Error(), "Resource not accessible") {
+		t.Fatalf("err = %v, want the GraphQL error", err)
+	}
+}
