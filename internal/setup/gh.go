@@ -113,7 +113,7 @@ func sso(ctx context.Context, s *Session, p config.Profile, active string) error
 	}
 	auth := app.Auth{Host: p.Host, Token: token}
 	var pending []string
-	for _, org := range p.Organizations {
+	for _, org := range p.SSOOrgs() {
 		access, err := s.App.GitHub.OrgAccess(ctx, auth, org)
 		switch {
 		case err != nil:

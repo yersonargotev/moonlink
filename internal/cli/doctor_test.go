@@ -391,3 +391,21 @@ func TestDoctorReportsAKeyMissingAsSigningKey(t *testing.T) {
 		t.Fatalf("exit %d, stdout:\n%s", code, out)
 	}
 }
+
+// The config example lists a personal login under its own profile's
+// organizations; a user account has no SAML SSO, so doctor skips it.
+func TestDoctorSkipsSSOForTheProfilesOwnLoginListedAsAnOrganization(t *testing.T) {
+	sys, gh := setUpMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml",
+		strings.Replace(twoProfilesConfig, "organizations: [alice-labs]", "organizations: [alice-labs, alice]", 1))
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, errOut := runApp(t, a, "doctor")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	if strings.Contains(out, "SSO alice:") {
+		t.Errorf("doctor checked SSO for the profile's own login:\n%s", out)
+	}
+}
