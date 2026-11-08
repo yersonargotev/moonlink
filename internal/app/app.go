@@ -24,6 +24,7 @@ package app
 import (
 	"context"
 	"io/fs"
+	"strings"
 	"time"
 )
 
@@ -39,6 +40,9 @@ type GitHub interface {
 	// OrgAccess reports whether auth can read org's Projects, telling SAML
 	// SSO enforcement apart from other failures.
 	OrgAccess(ctx context.Context, auth Auth, org string) (OrgAccess, error)
+	// SSHKeys lists the authentication and signing SSH keys of auth's
+	// account.
+	SSHKeys(ctx context.Context, auth Auth) ([]SSHKey, error)
 	// Projects lists every Project (v2) owned by owner, an organization or
 	// user login, that auth can read, including closed ones.
 	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
@@ -54,6 +58,20 @@ type Project struct {
 	URL    string
 	Closed bool
 }
+
+// SSHKey is a public key registered on a GitHub account.
+type SSHKey struct {
+	Key  string     // "<type> <base64>", without a comment
+	Type SSHKeyType // what GitHub uses the key for
+}
+
+// SSHKeyType is what GitHub uses an SSH key for.
+type SSHKeyType string
+
+const (
+	SSHKeyAuthentication SSHKeyType = "authentication"
+	SSHKeySigning        SSHKeyType = "signing"
+)
 
 // Auth is who a GitHub request is made as: a host and that account's token.
 type Auth struct {
@@ -74,6 +92,9 @@ const (
 // configurable home directory and a runner for external commands
 // (gh, git, ssh-keygen, ssh-add).
 type System interface {
+	// Platform is the operating system as runtime.GOOS spells it ("darwin",
+	// "linux", "windows"). Per-OS behavior branches on it.
+	Platform() string
 	// Home is the user's home directory. All file access is rooted here.
 	Home() string
 	// ConfigDir is the user config directory (os.UserConfigDir in
@@ -85,8 +106,31 @@ type System interface {
 	// WriteFile replaces the named file with data, creating parent
 	// directories as needed. Production writes atomically (temp + rename).
 	WriteFile(name string, data []byte, perm fs.FileMode) error
+	// MkdirAll creates the directory path and any missing parents.
+	MkdirAll(path string, perm fs.FileMode) error
 	// Run executes an external command and returns its standard output.
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
+	// Exec runs c, which may add environment variables or take over the
+	// terminal. It returns standard output, or nil for an interactive
+	// command.
+	Exec(ctx context.Context, c Command) ([]byte, error)
+}
+
+// Command is an external command for System.Exec.
+type Command struct {
+	Name string
+	Args []string
+	// Env holds extra KEY=VALUE variables on top of the inherited
+	// environment. It may carry secrets, so String leaves it out.
+	Env []string
+	// Interactive commands are attached to the user's terminal so they can
+	// prompt, for example ssh-keygen asking for a passphrase.
+	Interactive bool
+}
+
+// String is the command line, without Env.
+func (c Command) String() string {
+	return strings.TrimSpace(c.Name + " " + strings.Join(c.Args, " "))
 }
 
 // Clock is the port to the current time.
