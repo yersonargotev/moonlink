@@ -11,7 +11,8 @@
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
 // kind through board.Select, with a mine/all scope (`m`), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
-// below, and `o` to open the highlighted item through app.System.
+// below, `o` to open the highlighted item through app.System, and `s` to
+// change its project Status through a picker (see status.go).
 //
 // `n` opens the new issue form (create.go) for the current project.
 package tui
@@ -100,7 +101,8 @@ type Model struct {
 	filtering bool            // keys go to the filter
 	sel       [3]int          // highlighted row per tab
 
-	form *createForm // new issue form, while open (create.go)
+	picker *statusPicker // open Status picker; keys go to it
+	form   *createForm   // new issue form, while open (create.go)
 }
 
 // New builds the root model from the wired app, reading pinned projects
@@ -173,7 +175,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.status = fmt.Sprintf("Could not open %s: %v", msg.url, msg.err)
 		}
+	case statusSetMsg:
+		m.statusSet(msg)
 	case tea.KeyPressMsg:
+		if m.picker != nil {
+			return m.updatePicker(msg)
+		}
 		if m.form != nil {
 			return m.updateCreate(msg)
 		}
@@ -227,6 +234,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Open):
 		if it, ok := m.highlighted(); ok {
 			return m, m.open(it.URL)
+		}
+	case key.Matches(msg, m.keys.Status):
+		if it, ok := m.highlighted(); ok {
+			return m.openStatusPicker(*m.board, it), nil
 		}
 	}
 	return m, nil

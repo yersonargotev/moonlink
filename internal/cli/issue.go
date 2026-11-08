@@ -20,7 +20,50 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Short: "List and manage a project's issues",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the project's issues assigned to you (or all with --all)"), newIssueCreateCmd(a))
+	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the project's issues assigned to you (or all with --all)"))
+	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
+	return cmd
+}
+
+// newIssueStatusCmd is `issue status <owner>/<repo>#<n> <status> --project
+// <owner>/<n>`: it sets the item's project Status, matched by name
+// case-insensitively.
+func newIssueStatusCmd(a *app.App) *cobra.Command {
+	var ref string
+	cmd := &cobra.Command{
+		Use:   "status <owner>/<repo>#<number> <status>",
+		Short: "Set an issue's project Status (by name, case-insensitive)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			b, err := board.Load(cmd.Context(), a, cfg, ref)
+			if err != nil {
+				return err
+			}
+			it, err := b.Item(args[0])
+			if err != nil {
+				return err
+			}
+			opt, err := b.StatusOption(args[1])
+			if err != nil {
+				return err
+			}
+			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
+				return err
+			}
+			from := it.Status
+			if from == "" {
+				from = "No status"
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), from, opt.Name)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	_ = cmd.MarkFlagRequired("project")
 	return cmd
 }
 

@@ -116,14 +116,5 @@ func insertHostBlock(cfg, block string) string {
 		}
 		offset += len(line)
 	}
-	switch {
-	case cfg == "":
-		return block
-	case strings.HasSuffix(cfg, "\n\n"):
-		return cfg + block
-	case strings.HasSuffix(cfg, "\n"):
-		return cfg + "\n" + block
-	default:
-		return cfg + "\n\n" + block
-	}
+	return appendBlock(cfg, block)
 }

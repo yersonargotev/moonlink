@@ -87,19 +87,3 @@ func (c *Client) AddToProject(ctx context.Context, auth app.Auth, projectID, con
 	}
 	return resp.AddProjectV2ItemByID.Item.ID, nil
 }
-
-const setItemStatusMutation = `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-  updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) {
-    projectV2Item { id }
-  }
-}`
-
-// SetItemStatus sets a single-select field value on a project item.
-func (c *Client) SetItemStatus(ctx context.Context, auth app.Auth, projectID, itemID, fieldID, optionID string) error {
-	gql, err := c.graphQL(auth)
-	if err != nil {
-		return err
-	}
-	vars := map[string]any{"project": projectID, "item": itemID, "field": fieldID, "option": optionID}
-	return gql.DoWithContext(ctx, setItemStatusMutation, vars, &struct{}{})
-}

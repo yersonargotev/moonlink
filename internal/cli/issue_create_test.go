@@ -84,7 +84,7 @@ func TestIssueCreateRejectsBadInputBeforeCreatingAnything(t *testing.T) {
 		{"missing title", []string{"--repo", "acme/api"}, `required flag(s) "title" not set`},
 		{"blank title", []string{"--repo", "acme/api", "--title", "  "}, "title is empty"},
 		{"repo not in project", []string{"--repo", "acme/infra", "--title", "x"}, "acme/infra is not in acme/12; choose one of acme/api, acme/web"},
-		{"unknown status", []string{"--repo", "acme/api", "--title", "x", "--status", "Blocked"}, `no status "Blocked" in acme/12; choose one of Todo, In Progress, Done`},
+		{"unknown status", []string{"--repo", "acme/api", "--title", "x", "--status", "Blocked"}, `unknown status "Blocked" for acme/12; want one of: Todo, In Progress, Done`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, gh := createApp(t)
@@ -111,7 +111,11 @@ func TestIssueCreateReportsAPartialFailureWithTheIssueURL(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, gh := createApp(t)
-			gh.FailMutation(tc.failing, errors.New("boom"))
+			if tc.failing == "SetItemStatus" {
+				gh.FailStatusChanges(errors.New("boom"))
+			} else {
+				gh.FailMutation(tc.failing, errors.New("boom"))
+			}
 
 			code, out, errOut := runApp(t, a, append([]string{"issue", "create", "--project", "acme/12", "--repo", "acme/api", "--title", "x"}, tc.args...)...)
 

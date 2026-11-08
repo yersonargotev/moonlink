@@ -60,7 +60,7 @@ func Create(ctx context.Context, a *app.App, b Board, n NewIssue) (app.Item, err
 	}
 	var option app.StatusOption
 	if n.Status != "" {
-		if option, err = b.option(n.Status); err != nil {
+		if option, err = b.StatusOption(n.Status); err != nil {
 			return app.Item{}, err
 		}
 	}
@@ -76,7 +76,8 @@ func Create(ctx context.Context, a *app.App, b Board, n NewIssue) (app.Item, err
 		return it, &PartialError{Issue: it, Step: "add it to " + b.Ref(), Err: err}
 	}
 	if option.ID != "" {
-		if err := a.GitHub.SetItemStatus(ctx, auth, b.Project.ID, it.ID, b.Status.ID, option.ID); err != nil {
+		c := app.StatusChange{ProjectID: b.Project.ID, ItemID: it.ID, FieldID: b.Status.ID, OptionID: option.ID}
+		if err := a.GitHub.SetItemStatus(ctx, auth, c); err != nil {
 			return it, &PartialError{Issue: it, Step: "set its status to " + option.Name, Err: err}
 		}
 		it.Status, it.StatusOptionID = option.Name, option.ID
@@ -102,17 +103,4 @@ func (b Board) repo(name string) (string, error) {
 		return "", fmt.Errorf("%s is not in %s; choose one of %s", name, b.Ref(), strings.Join(repos, ", "))
 	}
 	return found[0], nil
-}
-
-func (b Board) option(name string) (app.StatusOption, error) {
-	for _, o := range b.Status.Options {
-		if strings.EqualFold(o.Name, strings.TrimSpace(name)) {
-			return o, nil
-		}
-	}
-	names := make([]string, 0, len(b.Status.Options))
-	for _, o := range b.Status.Options {
-		names = append(names, o.Name)
-	}
-	return app.StatusOption{}, fmt.Errorf("no status %q in %s; choose one of %s", name, b.Ref(), strings.Join(names, ", "))
 }

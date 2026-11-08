@@ -265,6 +265,35 @@ func TestBoardReportsMissingProject(t *testing.T) {
 	}
 }
 
+func TestSetItemStatusSendsTheFieldValueMutation(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_1"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.SetItemStatus(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.StatusChange{ProjectID: "PVT_12", ItemID: "PVTI_1", FieldID: "PVTSSF_1", OptionID: "o3"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"project": "PVT_12", "item": "PVTI_1", "field": "PVTSSF_1", "option": "o3"}
+	if len(rt.vars) != 1 || !reflect.DeepEqual(rt.vars[0], want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
+	}
+}
+
+func TestSetItemStatusReturnsGraphQLErrors(t *testing.T) {
+	rt := &replay{status: 200, body: `{"data":{"updateProjectV2ItemFieldValue":null},
+		"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"}]}`}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.SetItemStatus(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.StatusChange{ProjectID: "PVT_12", ItemID: "PVTI_1", FieldID: "PVTSSF_1", OptionID: "o3"})
+
+	if err == nil || !strings.Contains(err.Error(), "Resource not accessible") {
+		t.Fatalf("err = %v, want the GraphQL error", err)
+	}
+}
+
 func TestCreateIssueResolvesRepositoryAndAssigneesThenCreates(t *testing.T) {
 	rt := &pages{bodies: []string{
 		`{"data":{"repository":{"id":"R_1"},"u0":{"id":"U_1"}}}`,
@@ -303,26 +332,16 @@ func TestCreateIssueReportsUnknownRepository(t *testing.T) {
 	}
 }
 
-func TestAddToProjectAndSetItemStatusSendTheirIDs(t *testing.T) {
-	rt := &pages{bodies: []string{
-		`{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_9"}}}}`,
-		`{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_9"}}}}`,
-	}}
+func TestAddToProjectReturnsTheItemID(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_9"}}}}`}}
 	c := github.New(github.WithTransport(rt))
-	auth := app.Auth{Host: "github.com", Token: "t"}
 
-	id, err := c.AddToProject(context.Background(), auth, "PVT_1", "I_9")
+	id, err := c.AddToProject(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "I_9")
+
 	if err != nil || id != "PVTI_9" {
 		t.Fatalf("AddToProject = %q, %v", id, err)
 	}
-	if err := c.SetItemStatus(context.Background(), auth, "PVT_1", "PVTI_9", "PVTSSF_1", "o2"); err != nil {
-		t.Fatal(err)
-	}
-	want := []map[string]any{
-		{"project": "PVT_1", "content": "I_9"},
-		{"project": "PVT_1", "item": "PVTI_9", "field": "PVTSSF_1", "option": "o2"},
-	}
-	if !reflect.DeepEqual(rt.vars, want) {
+	if want := []map[string]any{{"project": "PVT_1", "content": "I_9"}}; !reflect.DeepEqual(rt.vars, want) {
 		t.Errorf("variables = %v, want %v", rt.vars, want)
 	}
 }
