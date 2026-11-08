@@ -130,6 +130,12 @@ func (p Profile) Owners() []string {
 	return owners
 }
 
+// SSOOrgs are the profile's organizations that can enforce SAML SSO: all
+// but the profile's own user login, which Example lists there too.
+func (p Profile) SSOOrgs() []string {
+	return slices.DeleteFunc(slices.Clone(p.Organizations), func(o string) bool { return strings.EqualFold(o, p.User) })
+}
+
 // ProfileFor returns the first profile whose Owners include owner
 // (logins compare case-insensitively, as on GitHub).
 func (c Config) ProfileFor(owner string) (Profile, bool) {

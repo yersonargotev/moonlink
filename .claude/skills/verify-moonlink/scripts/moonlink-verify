@@ -1,0 +1,287 @@
+#!/usr/bin/env bash
+# moonlink-verify drives the real MoonLink binary against a real GitHub
+# sandbox project with an isolated HOME, config, and cache. See ../SKILL.md.
+set -euo pipefail
+
+die() { printf 'moonlink-verify: %s\n' "$*" >&2; exit 2; }
+
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$SKILL_DIR/../../.." && pwd)"
+TMP_BASE="${TMPDIR:-/tmp}"
+ROOT="${MOONLINK_VERIFY_ROOT:-${TMP_BASE%/}/moonlink-verify}"
+ROOT="${ROOT%/}"
+
+usage() {
+  cat <<'EOF'
+Usage: moonlink-verify <command> [args]
+
+  setup                         build the binary, create an isolated run, print its export line
+  doctor                        read-only check that the run is worth driving
+  cli <label> -- <moonlink args> run the binary; record cmd/stdout/stderr/exit as evidence/<label>.*
+  gh-status <owner>/<repo>#<n>  print the item's Status in the sandbox project, read through gh
+  snapshot <owner>/<repo>#<n>   record the item's Status so cleanup restores it (do this before a TUI status change)
+  tui start                     launch the TUI in a private tmux server (120x40)
+  tui keys <key>...             send tmux keys (e.g. j, Enter, Escape, 3, s, q)
+  tui wait <regex> [seconds]    wait until the screen matches an extended regex (default 30s)
+  tui capture <label>           save the screen to evidence/<label>.txt (and .ansi)
+  tui stop                      kill the run's tmux server
+  cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
+
+Environment:
+  MOONLINK_VERIFY_USER     gh login that owns the sandbox (required for setup)
+  MOONLINK_VERIFY_PROJECT  sandbox project as <owner>/<number> (required for setup)
+  MOONLINK_VERIFY_HOST     GitHub host (default github.com)
+  MOONLINK_VERIFY_RUN_ID   the run to act on; setup prints it
+  MOONLINK_VERIFY_ROOT     state root (default $TMPDIR/moonlink-verify)
+  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create
+EOF
+}
+
+# --- run state -------------------------------------------------------------
+
+load_run() {
+  [[ -n "${MOONLINK_VERIFY_RUN_ID:-}" ]] || die "MOONLINK_VERIFY_RUN_ID is not set; run setup first"
+  RUN_DIR="$ROOT/runs/$MOONLINK_VERIFY_RUN_ID"
+  [[ -f "$RUN_DIR/env" ]] || die "no run at $RUN_DIR"
+  # shellcheck disable=SC1091
+  source "$RUN_DIR/env"
+}
+
+# ml runs the built binary with the run's isolated environment.
+ml() {
+  env HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
+    GH_CONFIG_DIR="$V_GH_CONFIG_DIR" TERM="${TERM:-xterm-256color}" "$V_BIN" "$@"
+}
+
+# ghu runs gh as the sandbox user without switching gh's active account.
+ghu() {
+  local tok
+  tok="$(GH_CONFIG_DIR="$V_GH_CONFIG_DIR" gh auth token -u "$V_USER" --hostname "$V_HOST")"
+  GH_CONFIG_DIR="$V_GH_CONFIG_DIR" GH_TOKEN="$tok" GH_HOST="$V_HOST" gh "$@"
+}
+
+tm() { tmux -L "moonlink-verify-$MOONLINK_VERIFY_RUN_ID" "$@"; }
+SESSION=moonlink
+
+# --- commands --------------------------------------------------------------
+
+cmd_setup() {
+  local user="${MOONLINK_VERIFY_USER:-}" project="${MOONLINK_VERIFY_PROJECT:-}" host="${MOONLINK_VERIFY_HOST:-github.com}"
+  [[ -n "$user" ]] || die "set MOONLINK_VERIFY_USER to the gh login that owns the sandbox"
+  [[ "$project" =~ ^[^/]+/[0-9]+$ ]] || die "set MOONLINK_VERIFY_PROJECT to <owner>/<number>"
+  local run_id="${MOONLINK_VERIFY_RUN_ID:-$(date +%Y%m%d-%H%M%S)-$$}"
+  local run="$ROOT/runs/$run_id" evidence="${MOONLINK_VERIFY_EVIDENCE:-$ROOT/evidence/$run_id}"
+  [[ ! -e "$run" ]] || die "run $run_id already exists at $run"
+  # Resolve gh's config dir from the caller's environment before HOME moves.
+  local ghdir="${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}"
+  local home="$run/home"
+  mkdir -p "$run/bin" "$home" "$evidence"
+
+  (cd "$REPO" && go build -o "$run/bin/moonlink" ./cmd/moonlink)
+
+  local owner="${project%/*}" number="${project#*/}" title tok
+  tok="$(GH_CONFIG_DIR="$ghdir" gh auth token -u "$user" --hostname "$host")" || die "gh has no token for $user on $host"
+  title="$(GH_CONFIG_DIR="$ghdir" GH_TOKEN="$tok" GH_HOST="$host" gh project view "$number" --owner "$owner" --format json --jq .title)" \
+    || die "cannot read project $project as $user"
+
+  # Go's os.UserConfigDir/UserCacheDir: Library/* on macOS, XDG on Linux.
+  local cfgdir="$home/.config/moonlink"
+  if [[ "$(uname)" == Darwin ]]; then
+    cfgdir="$home/Library/Application Support/moonlink"
+    # gh keeps tokens in the login keychain, which macOS finds under
+    # $HOME/Library/Keychains. Link it read-through so `gh auth token`
+    # resolves under the disposable HOME; nothing is copied or changed.
+    mkdir -p "$home/Library"
+    ln -s "$HOME/Library/Keychains" "$home/Library/Keychains"
+  fi
+  mkdir -p "$cfgdir"
+  cat >"$cfgdir/config.yaml" <<EOF
+# moonlink-verify run $run_id (disposable)
+profiles:
+  - name: sandbox
+    host: $host
+    user: $user
+    organizations: [$owner]
+pinned:
+  - owner: $owner
+    number: $number
+    title: "$title"
+EOF
+
+  {
+    printf 'V_USER=%q\nV_HOST=%q\nV_PROJECT=%q\nV_HOME=%q\nV_BIN=%q\n' "$user" "$host" "$project" "$home" "$run/bin/moonlink"
+    printf 'V_GH_CONFIG_DIR=%q\nV_EVIDENCE=%q\nV_CONFIG=%q\nV_TITLE=%q\n' "$ghdir" "$evidence" "$cfgdir/config.yaml" "$title"
+    printf 'V_REVISION=%q\n' "$(cd "$REPO" && git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  } >"$run/env"
+  cp "$cfgdir/config.yaml" "$evidence/config.yaml"
+  echo "run:      $run"
+  echo "evidence: $evidence"
+  echo "export MOONLINK_VERIFY_RUN_ID=$run_id"
+}
+
+cmd_doctor() {
+  load_run
+  local fail=0
+  check() { if "$@" >/dev/null 2>&1; then echo "ok    $label"; else echo "FAIL  $label"; fail=1; fi; }
+  label="binary builds and runs: $(ml version 2>&1 || true) (repo $V_REVISION)"; check ml version
+  label="HOME is isolated: $V_HOME"; check test "$V_HOME" != "$HOME" -a -d "$V_HOME"
+  label="config at $V_CONFIG"; check test -f "$V_CONFIG"
+  label="gh token for $V_USER on $V_HOST (active account untouched)"; check ghu api user
+  label="sandbox project $V_PROJECT readable"; check ghu project view "${V_PROJECT#*/}" --owner "${V_PROJECT%/*}" --format json
+  label="moonlink loads the sandbox: project list"; check ml project list
+  if tm has-session -t "$SESSION" 2>/dev/null; then echo "info  TUI session running on socket moonlink-verify-$MOONLINK_VERIFY_RUN_ID"; fi
+  echo "evidence: $V_EVIDENCE"
+  return "$fail"
+}
+
+# guard refuses mutations outside the sandbox project and anything not allowed.
+guard() {
+  local sub="${1:-}" verb="${2:-}" args=" $* "
+  case "$sub" in
+    setup) die "refusing 'moonlink setup': it edits ~/.ssh, git, and gh config" ;;
+  esac
+  local mutation=""
+  case "$sub/$verb" in
+    issue/status | pr/status) mutation=status ;;
+    issue/assign | pr/assign) mutation=assign ;;
+    issue/comment | pr/comment) mutation=comment ;;
+    issue/create) mutation=create ;;
+  esac
+  [[ -n "$mutation" ]] || return 0
+  if [[ "$mutation" != status && ",${MOONLINK_VERIFY_ALLOW:-}," != *",$mutation,"* ]]; then
+    die "refusing '$sub $verb': add $mutation to MOONLINK_VERIFY_ALLOW to permit it in $V_PROJECT"
+  fi
+  local p1=" --project $V_PROJECT " p2=" --project=$V_PROJECT "
+  if [[ "$args" != *"$p1"* && "$args" != *"$p2"* ]]; then
+    die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
+  fi
+  if [[ "$mutation" == status ]]; then snapshot_status "$3"; fi
+}
+
+# snapshot_status records an item's original Status once per run, so cleanup
+# can restore it even if the journey fails halfway.
+snapshot_status() {
+  local item="$1" f
+  f="$RUN_DIR/original-status/$(printf '%s' "$item" | tr '/#' '__')"
+  [[ -f "$f" ]] && return 0
+  mkdir -p "$RUN_DIR/original-status"
+  local s
+  s="$(item_status "$item")" || die "cannot read $item's Status before changing it"
+  printf '%s\t%s\n' "$item" "$s" >"$f"
+  printf '%s\t%s\n' "$item" "$s" >>"$V_EVIDENCE/original-statuses.tsv"
+}
+
+item_status() {
+  local item="$1" repo="${1%#*}" num="${1##*#}"
+  [[ "$item" == */*#* && "$num" =~ ^[0-9]+$ ]] || die "item must be <owner>/<repo>#<number>"
+  ghu project item-list "${V_PROJECT#*/}" --owner "${V_PROJECT%/*}" --limit 1000 --format json \
+    --jq ".items[] | select((.content.repository|ascii_downcase)==(\"$repo\"|ascii_downcase) and .content.number==$num) | (.status // \"\")" \
+    | head -n1 | grep . || { echo "moonlink-verify: $item is not in $V_PROJECT" >&2; return 1; }
+}
+
+cmd_cli() {
+  load_run
+  local label="${1:-}"; shift || true
+  [[ -n "$label" && "${1:-}" == -- ]] || die "usage: cli <label> -- <moonlink args>"
+  shift
+  guard "$@"
+  local base="$V_EVIDENCE/$label" code=0
+  printf 'moonlink' >"$base.cmd"; printf ' %q' "$@" >>"$base.cmd"; echo >>"$base.cmd"
+  ml "$@" >"$base.stdout" 2>"$base.stderr" </dev/null || code=$?
+  echo "$code" >"$base.exit"
+  cat "$base.stdout"; cat "$base.stderr" >&2
+  echo "[exit $code; evidence $base.*]" >&2
+  return "$code"
+}
+
+cmd_gh_status() {
+  load_run
+  local s
+  s="$(item_status "${1:?item}")"
+  printf '%s\t%s\t%s\n' "$(date +%H:%M:%S)" "$1" "$s" >>"$V_EVIDENCE/gh-status.log"
+  echo "$s"
+}
+
+# cmd_snapshot records an item's Status before a TUI journey changes it
+# (the cli command does this itself for `issue status`).
+cmd_snapshot() { load_run; snapshot_status "${1:?item}"; cat "$RUN_DIR/original-status/$(printf '%s' "$1" | tr '/#' '__')"; }
+
+cmd_tui() {
+  load_run
+  local sub="${1:-}"; shift || true
+  case "$sub" in
+    start)
+      tm has-session -t "$SESSION" 2>/dev/null && die "TUI already running for this run"
+      local launch
+      launch="$(printf '%q ' env HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
+        GH_CONFIG_DIR="$V_GH_CONFIG_DIR" TERM=xterm-256color "$V_BIN")"
+      tm -f /dev/null new-session -d -s "$SESSION" -x 120 -y 40
+      tm set-option -t "$SESSION" remain-on-exit on
+      tm respawn-pane -k -t "$SESSION" "$launch"
+      echo "TUI started (tmux -L moonlink-verify-$MOONLINK_VERIFY_RUN_ID attach -t $SESSION to watch)"
+      ;;
+    keys) tm send-keys -t "$SESSION" "$@"; printf '%s\n' "$*" >>"$V_EVIDENCE/tui-keys.log" ;;
+    wait)
+      local re="${1:?regex}" secs="${2:-30}" i
+      for ((i = 0; i < secs * 4; i++)); do
+        if tm capture-pane -p -t "$SESSION" | grep -Eq -- "$re"; then echo "matched: $re"; return 0; fi
+        if [[ "$(tm display-message -p -t "$SESSION" '#{pane_dead}')" == 1 ]]; then
+          tm capture-pane -p -t "$SESSION"; die "TUI exited ($(tm display-message -p -t "$SESSION" '#{pane_dead_status}'))"
+        fi
+        sleep 0.25
+      done
+      tm capture-pane -p -t "$SESSION" >&2
+      die "timed out after ${secs}s waiting for: $re"
+      ;;
+    capture)
+      local label="${1:?label}"
+      # The renderer may jump with hard tabs; expand them so columns line up.
+      tm capture-pane -p -t "$SESSION" | expand >"$V_EVIDENCE/$label.txt"
+      tm capture-pane -p -e -t "$SESSION" >"$V_EVIDENCE/$label.ansi"
+      cat "$V_EVIDENCE/$label.txt"
+      echo "[evidence $V_EVIDENCE/$label.txt]" >&2
+      ;;
+    stop) tm kill-server 2>/dev/null || true ;;
+    *) die "usage: tui start|keys|wait|capture|stop" ;;
+  esac
+}
+
+cmd_cleanup() {
+  load_run
+  tm kill-server 2>/dev/null || true
+  local rc=0 f item want got
+  if [[ -d "$RUN_DIR/original-status" ]]; then
+    for f in "$RUN_DIR"/original-status/*; do
+      IFS=$'\t' read -r item want <"$f"
+      got="$(item_status "$item" || true)"
+      if [[ "$got" != "$want" ]]; then
+        if [[ -z "$want" ]]; then echo "WARN  $item had no Status; set it back by hand (now: $got)"; rc=1; continue; fi
+        echo "restoring $item: $got -> $want"
+        ml issue status "$item" "$want" --project "$V_PROJECT" || rc=1
+        got="$(item_status "$item" || true)"
+      fi
+      if [[ "$got" == "$want" ]]; then echo "ok    $item Status is $want"; else echo "FAIL  $item Status is $got, want $want"; rc=1; fi
+      printf '%s\t%s\t%s\n' "$item" "$want" "$got" >>"$V_EVIDENCE/restored-statuses.tsv"
+    done
+  fi
+  if [[ "$rc" != 0 ]]; then
+    echo "kept $RUN_DIR so you can fix the Status with: moonlink-verify cli fix -- issue status <item> <status> --project $V_PROJECT; then rerun cleanup"
+  elif [[ "$RUN_DIR" == "$ROOT/runs/"* ]]; then
+    rm -rf "$RUN_DIR"
+  fi
+  echo "evidence kept at $V_EVIDENCE:"
+  command ls -1 "$V_EVIDENCE"
+  return "$rc"
+}
+
+case "${1:-}" in
+  setup) cmd_setup ;;
+  doctor) cmd_doctor ;;
+  cli) shift; cmd_cli "$@" ;;
+  gh-status) shift; cmd_gh_status "$@" ;;
+  snapshot) shift; cmd_snapshot "$@" ;;
+  tui) shift; cmd_tui "$@" ;;
+  cleanup) cmd_cleanup ;;
+  -h | --help | help | "") usage ;;
+  *) usage >&2; exit 2 ;;
+esac

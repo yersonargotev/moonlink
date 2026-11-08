@@ -101,7 +101,7 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 func checkGH(ctx context.Context, a *app.App, p config.Profile, version string, versionErr error, hosts map[string][]gh.Account, statusErr error) (checks []Check, auth *app.Auth) {
 	skipRest := func(reason string) ([]Check, *app.Auth) {
 		checks = append(checks, Check{ID: CheckScopes, Status: Skip, Detail: reason})
-		for _, org := range p.Organizations {
+		for _, org := range p.SSOOrgs() {
 			checks = append(checks, Check{ID: CheckSSO, Org: org, Status: Skip, Detail: reason})
 		}
 		return checks, nil
@@ -165,7 +165,7 @@ func checkGH(ctx context.Context, a *app.App, p config.Profile, version string, 
 	}
 
 	auth = &app.Auth{Host: p.Host, Token: token}
-	for _, org := range p.Organizations {
+	for _, org := range p.SSOOrgs() {
 		checks = append(checks, checkSSO(ctx, a, *auth, p, active, org))
 	}
 	return checks, auth
