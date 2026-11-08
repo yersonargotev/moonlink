@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atotto/clipboard"
 	"github.com/cli/go-gh/v2/pkg/browser"
 	"github.com/moonlink-cli/moonlink/internal/app"
 )
@@ -99,6 +100,9 @@ func (o *OS) Exec(ctx context.Context, c app.Command) ([]byte, error) {
 func (o *OS) OpenBrowser(url string) error {
 	return browser.New("", io.Discard, io.Discard).Browse(url)
 }
+
+// CopyToClipboard writes text with the OS clipboard tools.
+func (o *OS) CopyToClipboard(text string) error { return clipboard.WriteAll(text) }
 
 // Clock is the wall clock.
 type Clock struct{}

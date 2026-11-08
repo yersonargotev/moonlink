@@ -66,6 +66,7 @@ Lists start in the `mine` scope: issues assigned to you and pull requests you au
 | `m` | Switch between `mine` and `all` |
 | `/` | Filter the list; `esc` clears the filter |
 | `o` | Open the highlighted item in the browser |
+| `y` | Copy a link: then `y` URL, `#` item reference (`owner/repo#n`), `r` repo, `p` project, `1`–`9` a linked pull request. In the sidebar, copies the project's URL |
 | `s` | Change the item's project Status |
 | `a` | Assign yourself |
 | `c` | Comment |
@@ -82,6 +83,10 @@ Lists start in the `mine` scope: issues assigned to you and pull requests you au
 - Turn the wheel over the sidebar or the list to move through it.
 
 The TUI captures the mouse, so plain dragging does not select text. To select text, hold Shift while dragging. Some macOS terminals use Option instead.
+
+### Copying over SSH or in tmux
+
+Locally, `y` uses the system clipboard (`pbcopy`, `wl-copy`, `xclip`, `xsel`, or the Windows clipboard). Over SSH, or when no such tool is available, MoonLink sends the value to your terminal with OSC 52 and the status line says it was sent, because the terminal gives no confirmation. Ghostty, kitty, and Alacritty accept OSC 52 by default; iTerm2 needs "Applications in terminal may access clipboard". In tmux, add `set -g set-clipboard on` (or `set -g allow-passthrough on`) to `~/.tmux.conf`.
 
 ## CLI
 

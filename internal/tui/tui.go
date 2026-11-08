@@ -24,6 +24,9 @@
 // below, `o` to open the highlighted item through app.System, and `s` to
 // change its project Status through a picker (see status.go).
 //
+// `y` copies links (copy.go): a menu for the highlighted item, or the
+// highlighted project's URL in the sidebar.
+//
 // `n` opens the new issue form (create.go) for the current project.
 //
 // The mouse works too (mouse.go): clicking a tab, a sidebar project, or a
@@ -133,8 +136,9 @@ type Model struct {
 	filtering bool            // keys go to the filter
 	sel       [3]int          // highlighted row per tab
 
-	picker *statusPicker // open Status picker; keys go to it
-	form   *createForm   // new issue form, while open (create.go)
+	picker  *statusPicker // open Status picker; keys go to it
+	copying *copyMenu     // open copy menu; keys go to it (copy.go)
+	form    *createForm   // new issue form, while open (create.go)
 
 	composer  textarea.Model // comment being written (assign_comment.go)
 	composing bool           // keys go to the composer
@@ -286,6 +290,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case statusSetMsg:
 		m.statusSet(msg)
+	case copiedMsg:
+		return m.copied(msg)
+	case copyStatusMsg:
+		return m.showCopyStatus(msg.status)
+	case copyExpiredMsg:
+		if m.status == msg.status {
+			m.status = ""
+		}
 	case assignedMsg:
 		m = m.assigned(msg)
 	case commentedMsg:
@@ -304,6 +316,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.picker != nil {
 			return m.updatePicker(msg)
+		}
+		if m.copying != nil {
+			return m.updateCopyMenu(msg)
 		}
 		if m.form != nil {
 			return m.updateCreate(msg)
@@ -369,6 +384,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if r, ok := m.highlighted(); ok {
 			return m, m.open(r.Item.URL)
 		}
+	case inSidebar && key.Matches(msg, m.keys.Copy):
+		return m.copyProject()
+	case key.Matches(msg, m.keys.Copy):
+		return m.openCopyMenu(), nil
 	case key.Matches(msg, m.keys.Status):
 		if r, ok := m.highlighted(); ok {
 			return m.openStatusPicker(r.Board, r.Item), nil

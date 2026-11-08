@@ -304,6 +304,10 @@ type System interface {
 	MkdirAll(path string, perm fs.FileMode) error
 	// OpenBrowser opens url in the user's web browser.
 	OpenBrowser(url string) error
+	// CopyToClipboard puts text on the local machine's clipboard with the
+	// OS tools (pbcopy, wl-copy/xclip/xsel, the Windows API). It fails when
+	// none is available.
+	CopyToClipboard(text string) error
 	// Exec runs c, which may add environment variables or take over the
 	// terminal. It returns standard output, or nil for an interactive
 	// command.
