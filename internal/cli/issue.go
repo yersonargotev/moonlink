@@ -73,7 +73,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 // the created issue, then fails with its URL.
 func newIssueCreateCmd(a *app.App) *cobra.Command {
 	var ref string
-	var n board.NewIssue
+	var n board.IssueDraft
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "create",

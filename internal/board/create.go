@@ -11,10 +11,10 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/project"
 )
 
-// NewIssue is what Create needs: a repository already in the project
+// IssueDraft is what Create needs: a repository already in the project
 // ("<owner>/<name>", or just the name when unambiguous), a title, an
 // optional body, and an optional Status option name.
-type NewIssue struct {
+type IssueDraft struct {
 	Repo, Title, Body, Status string
 }
 
@@ -49,7 +49,7 @@ func (e *PartialError) Unwrap() error { return e.Err }
 // user, adds it to the project, and sets its Status when n.Status is given.
 // Input is validated before anything is created. After creation, a failure
 // is a *PartialError and the created issue is still returned.
-func Create(ctx context.Context, a *app.App, b Board, n NewIssue) (app.Item, error) {
+func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, error) {
 	repo, err := b.repo(n.Repo)
 	if err != nil {
 		return app.Item{}, err
