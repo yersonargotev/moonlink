@@ -89,6 +89,13 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 				return writeItemsJSON(cmd.OutOrStdout(), b, items)
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			if kind == app.KindPullRequest {
+				fmt.Fprintln(tw, "KEY\tTITLE\tSTATE\tREVIEW\tSTATUS")
+				for _, it := range items {
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", it.Key(), it.Title, it.StateLabel(), orDash(it.ReviewLabel()), orDash(it.Status))
+				}
+				return tw.Flush()
+			}
 			fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
 			for _, it := range items {
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Key(), it.Title, it.Status)
@@ -103,22 +110,24 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 	return cmd
 }
 
-// listedItem is the stable `<kind> list --json` schema. Slices are never
-// null.
+// listedItem is the stable `<kind> list --json` schema, shared by issues
+// and pull requests. Every key is always present; slices are never null.
 type listedItem struct {
-	Key          string   `json:"key"`
-	Kind         string   `json:"kind"`
-	Repo         string   `json:"repo"`
-	Number       int      `json:"number"`
-	Title        string   `json:"title"`
-	State        string   `json:"state"`
-	Status       string   `json:"status"`
-	Project      string   `json:"project"`
-	Author       string   `json:"author"`
-	Assignees    []string `json:"assignees"`
-	Branches     []string `json:"branches"`
-	PullRequests []string `json:"pullRequests"`
-	URL          string   `json:"url"`
+	Key            string   `json:"key"`
+	Kind           string   `json:"kind"`
+	Repo           string   `json:"repo"`
+	Number         int      `json:"number"`
+	Title          string   `json:"title"`
+	State          string   `json:"state"`
+	Status         string   `json:"status"`
+	Project        string   `json:"project"`
+	Author         string   `json:"author"`
+	Assignees      []string `json:"assignees"`
+	Branches       []string `json:"branches"`
+	PullRequests   []string `json:"pullRequests"`
+	Draft          bool     `json:"draft"`          // pull requests only
+	ReviewDecision string   `json:"reviewDecision"` // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
+	URL            string   `json:"url"`
 }
 
 func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
@@ -131,12 +140,20 @@ func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
 		list = append(list, listedItem{
 			Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
 			State: string(it.State), Status: it.Status, Project: b.Ref(), Author: it.Author,
-			Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs, URL: it.URL,
+			Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
+			Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
 		})
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(list)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func nonNil(s []string) []string {
