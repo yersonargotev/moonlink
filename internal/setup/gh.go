@@ -15,6 +15,22 @@ import (
 // LinuxInstallURL explains how to install gh on Linux distributions.
 const LinuxInstallURL = "https://github.com/cli/cli/blob/trunk/docs/install_linux.md"
 
+// GHInstall is how gh gets installed on platform: the command to run
+// (Homebrew on macOS, winget on Windows) and a hint for when that fails. On
+// Linux there is no command (ok is false) and the hint points at the
+// install docs. Setup runs the command; doctor shows it.
+func GHInstall(platform string) (c app.Command, hint string, ok bool) {
+	switch platform {
+	case "darwin":
+		return app.Command{Name: "brew", Args: []string{"install", "gh"}, Interactive: true},
+			"install Homebrew from https://brew.sh, or gh from https://cli.github.com", true
+	case "windows":
+		return app.Command{Name: "winget", Args: []string{"install", "--id", "GitHub.cli", "--exact", "--source", "winget"}, Interactive: true},
+			"install gh from https://cli.github.com", true
+	}
+	return app.Command{}, "install gh as described in " + LinuxInstallURL, false
+}
+
 // GH makes sure gh is installed: Homebrew on macOS, winget on Windows, and
 // install instructions on Linux.
 func GH(ctx context.Context, s *Session) error {
@@ -27,17 +43,9 @@ func GH(ctx context.Context, s *Session) error {
 	if !errors.Is(err, gh.ErrNotInstalled) {
 		return err
 	}
-	var c app.Command
-	var hint string
-	switch sys.Platform() {
-	case "darwin":
-		c = app.Command{Name: "brew", Args: []string{"install", "gh"}, Interactive: true}
-		hint = "install Homebrew from https://brew.sh, or gh from https://cli.github.com"
-	case "windows":
-		c = app.Command{Name: "winget", Args: []string{"install", "--id", "GitHub.cli", "--exact", "--source", "winget"}, Interactive: true}
-		hint = "install gh from https://cli.github.com"
-	default:
-		return fmt.Errorf("gh is not installed; install it as described in %s, then re-run moonlink setup", LinuxInstallURL)
+	c, hint, ok := GHInstall(sys.Platform())
+	if !ok {
+		return fmt.Errorf("gh is not installed; %s, then re-run moonlink setup", hint)
 	}
 	if _, err := s.Do(ctx, "install gh", c); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {

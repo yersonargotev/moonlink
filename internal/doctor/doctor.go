@@ -16,6 +16,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/moonlink-cli/moonlink/internal/setup"
 )
 
 // Status is a check outcome.
@@ -97,11 +98,13 @@ func checkProfile(ctx context.Context, a *app.App, p config.Profile, version str
 
 	switch {
 	case errors.Is(versionErr, gh.ErrNotInstalled):
-		checks = append(checks, Check{
-			ID: CheckGHInstalled, Status: Fail,
-			Detail: "gh not found on PATH; see https://cli.github.com for other platforms",
-			Fix:    []string{"brew install gh"},
-		})
+		c := Check{ID: CheckGHInstalled, Status: Fail, Detail: "gh not found on PATH; run moonlink setup, or install it yourself"}
+		if install, hint, ok := setup.GHInstall(a.System.Platform()); ok {
+			c.Fix = []string{install.String()}
+		} else {
+			c.Detail = "gh not found on PATH; " + hint
+		}
+		checks = append(checks, c)
 		checks = append(checks, Check{ID: CheckLoggedIn, Status: Skip, Detail: "gh is not installed"})
 		return skipRest("gh is not installed")
 	case versionErr != nil:

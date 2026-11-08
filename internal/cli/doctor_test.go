@@ -140,29 +140,43 @@ func TestDoctorWithoutConfigExplainsWhereToCreateIt(t *testing.T) {
 	}
 }
 
-func TestDoctorReportsMissingGhWithInstallCommand(t *testing.T) {
-	sys, gh := healthyMachine(t)
-	sys.Respond("gh --version", fake.Response{Err: fmt.Errorf("gh --version: %w", exec.ErrNotFound)})
-	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
-
-	code, out, _ := runApp(t, a, "doctor")
-
-	if code == 0 {
-		t.Fatal("exit code 0, want non-zero")
-	}
-	for _, want := range []string{
-		"personal (alice on github.com)",
-		"✗ gh installed",
-		"run: brew install gh",
-		"- logged in",
-		"- SSO acme",
+// The install hint matches what setup would run on the platform: Homebrew
+// on macOS, winget on Windows, and the install docs on Linux.
+func TestDoctorReportsMissingGhWithInstallCommandPerOS(t *testing.T) {
+	for _, tc := range []struct{ platform, want, notWant string }{
+		{"darwin", "run: brew install gh", "winget"},
+		{"windows", "run: winget install --id GitHub.cli --exact --source winget", "brew"},
+		{"linux", "https://github.com/cli/cli/blob/trunk/docs/install_linux.md", "run: "},
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("stdout missing %q:\n%s", want, out)
-		}
-	}
-	if got := sys.Commands(); len(got) != 1 {
-		t.Errorf("ran %v, want only gh --version", got)
+		t.Run(tc.platform, func(t *testing.T) {
+			sys, gh := healthyMachine(t)
+			sys.SetPlatform(tc.platform)
+			sys.Respond("gh --version", fake.Response{Err: fmt.Errorf("gh --version: %w", exec.ErrNotFound)})
+			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+			code, out, _ := runApp(t, a, "doctor")
+
+			if code == 0 {
+				t.Fatal("exit code 0, want non-zero")
+			}
+			for _, want := range []string{
+				"personal (alice on github.com)",
+				"✗ gh installed",
+				tc.want,
+				"- logged in",
+				"- SSO acme",
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout missing %q:\n%s", want, out)
+				}
+			}
+			if strings.Contains(out, tc.notWant) {
+				t.Errorf("stdout should not mention %q on %s:\n%s", tc.notWant, tc.platform, out)
+			}
+			if got := sys.Commands(); len(got) != 1 {
+				t.Errorf("ran %v, want only gh --version", got)
+			}
+		})
 	}
 }
 
