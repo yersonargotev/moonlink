@@ -1,9 +1,9 @@
    Issues  [ PRs ]  Today                                                                           
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
 ┃ Projects                 ┃│ PRs                                                                  │
-┃ No pinned projects       ┃│ No pull requests                                                     │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
+┃ No config file.          ┃│ No pull requests                                                     │
+┃ Create it with:          ┃│                                                                      │
+┃ moonlink init            ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │

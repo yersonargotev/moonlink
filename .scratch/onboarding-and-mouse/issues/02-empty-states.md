@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] No pinned projects → sidebar says to run `moonlink project pin <owner>/<number>`
-- [ ] `mine` hides every item of a non-empty project → list says none of N are yours and `m` shows all
-- [ ] Today with no items in `mine` gets the same hint
+- [x] No pinned projects → sidebar says to run `moonlink project pin <owner>/<number>`
+- [x] `mine` hides every item of a non-empty project → list says none of N are yours and `m` shows all
+- [x] Today with no items in `mine` gets the same hint

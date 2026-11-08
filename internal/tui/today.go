@@ -27,7 +27,8 @@ func (m Model) viewToday(width, height int) string {
 	all := m.query()
 	all.All, all.Text = true, ""
 	head := "Today · since " + s.Since.Format("Mon Jan 2")
-	lines := []string{headLine(head, m.tag(s.Count(), m.summary(all).Count()), inner)}
+	total := m.summary(all).Count()
+	lines := []string{headLine(head, m.tag(s.Count(), total), inner)}
 	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
 		lines = append(lines, muted.Render("Loading…"))
 	}
@@ -35,6 +36,10 @@ func (m Model) viewToday(width, height int) string {
 		if err := m.failed[p.Ref()]; err != nil {
 			lines = append(lines, ansi.Truncate("Error: "+err.Error(), inner, "…"))
 		}
+	}
+
+	if s.Count() == 0 && len(m.pins) > 0 && !(m.refreshing && len(m.snap.Boards) < len(m.pins)) {
+		lines = append(lines, m.emptyLines(total, inner)...)
 	}
 
 	sel := min(m.sel[tabToday], max(s.Count()-1, 0))

@@ -99,13 +99,27 @@ func (m Model) viewList(width, height int, lines, body []string, selLine int) st
 		m.paneFor(focusDetail).Width(width).Height(detailHeight).Render(detail))
 }
 
+// emptyLines explain an empty list tab: when the mine scope hides every
+// one of total items, how to show them; otherwise the tab's empty text.
+func (m Model) emptyLines(total, width int) []string {
+	if m.all || m.filter.Value() != "" || total == 0 {
+		return []string{muted.Render(tabs[m.tab].empty)}
+	}
+	hint := fmt.Sprintf("None of the %d %s are yours. Press m to show all.", total, tabs[m.tab].noun)
+	if total == 1 {
+		hint = fmt.Sprintf("The only %s is not yours. Press m to show it.", strings.TrimSuffix(tabs[m.tab].noun, "s"))
+	}
+	return strings.Split(muted.Render(ansi.Wrap(hint, width, "")), "\n")
+}
+
 // viewItemTab renders an item tab: the list pane over the detail pane.
 func (m Model) viewItemTab(width, height int) string {
 	inner := width - 4
 	rows := m.rows()
-	tag := ""
+	tag, total := "", 0
 	if m.board != nil {
-		tag = m.tag(len(rows), len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true})))
+		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true}))
+		tag = m.tag(len(rows), total)
 	}
 	lines := []string{headLine(m.title(), tag, inner)}
 	var body []string
@@ -116,7 +130,7 @@ func (m Model) viewItemTab(width, height int) string {
 	case m.loadErr != nil:
 		lines = append(lines, ansi.Wrap("Error: "+m.loadErr.Error(), inner, ""))
 	case len(rows) == 0:
-		lines = append(lines, muted.Render(tabs[m.tab].empty))
+		lines = append(lines, m.emptyLines(total, inner)...)
 	default:
 		items := make([]app.Item, len(rows))
 		for i, r := range rows {

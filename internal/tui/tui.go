@@ -65,11 +65,12 @@ const (
 var tabs = []struct {
 	title string
 	empty string
+	noun  string // what the tab lists, for the "none are yours" hint
 	kind  app.ItemKind
 }{
-	tabIssues: {"Issues", "No issues", app.KindIssue},
-	tabPRs:    {"PRs", "No pull requests", app.KindPullRequest},
-	tabToday:  {"Today", "Nothing for today", ""},
+	tabIssues: {"Issues", "No issues", "issues", app.KindIssue},
+	tabPRs:    {"PRs", "No pull requests", "pull requests", app.KindPullRequest},
+	tabToday:  {"Today", "Nothing for today", "items", ""},
 }
 
 type focus int
@@ -105,6 +106,7 @@ type Model struct {
 	cfg     config.Config
 	pins    []config.Pin // grouped by owner
 	cfgErr  error        // config present but unreadable or invalid
+	noCfg   bool         // no config file yet
 	cursor  int          // highlighted pin
 	current int          // index in pins of the current project, or -1
 
@@ -147,6 +149,7 @@ func New(a *app.App) Model {
 	var notFound *config.NotFoundError
 	switch {
 	case errors.As(err, &notFound):
+		m.noCfg = true
 	case err != nil:
 		m.cfgErr = err
 	default:
@@ -490,8 +493,11 @@ func (m Model) viewSidebar(width int) string {
 	switch {
 	case m.cfgErr != nil:
 		lines = append(lines, muted.Render("Config error; run moonlink doctor"))
+	case m.noCfg:
+		lines = append(lines, muted.Render("No config file."), muted.Render("Create it with:"), "moonlink init")
 	case len(m.pins) == 0:
-		lines = append(lines, muted.Render("No pinned projects"))
+		lines = append(lines, muted.Render("No pinned projects."), muted.Render("Pin one with:"),
+			"moonlink project pin", "  <owner>/<number>")
 	}
 	for i, p := range m.pins {
 		if i == 0 || !strings.EqualFold(p.Owner, m.pins[i-1].Owner) {
