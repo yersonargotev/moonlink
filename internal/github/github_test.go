@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/github"
@@ -184,5 +186,81 @@ func TestProjectsReportsUnknownOwner(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), `no user or organization "nope"`) {
 		t.Fatalf("err = %v, want unknown owner", err)
+	}
+}
+
+func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repositoryOwner":{"login":"Acme","projectV2":{
+			"id":"PVT_1","number":12,"title":"Roadmap","url":"https://github.com/orgs/Acme/projects/12","closed":false,
+			"status":{"id":"PVTSSF_1","name":"Status","options":[{"id":"f75ad846","name":"Todo"},{"id":"47fc9ee4","name":"In Progress"}]},
+			"items":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[
+				{"id":"PVTI_1","type":"ISSUE","isArchived":false,
+				 "status":{"optionId":"47fc9ee4","name":"In Progress"},
+				 "content":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login","url":"https://github.com/acme/web/issues/18",
+					"state":"OPEN","closedAt":null,"updatedAt":"2026-01-04T10:00:00Z",
+					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},
+					"assignees":{"nodes":[{"login":"alice"},{"login":"carol"}]},"comments":{"totalCount":3},
+					"linkedBranches":{"nodes":[{"ref":{"name":"18-fix-login"}}]},
+					"closedByPullRequestsReferences":{"nodes":[{"number":21,"url":"https://github.com/acme/web/pull/21","repository":{"nameWithOwner":"acme/web"}}]}}},
+				{"id":"PVTI_2","type":"DRAFT_ISSUE","isArchived":false,"status":null,"content":{"__typename":"DraftIssue","id":"DI_1","title":"Idea"}},
+				{"id":"PVTI_3","type":"ISSUE","isArchived":true,"status":null,
+				 "content":{"__typename":"Issue","id":"I_3","number":2,"title":"Archived","url":"u","state":"CLOSED",
+					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},"assignees":{"nodes":[]},"comments":{"totalCount":0},
+					"linkedBranches":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}
+			]}}}}}`,
+		`{"data":{"repositoryOwner":{"login":"Acme","projectV2":{
+			"id":"PVT_1","number":12,"title":"Roadmap","url":"https://github.com/orgs/Acme/projects/12","closed":false,
+			"status":{"id":"PVTSSF_1","name":"Status","options":[{"id":"f75ad846","name":"Todo"},{"id":"47fc9ee4","name":"In Progress"}]},
+			"items":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[
+				{"id":"PVTI_4","type":"PULL_REQUEST","isArchived":false,"status":null,
+				 "content":{"__typename":"PullRequest","id":"PR_1","number":21,"title":"Fix login redirect","url":"https://github.com/acme/web/pull/21",
+					"state":"MERGED","isDraft":false,"mergedAt":"2026-01-04T12:00:00Z","closedAt":"2026-01-04T12:00:00Z","updatedAt":"2026-01-04T12:00:00Z",
+					"headRefName":"18-fix-login","reviewDecision":"APPROVED",
+					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},
+					"assignees":{"nodes":[]},"comments":{"totalCount":1}}}
+			]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	want := app.Board{
+		Project: app.Project{ID: "PVT_1", Owner: "Acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/Acme/projects/12"},
+		Status: app.StatusField{ID: "PVTSSF_1", Options: []app.StatusOption{
+			{ID: "f75ad846", Name: "Todo"}, {ID: "47fc9ee4", Name: "In Progress"}}},
+		Items: []app.Item{
+			{ID: "PVTI_1", ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
+				URL: "https://github.com/acme/web/issues/18", State: app.StateOpen,
+				Status: "In Progress", StatusOptionID: "47fc9ee4", Author: "bob", Assignees: []string{"alice", "carol"},
+				Comments: 3, Branches: []string{"18-fix-login"},
+				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}},
+				UpdatedAt:    at("2026-01-04T10:00:00Z")},
+			{ID: "PVTI_4", ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
+				URL: "https://github.com/acme/web/pull/21", State: app.StateMerged, ReviewDecision: "APPROVED",
+				Author: "alice", Comments: 1, Branches: []string{"18-fix-login"},
+				ClosedAt: at("2026-01-04T12:00:00Z"), MergedAt: at("2026-01-04T12:00:00Z"), UpdatedAt: at("2026-01-04T12:00:00Z")},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Board =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["login"] != "acme" || rt.vars[0]["number"] != float64(12) ||
+		rt.vars[0]["after"] != nil || rt.vars[1]["after"] != "C1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestBoardReportsMissingProject(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repositoryOwner":{"login":"acme","projectV2":null}}}`}))
+
+	_, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 99)
+
+	if err == nil || !strings.Contains(err.Error(), "acme/99") {
+		t.Fatalf("err = %v, want project not found", err)
 	}
 }

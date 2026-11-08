@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cli/go-gh/v2/pkg/browser"
 	"github.com/moonlink-cli/moonlink/internal/app"
 )
 
@@ -88,6 +90,13 @@ func (o *OS) Exec(ctx context.Context, c app.Command) ([]byte, error) {
 		return out, fmt.Errorf("%s: %w: %s", c, err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// OpenBrowser opens url with gh's browser rules (GH_BROWSER, gh's `browser`
+// config, BROWSER, then the OS default). The launcher's output is
+// discarded so it cannot corrupt the TUI.
+func (o *OS) OpenBrowser(url string) error {
+	return browser.New("", io.Discard, io.Discard).Browse(url)
 }
 
 // Clock is the wall clock.
