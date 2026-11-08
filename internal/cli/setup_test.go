@@ -110,7 +110,7 @@ func TestSetupSecondRunChangesNothing(t *testing.T) {
 		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
 	}
 	for _, c := range m.sys.Commands()[ran:] {
-		if !slices.Contains(readOnlySetup, c.String()) {
+		if !readOnly(readOnlySetup, c.String()) {
 			t.Errorf("second run ran %q", c)
 		}
 	}

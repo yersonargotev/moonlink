@@ -120,12 +120,18 @@ func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error
 	return SSHResult{Alias: alias, KeyPath: keyPath, PublicKeyPath: keyPath + ".pub"}, false, nil
 }
 
+// ensureKey generates p's key unless keyPath exists. A generated key must
+// have a passphrase; an existing one without is reused with a warning.
 func ensureKey(ctx context.Context, s *Session, p config.Profile, keyPath string, reused bool) error {
 	sys := s.App.System
 	if _, err := sys.ReadFile(keyPath); err == nil {
 		detail := s.Tilde(keyPath)
 		if reused {
 			detail += " (from ssh config)"
+		}
+		if !HasPassphrase(ctx, sys, keyPath) {
+			s.Printf("  ! key: %s has no passphrase; add one with: ssh-keygen -p -f %s\n", detail, keyPath)
+			return nil
 		}
 		s.OK("key", detail)
 		return nil
@@ -138,7 +144,21 @@ func ensureKey(ctx context.Context, s *Session, p config.Profile, keyPath string
 		Args:        []string{"-t", "ed25519", "-C", p.User + "@" + p.Host, "-f", keyPath},
 		Interactive: true,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if !HasPassphrase(ctx, sys, keyPath) {
+		return fmt.Errorf("the new key %s has no passphrase; add one with `ssh-keygen -p -f %s` (or delete the key pair) and re-run moonlink setup", s.Tilde(keyPath), keyPath)
+	}
+	s.OK("key", s.Tilde(keyPath))
+	return nil
+}
+
+// HasPassphrase reports whether the private key at keyPath is protected:
+// ssh-keygen cannot read it with an empty passphrase.
+func HasPassphrase(ctx context.Context, sys app.System, keyPath string) bool {
+	_, err := sys.Exec(ctx, app.Command{Name: "ssh-keygen", Args: []string{"-y", "-P", "", "-f", keyPath}})
+	return err != nil
 }
 
 // ensureAgent loads the key into the agent unless `ssh-add -l` already

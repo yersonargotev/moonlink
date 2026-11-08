@@ -55,8 +55,10 @@ func (m *sshMachine) scriptProfile(t *testing.T, profile, user, token, pub, fing
 	}})
 }
 
-// scriptKey scripts ssh-add and gh ssh-key add for profile's key at path.
+// scriptKey scripts ssh-add and gh ssh-key add for profile's key at path,
+// which has a passphrase.
 func (m *sshMachine) scriptKey(profile, path, user, token, pub, fingerprint string) {
+	m.sys.Respond(passphraseCheck(path), fake.Response{Err: errors.New("incorrect passphrase supplied to decrypt private key")})
 	loaded := func() {
 		m.agent += "256 " + fingerprint + " " + user + "@github.com (ED25519)\n"
 		m.sys.Respond("ssh-add -l", fake.Response{Stdout: []byte(m.agent)})
@@ -110,6 +112,7 @@ func TestSetupSSHGeneratesKeyLoadsAgentUploadsAndWritesAlias(t *testing.T) {
 	upEnv := []string{"GH_HOST=github.com", "GH_TOKEN=tok-acme"}
 	want := []cmd{
 		{"ssh-keygen -t ed25519 -C alice-acme@github.com -f " + key, nil, true},
+		{passphraseCheck(key), nil, false},
 		{"ssh-add -l", nil, false},
 		{"ssh-add --apple-use-keychain " + key, nil, true},
 		{"gh auth token -u alice-acme --hostname github.com", nil, false},
@@ -137,6 +140,58 @@ func TestSetupSSHGeneratesKeyLoadsAgentUploadsAndWritesAlias(t *testing.T) {
 	}
 }
 
+// noPassphrase scripts `ssh-keygen -y -P "" -f key` to succeed, as it does
+// for a key without a passphrase.
+func (m *sshMachine) noPassphrase(key, pub string) {
+	m.sys.Respond(passphraseCheck(key), fake.Response{Stdout: []byte(pub + "\n")})
+}
+
+// passphraseCheck is the command line that tries key with an empty
+// passphrase.
+func passphraseCheck(key string) string { return "ssh-keygen -y -P  -f " + key }
+
+func TestSetupSSHRefusesAGeneratedKeyWithoutPassphrase(t *testing.T) {
+	m := newSSHMachine(t, "darwin")
+	key := filepath.Join(m.ssh, "id_ed25519_work")
+	m.noPassphrase(key, workPub)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "work", "--yes")
+
+	if code == 0 || !strings.Contains(errOut, "no passphrase") || !strings.Contains(errOut, "ssh-keygen -p -f "+key) {
+		t.Fatalf("exit %d, stderr %q; want a failure explaining how to add a passphrase\nstdout:\n%s", code, errOut, out)
+	}
+	for _, c := range m.sys.Commands() {
+		if strings.HasPrefix(c.String(), "gh ssh-key add") || strings.HasPrefix(c.String(), "ssh-add "+key) {
+			t.Errorf("used the unprotected key: %q", c)
+		}
+	}
+}
+
+func TestSetupSSHWarnsAboutAnExistingKeyWithoutPassphrase(t *testing.T) {
+	m := newSSHMachine(t, "linux")
+	key := filepath.Join(m.ssh, "id_ed25519_work")
+	m.sys.Seed(t, key, "fake private key\n")
+	m.sys.Seed(t, key+".pub", workPub+" alice-acme@github.com\n")
+	m.noPassphrase(key, workPub)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "work", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	if !strings.Contains(out, "! key: ~/.ssh/id_ed25519_work has no passphrase; add one with: ssh-keygen -p -f "+key) {
+		t.Errorf("stdout should warn about the unprotected key:\n%s", out)
+	}
+}
+
+// readOnly reports whether line is in list or checks a key's passphrase,
+// which only reads the key.
+func readOnly(list []string, line string) bool {
+	return slices.Contains(list, line) || strings.HasPrefix(line, passphraseCheck(""))
+}
+
 // readOnlySSH are the commands the SSH step may run without changing
 // anything.
 var readOnlySSH = []string{
@@ -160,7 +215,7 @@ func TestSetupSSHSecondRunChangesNothing(t *testing.T) {
 		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
 	}
 	for _, c := range m.sys.Commands()[ran:] {
-		if !slices.Contains(readOnlySSH, c.String()) {
+		if !readOnly(readOnlySSH, c.String()) {
 			t.Errorf("second run ran %q", c)
 		}
 	}
@@ -222,6 +277,7 @@ Host github.com-work
 				lines = append(lines, c.String())
 			}
 			want := []string{
+				passphraseCheck(key),
 				"ssh-add -l",
 				"ssh-add " + key,
 				"gh auth token -u alice-acme --hostname github.com",
