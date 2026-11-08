@@ -168,6 +168,8 @@ type System interface {
 	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// Run executes an external command and returns its standard output.
 	Run(ctx context.Context, name string, args ...string) ([]byte, error)
+	// OpenBrowser opens url in the user's web browser.
+	OpenBrowser(url string) error
 }
 
 // Clock is the port to the current time.

@@ -159,6 +159,7 @@ type System struct {
 	mu        sync.Mutex
 	commands  []Command
 	responses map[string]Response
+	opened    []string
 }
 
 // NewSystem returns a System rooted at home.
@@ -213,6 +214,21 @@ func (s *System) Run(_ context.Context, name string, args ...string) ([]byte, er
 		return nil, fmt.Errorf("fake: no response scripted for %q", c.String())
 	}
 	return r.Stdout, r.Err
+}
+
+// OpenBrowser records url instead of launching a browser.
+func (s *System) OpenBrowser(url string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opened = append(s.opened, url)
+	return nil
+}
+
+// Opened returns every URL OpenBrowser was called with, in order.
+func (s *System) Opened() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.opened)
 }
 
 // Commands returns every command run so far, in order.

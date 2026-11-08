@@ -6,14 +6,14 @@
                                                                                                     
                                                                                                     
                                                                                                     
-                     ╭────────────────────────────────────────────────────────╮                     
-                     │ Keys                                                   │                     
-                     │                                                        │                     
-                     │ k/↑   up              1 issues           ? toggle help │                     
-                     │ j/↓   down            2 pull requests    q quit        │                     
-                     │ enter select          3 today                          │                     
-                     │ tab   sidebar/list                                     │                     
-                     ╰────────────────────────────────────────────────────────╯                     
+         ╭───────────────────────────────────────────────────────────────────────────────╮          
+         │ Keys                                                                          │          
+         │                                                                               │          
+         │ k/↑   up              /   filter             1 issues           ? toggle help │          
+         │ j/↓   down            esc clear filter       2 pull requests    q quit        │          
+         │ enter select          m   mine/all           3 today                          │          
+         │ tab   sidebar/list    o   open in browser                                     │          
+         ╰───────────────────────────────────────────────────────────────────────────────╯          
                                                                                                     
                                                                                                     
                                                                                                     
