@@ -241,6 +241,7 @@ type Response struct {
 type System struct {
 	home     string
 	platform string
+	env      map[string]string
 
 	mu        sync.Mutex
 	commands  []Command
@@ -257,6 +258,23 @@ func NewSystem(home string) *System {
 func (s *System) SetPlatform(p string) { s.platform = p }
 
 func (s *System) Platform() string { return s.platform }
+
+// SetEnv sets an environment variable Getenv reports. The fake environment
+// starts empty; the real one is never read.
+func (s *System) SetEnv(key, value string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.env == nil {
+		s.env = map[string]string{}
+	}
+	s.env[key] = value
+}
+
+func (s *System) Getenv(key string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.env[key]
+}
 
 func (s *System) Home() string { return s.home }
 
