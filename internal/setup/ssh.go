@@ -243,4 +243,3 @@ func fingerprint(pub string) (string, error) {
 	sum := sha256.Sum256(blob)
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]), nil
 }
-
