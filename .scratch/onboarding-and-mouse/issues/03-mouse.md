@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Mouse capture enabled (cell motion)
-- [ ] Click a tab → opens it
-- [ ] Click a sidebar project → selects and focuses it
-- [ ] Click a list row → selects and focuses it
-- [ ] Wheel scrolls the pane under the pointer
-- [ ] `?` help mentions the mouse
+- [x] Mouse capture enabled (cell motion)
+- [x] Click a tab → opens it
+- [x] Click a sidebar project → selects and focuses it
+- [x] Click a list row → selects and focuses it
+- [x] Wheel scrolls the pane under the pointer
+- [x] `?` help mentions the mouse

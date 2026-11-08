@@ -17,12 +17,11 @@ func (m Model) summary(q board.Query) today.Summary {
 	return today.Build(m.cfg, m.snap.Boards, m.app.Clock.Now(), q)
 }
 
-// viewToday renders the Today tab: each group under a "<title> (<count>)"
-// heading, one row per item (key, title, project, marker), over the detail
-// pane of the highlighted row. Pins without a board yet show Loading… while
-// a refresh runs; pins whose last refresh failed show their error.
-func (m Model) viewToday(width, height int) string {
-	inner := width - 4
+// todayContent is the Today tab's list: each group under a
+// "<title> (<count>)" heading, one row per item (key, title, project,
+// marker). Pins without a board yet show Loading… while a refresh runs;
+// pins whose last refresh failed show their error.
+func (m Model) todayContent(inner int) listContent {
 	s := m.summary(m.query())
 	all := m.query()
 	all.All, all.Text = true, ""
@@ -44,19 +43,21 @@ func (m Model) viewToday(width, height int) string {
 
 	sel := min(m.sel[tabToday], max(s.Count()-1, 0))
 	rows := todayRows(s.Rows(), sel, inner) // laid out together so columns align across groups
-	var body []string
-	selLine, n := 0, 0
+	c := listContent{lines: lines}
+	n := 0
 	for _, g := range s.Groups {
-		body = append(body, heading.Render(fmt.Sprintf("%s (%d)", g.Title, len(g.Rows))))
+		c.body = append(c.body, heading.Render(fmt.Sprintf("%s (%d)", g.Title, len(g.Rows))))
+		c.rowOf = append(c.rowOf, -1)
 		for range g.Rows {
 			if sel == n {
-				selLine = len(body)
+				c.selLine = len(c.body)
 			}
-			body = append(body, rows[n])
+			c.body = append(c.body, rows[n])
+			c.rowOf = append(c.rowOf, n)
 			n++
 		}
 	}
-	return m.viewList(width, height, lines, body, selLine)
+	return c
 }
 
 // todayRows lays rows out in columns: key, title, project, and marker

@@ -73,19 +73,40 @@ func headLine(head, tag string, width int) string {
 	return heading.Render(ansi.Truncate(head, width, "…"))
 }
 
-// viewList renders a list tab: the list pane (lines, then body scrolled
-// so that body line selLine stays in view) over the detail pane.
-func (m Model) viewList(width, height int, lines, body []string, selLine int) string {
-	listHeight := max(height-detailHeight, 4)
-	inner := width - 4
+// listContent is what a list tab's list pane shows: lines on top, then
+// body scrolled so that body line selLine stays in view. rowOf maps each
+// body line to its row in rows(), or -1 for a group heading.
+type listContent struct {
+	lines, body []string
+	rowOf       []int
+	selLine     int
+}
+
+// listHeight is the list pane's height, borders included, in a body of
+// height rows; the detail pane takes the rest.
+func listHeight(height int) int { return max(height-detailHeight, 4) }
+
+// window returns c's top lines (the filter inserted under the heading
+// while it is in use) and the first body line shown, in a list pane of
+// height listHeight and inner width.
+func (m Model) window(c listContent, listHeight, inner int) (lines []string, start int) {
+	lines = c.lines
 	if m.filtering || m.filter.Value() != "" {
 		m.filter.SetWidth(inner - 3)
 		lines = append(lines[:1:1], append([]string{m.filter.View()}, lines[1:]...)...)
 	}
 	visible := max(listHeight-2-len(lines), 1)
-	start := max(selLine-visible+1, 0)
-	lines = append(lines, body[min(start, len(body)):min(start+visible, len(body))]...)
-	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
+	return lines, max(c.selLine-visible+1, 0)
+}
+
+// viewList renders a list tab: the list pane over the detail pane.
+func (m Model) viewList(width, height int, c listContent) string {
+	lh := listHeight(height)
+	inner := width - 4
+	lines, start := m.window(c, lh, inner)
+	visible := max(lh-2-len(lines), 1)
+	lines = append(lines, c.body[min(start, len(c.body)):min(start+visible, len(c.body))]...)
+	list := m.paneFor(focusList).Width(width).Height(lh).Render(strings.Join(lines, "\n"))
 
 	detail := muted.Render("No item selected")
 	if m.picker != nil {
@@ -97,6 +118,14 @@ func (m Model) viewList(width, height int, lines, body []string, selLine int) st
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
 		m.paneFor(focusDetail).Width(width).Height(detailHeight).Render(detail))
+}
+
+// listContent is the current list tab's content at inner width.
+func (m Model) listContent(inner int) listContent {
+	if m.tab == tabToday {
+		return m.todayContent(inner)
+	}
+	return m.itemTabContent(inner)
 }
 
 // emptyLines explain an empty list tab: when the mine scope hides every
@@ -112,34 +141,33 @@ func (m Model) emptyLines(total, width int) []string {
 	return strings.Split(muted.Render(ansi.Wrap(hint, width, "")), "\n")
 }
 
-// viewItemTab renders an item tab: the list pane over the detail pane.
-func (m Model) viewItemTab(width, height int) string {
-	inner := width - 4
+// itemTabContent is an item tab's list: heading, then one row per item.
+func (m Model) itemTabContent(inner int) listContent {
 	rows := m.rows()
 	tag, total := "", 0
 	if m.board != nil {
 		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true}))
 		tag = m.tag(len(rows), total)
 	}
-	lines := []string{headLine(m.title(), tag, inner)}
-	var body []string
-	sel := 0
+	c := listContent{lines: []string{headLine(m.title(), tag, inner)}}
 	switch {
 	case m.loading:
-		lines = append(lines, muted.Render("Loading…"))
+		c.lines = append(c.lines, muted.Render("Loading…"))
 	case m.loadErr != nil:
-		lines = append(lines, ansi.Wrap("Error: "+m.loadErr.Error(), inner, ""))
+		c.lines = append(c.lines, ansi.Wrap("Error: "+m.loadErr.Error(), inner, ""))
 	case len(rows) == 0:
-		lines = append(lines, m.emptyLines(total, inner)...)
+		c.lines = append(c.lines, m.emptyLines(total, inner)...)
 	default:
 		items := make([]app.Item, len(rows))
+		c.rowOf = make([]int, len(rows))
 		for i, r := range rows {
 			items[i] = r.Item
+			c.rowOf[i] = i
 		}
-		sel = min(m.sel[m.tab], len(rows)-1)
-		body = itemRows(items, sel, inner)
+		c.selLine = min(m.sel[m.tab], len(rows)-1)
+		c.body = itemRows(items, c.selLine, inner)
 	}
-	return m.viewList(width, height, lines, body, sel)
+	return c
 }
 
 // stateStyles style pull request state labels so merged, open, draft, and
