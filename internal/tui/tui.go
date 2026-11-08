@@ -26,6 +26,10 @@
 //
 // `n` opens the new issue form (create.go) for the current project.
 //
+// The mouse works too (mouse.go): clicking a tab, a sidebar project, or a
+// list row selects it and focuses its pane; the wheel moves the cursor or
+// highlight under the pointer.
+//
 // `a` assigns the profile user to the highlighted item (on an item tab or
 // Today) and `c` writes a comment on it (assign_comment.go); both go
 // through internal/issue.
@@ -65,11 +69,12 @@ const (
 var tabs = []struct {
 	title string
 	empty string
+	noun  string // what the tab lists, for the "none are yours" hint
 	kind  app.ItemKind
 }{
-	tabIssues: {"Issues", "No issues", app.KindIssue},
-	tabPRs:    {"PRs", "No pull requests", app.KindPullRequest},
-	tabToday:  {"Today", "Nothing for today", ""},
+	tabIssues: {"Issues", "No issues", "issues", app.KindIssue},
+	tabPRs:    {"PRs", "No pull requests", "pull requests", app.KindPullRequest},
+	tabToday:  {"Today", "Nothing for today", "items", ""},
 }
 
 type focus int
@@ -105,6 +110,7 @@ type Model struct {
 	cfg     config.Config
 	pins    []config.Pin // grouped by owner
 	cfgErr  error        // config present but unreadable or invalid
+	noCfg   bool         // no config file yet
 	cursor  int          // highlighted pin
 	current int          // index in pins of the current project, or -1
 
@@ -147,6 +153,7 @@ func New(a *app.App) Model {
 	var notFound *config.NotFoundError
 	switch {
 	case errors.As(err, &notFound):
+		m.noCfg = true
 	case err != nil:
 		m.cfgErr = err
 	default:
@@ -283,6 +290,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = m.assigned(msg)
 	case commentedMsg:
 		m = m.commented(msg)
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		return m.updateMouse(msg.(tea.MouseMsg))
 	case tea.PasteMsg:
 		if m.composing && !m.sending {
 			var cmd tea.Cmd
@@ -407,8 +416,8 @@ func (m *Model) clearFilter() {
 	m.sel[m.tab] = 0
 }
 
-func (m Model) View() tea.View {
-	tabBar := m.viewTabs()
+// footer is the status line (if any) over the help line.
+func (m Model) footer() string {
 	footer := m.help.View(m.keys)
 	if m.help.ShowAll {
 		footer = m.help.ShortHelpView([]key.Binding{m.keys.Help, m.keys.Quit})
@@ -416,24 +425,37 @@ func (m Model) View() tea.View {
 	if status := m.statusLine(); status != "" {
 		footer = ansi.Truncate(status, m.width, "…") + "\n" + footer
 	}
-	bodyHeight := max(m.height-lipgloss.Height(tabBar)-lipgloss.Height(footer), 3)
+	return footer
+}
+
+// bodyHeight is the height of the panes between the tab bar and the footer.
+func (m Model) bodyHeight() int {
+	return max(m.height-lipgloss.Height(m.viewTabs())-lipgloss.Height(m.footer()), 3)
+}
+
+// listWidth is the width of the list and detail panes, right of the sidebar.
+func (m Model) listWidth() int { return max(m.width-sidebarWidth, 10) }
+
+func (m Model) View() tea.View {
+	tabBar := m.viewTabs()
+	footer := m.footer()
+	bodyHeight := m.bodyHeight()
 
 	var body string
 	if m.help.ShowAll {
-		overlay := pane.Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()))
+		overlay := pane.Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
+			"\n\n" + muted.Render(mouseHelp))
 		body = lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center, overlay)
 	} else {
-		listWidth := max(m.width-sidebarWidth, 10)
+		listWidth := m.listWidth()
 		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
-			Render(m.viewSidebar(sidebarWidth - 4))
+			Render(strings.Join(m.sidebarLines(sidebarWidth-4), "\n"))
 		var main string
 		switch {
 		case m.form != nil:
 			main = m.viewCreate(listWidth, bodyHeight)
-		case m.tab == tabToday:
-			main = m.viewToday(listWidth, bodyHeight)
-		case tabs[m.tab].kind != "":
-			main = m.viewItemTab(listWidth, bodyHeight)
+		case m.listTab():
+			main = m.viewList(listWidth, bodyHeight, m.listContent(listWidth-4))
 		default:
 			main = m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
 				Render(heading.Render(ansi.Truncate(m.title(), listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
@@ -443,6 +465,7 @@ func (m Model) View() tea.View {
 
 	v := tea.NewView(lipgloss.JoinVertical(lipgloss.Left, tabBar, body, footer))
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -483,15 +506,19 @@ func (m Model) paneFor(f focus) lipgloss.Style {
 	return pane
 }
 
-// viewSidebar renders the pins under owner headings, one line per pin:
-// cursor mark, current mark, then "<title> #<number>", truncated to width.
-func (m Model) viewSidebar(width int) string {
+// sidebarLines are the sidebar's lines: the pins under owner headings, one
+// line per pin: cursor mark, current mark, then "<title> #<number>",
+// truncated to width. pinAtLine (mouse.go) maps a line back to its pin.
+func (m Model) sidebarLines(width int) []string {
 	lines := []string{heading.Render("Projects")}
 	switch {
 	case m.cfgErr != nil:
 		lines = append(lines, muted.Render("Config error; run moonlink doctor"))
+	case m.noCfg:
+		lines = append(lines, muted.Render("No config file."), muted.Render("Create it with:"), "moonlink init")
 	case len(m.pins) == 0:
-		lines = append(lines, muted.Render("No pinned projects"))
+		lines = append(lines, muted.Render("No pinned projects."), muted.Render("Pin one with:"),
+			"moonlink project pin", "  <owner>/<number>")
 	}
 	for i, p := range m.pins {
 		if i == 0 || !strings.EqualFold(p.Owner, m.pins[i-1].Owner) {
@@ -507,7 +534,7 @@ func (m Model) viewSidebar(width int) string {
 		label := strings.TrimSpace(fmt.Sprintf("%s #%d", p.Title, p.Number))
 		lines = append(lines, ansi.Truncate(string(mark)+label, width, "…"))
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }
 
 func (m Model) viewTabs() string {

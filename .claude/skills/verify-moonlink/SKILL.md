@@ -92,9 +92,13 @@ TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`
 scripts/moonlink-verify tui start
 scripts/moonlink-verify tui wait 'Updated [0-9]{2}:[0-9]{2}' 45   # first refresh finished
 scripts/moonlink-verify tui keys Tab m                         # tmux key names: Tab Enter Escape j k 1 2 3 s q
+scripts/moonlink-verify tui click 40 4                         # left-click a cell (0-based col and row, as in a capture)
+scripts/moonlink-verify tui wheel down 40 10                   # turn the wheel (up or down) over a cell
 scripts/moonlink-verify tui capture <label>                    # <label>.txt plain, <label>.ansi with colors
 scripts/moonlink-verify tui stop
 ```
+
+`tui click` and `tui wheel` type SGR mouse reports into the pane and log them to `tui-keys.log`.
 
 `tui wait` polls the screen for an extended regex. It fails, and prints the screen, if the pattern never appears or the TUI exits. To watch the TUI live, run `tmux -L moonlink-verify-$MOONLINK_VERIFY_RUN_ID attach -t moonlink`.
 
@@ -106,6 +110,8 @@ scripts/moonlink-verify snapshot "$MOONLINK_VERIFY_ITEM"    # record the origina
 ```
 
 `cli ... issue status` takes the snapshot automatically.
+
+To drive a first run, `scripts/moonlink-verify config clear` moves the run's config into the run dir, so `moonlink init` and the no-config paths can run. Only the disposable HOME changes.
 
 The recipes live in [features/README.md](features/README.md). Start there.
 
@@ -144,7 +150,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME).
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `tui start|keys|click|wheel|wait|capture|stop`, `config clear`, and `cleanup`.
 
 ## Maintenance
 

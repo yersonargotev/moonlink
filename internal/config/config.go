@@ -147,6 +147,18 @@ func (c Config) ProfileFor(owner string) (Profile, bool) {
 	return Profile{}, false
 }
 
+// Format renders a config file holding only profiles, in the style of
+// Example: one block per profile, organizations as a flow list.
+func Format(profiles []Profile) []byte {
+	var b strings.Builder
+	b.WriteString("profiles:\n")
+	for _, p := range profiles {
+		fmt.Fprintf(&b, "  - name: %s\n    host: %s\n    user: %s\n    organizations: [%s]\n",
+			p.Name, p.Host, p.User, strings.Join(p.Organizations, ", "))
+	}
+	return []byte(b.String())
+}
+
 // Example is a minimal config file, shown when none exists.
 const Example = `profiles:
   - name: personal
@@ -163,7 +175,7 @@ const Example = `profiles:
 type NotFoundError struct{ Path string }
 
 func (e *NotFoundError) Error() string {
-	return fmt.Sprintf("no config file at %s\n\nCreate it with your profiles, for example:\n\n%s", e.Path, Example)
+	return fmt.Sprintf("no config file at %s\n\nRun `moonlink init` to create it from your gh accounts, or write it by hand, for example:\n\n%s", e.Path, Example)
 }
 
 // Path is where the config file lives for sys.

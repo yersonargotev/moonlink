@@ -43,6 +43,9 @@ type GitHub interface {
 	// OrgAccess reports whether auth can read org's Projects, telling SAML
 	// SSO enforcement apart from other failures.
 	OrgAccess(ctx context.Context, auth Auth, org string) (OrgAccess, error)
+	// Organizations lists the logins of the organizations auth's account
+	// belongs to.
+	Organizations(ctx context.Context, auth Auth) ([]string, error)
 	// SSHKeys lists the authentication and signing SSH keys of auth's
 	// account.
 	SSHKeys(ctx context.Context, auth Auth) ([]SSHKey, error)

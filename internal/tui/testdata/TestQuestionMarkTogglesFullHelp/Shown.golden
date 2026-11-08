@@ -2,8 +2,6 @@
                                                                                                     
                                                                                                     
                                                                                                     
-                                                                                                    
-                                                                                                    
          ╭────────────────────────────────────────────────────────────────────────────────╮         
          │ Keys                                                                           │         
          │                                                                                │         
@@ -15,9 +13,11 @@
          │                        n   new issue                                           │         
          │                        a   assign me                                           │         
          │                        c   comment                                             │         
+         │                                                                                │         
+         │ Mouse: click a tab, project, or row to select it;                              │         
+         │ the wheel moves through the pane under the pointer.                            │         
+         │ Shift-drag (Option-drag in some macOS terminals) selects text.                 │         
          ╰────────────────────────────────────────────────────────────────────────────────╯         
-                                                                                                    
-                                                                                                    
                                                                                                     
                                                                                                     
                                                                                                     
