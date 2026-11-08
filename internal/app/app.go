@@ -54,6 +54,21 @@ type GitHub interface {
 	// SetItemStatus sets a project item's Status single-select field to
 	// one of its options (updateProjectV2ItemFieldValue).
 	SetItemStatus(ctx context.Context, auth Auth, c StatusChange) error
+	// CreateIssue opens an issue in repository n.Repo, assigned to
+	// n.Assignees (logins), and returns it as an Item without project
+	// fields (no ID or Status).
+	CreateIssue(ctx context.Context, auth Auth, n NewIssue) (Item, error)
+	// AddToProject adds the issue or pull request contentID to project
+	// projectID and returns the project item ID (PVTI_...).
+	AddToProject(ctx context.Context, auth Auth, projectID, contentID string) (string, error)
+}
+
+// NewIssue is the input of GitHub.CreateIssue.
+type NewIssue struct {
+	Repo      string // "<owner>/<name>"
+	Title     string
+	Body      string
+	Assignees []string // logins
 }
 
 // StatusChange names a project item's new Status option: node IDs of the

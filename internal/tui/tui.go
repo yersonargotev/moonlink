@@ -19,6 +19,8 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below, `o` to open the highlighted item through app.System, and `s` to
 // change its project Status through a picker (see status.go).
+//
+// `n` opens the new issue form (create.go) for the current project.
 package tui
 
 import (
@@ -113,6 +115,7 @@ type Model struct {
 	sel       [3]int          // highlighted row per tab
 
 	picker *statusPicker // open Status picker; keys go to it
+	form   *createForm   // new issue form, while open (create.go)
 }
 
 // New builds the root model from the wired app, reading pinned projects
@@ -242,6 +245,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyRefresh(msg)
 	case tickMsg:
 		return m, tea.Batch(m.startRefresh(), m.tick())
+	case createdMsg:
+		return m.created(msg), nil
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
@@ -252,6 +257,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.picker != nil {
 			return m.updatePicker(msg)
+		}
+		if m.form != nil {
+			return m.updateCreate(msg)
 		}
 		if m.filtering {
 			return m.updateFilter(msg)
@@ -299,6 +307,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
+	case key.Matches(msg, m.keys.New):
+		return m.openCreate()
 	case key.Matches(msg, m.keys.Open):
 		if it, ok := m.highlighted(); ok {
 			return m, m.open(it.URL)
@@ -361,9 +371,12 @@ func (m Model) View() tea.View {
 		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
 			Render(m.viewSidebar(sidebarWidth - 4))
 		var main string
-		if tabs[m.tab].kind != "" {
+		switch {
+		case m.form != nil:
+			main = m.viewCreate(listWidth, bodyHeight)
+		case tabs[m.tab].kind != "":
 			main = m.viewItemTab(listWidth, bodyHeight)
-		} else {
+		default:
 			main = m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
 				Render(heading.Render(ansi.Truncate(m.title(), listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
 		}

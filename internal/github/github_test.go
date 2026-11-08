@@ -293,3 +293,55 @@ func TestSetItemStatusReturnsGraphQLErrors(t *testing.T) {
 		t.Fatalf("err = %v, want the GraphQL error", err)
 	}
 }
+
+func TestCreateIssueResolvesRepositoryAndAssigneesThenCreates(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"id":"R_1"},"u0":{"id":"U_1"}}}`,
+		`{"data":{"createIssue":{"issue":{"id":"I_9","number":31,"title":"Cache tokens","url":"https://github.com/acme/api/issues/31",
+			"state":"OPEN","repository":{"nameWithOwner":"acme/api"},"author":{"login":"alice"},"assignees":{"nodes":[{"login":"alice"}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.CreateIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.NewIssue{Repo: "acme/api", Title: "Cache tokens", Body: "b", Assignees: []string{"alice"}})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := app.Item{ContentID: "I_9", Kind: app.KindIssue, Repo: "acme/api", Number: 31, Title: "Cache tokens",
+		URL: "https://github.com/acme/api/issues/31", State: app.StateOpen, Author: "alice", Assignees: []string{"alice"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CreateIssue =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["owner"] != "acme" || rt.vars[0]["name"] != "api" || rt.vars[0]["u0"] != "alice" {
+		t.Fatalf("lookup variables = %v", rt.vars)
+	}
+	if v := rt.vars[1]; v["repo"] != "R_1" || v["title"] != "Cache tokens" || v["body"] != "b" ||
+		!reflect.DeepEqual(v["assignees"], []any{"U_1"}) {
+		t.Errorf("create variables = %v", v)
+	}
+}
+
+func TestCreateIssueReportsUnknownRepository(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":null}}`}))
+
+	_, err := c.CreateIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, app.NewIssue{Repo: "acme/nope", Title: "x"})
+
+	if err == nil || !strings.Contains(err.Error(), "acme/nope") {
+		t.Fatalf("err = %v, want repository not found", err)
+	}
+}
+
+func TestAddToProjectReturnsTheItemID(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_9"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	id, err := c.AddToProject(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "I_9")
+
+	if err != nil || id != "PVTI_9" {
+		t.Fatalf("AddToProject = %q, %v", id, err)
+	}
+	if want := []map[string]any{{"project": "PVT_1", "content": "I_9"}}; !reflect.DeepEqual(rt.vars, want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
+	}
+}
