@@ -1,6 +1,6 @@
 # Spec: Onboarding and mouse support
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Problem Statement
 

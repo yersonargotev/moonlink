@@ -1,0 +1,130 @@
+# MoonLink
+
+A terminal UI and CLI for your GitHub Projects (v2), issues, and pull requests across several organizations and GitHub accounts. It uses `gh` for authentication and never switches your active `gh` account.
+
+## Install
+
+You need Go and the [GitHub CLI](https://cli.github.com/) (`gh`).
+
+```sh
+git clone git@github.com:yersonargotev/moonlink.git
+cd moonlink
+go install ./cmd/moonlink   # installs moonlink into $(go env GOPATH)/bin
+```
+
+To try it without installing, use `go run ./cmd/moonlink` in place of `moonlink` below.
+
+## First run
+
+1. Log in to every GitHub account you use with `gh auth login`.
+2. Create the config from those accounts:
+
+   ```sh
+   moonlink init
+   ```
+
+   This writes one profile per account, named after the login, with the organizations that account belongs to. It shows the file and asks before writing it, and it never overwrites an existing config.
+3. Optionally, prepare the machine for each profile (scopes, SSO, SSH keys and host aliases, git URL rewrites, commit signing). Every change is previewed and backed up:
+
+   ```sh
+   moonlink setup
+   ```
+
+4. Check that every profile works. `doctor` changes nothing:
+
+   ```sh
+   moonlink doctor
+   ```
+
+5. Pin the projects you want in the sidebar:
+
+   ```sh
+   moonlink project list
+   moonlink project pin <owner>/<number>
+   ```
+
+6. Open the TUI:
+
+   ```sh
+   moonlink
+   ```
+
+## The TUI
+
+A sidebar of pinned projects grouped by owner, the **Issues**, **PRs**, and **Today** tabs, a list, and a detail pane for the highlighted item.
+
+Lists start in the `mine` scope: issues assigned to you and pull requests you authored. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
+
+### Keys
+
+| Key | Action |
+|---|---|
+| `tab` | Move focus between the sidebar and the list |
+| `j`/`k` or `↓`/`↑` | Move the cursor or highlight |
+| `enter` | Sidebar: make the project current. List: focus the detail pane |
+| `1` `2` `3` | Issues, PRs, Today |
+| `m` | Switch between `mine` and `all` |
+| `/` | Filter the list; `esc` clears the filter |
+| `o` | Open the highlighted item in the browser |
+| `s` | Change the item's project Status |
+| `a` | Assign yourself |
+| `c` | Comment |
+| `n` | New issue in the current project |
+| `r` | Refresh now |
+| `?` | Show all keys |
+| `q` | Quit |
+
+### Mouse
+
+- Click a tab to open it.
+- Click a project in the sidebar to make it current.
+- Click a row to highlight it.
+- Turn the wheel over the sidebar or the list to move through it.
+
+The TUI captures the mouse, so plain dragging does not select text. To select text, hold Shift while dragging. Some macOS terminals use Option instead.
+
+## CLI
+
+Every view has a scriptable command. The list commands accept `--json`.
+
+```sh
+moonlink today [--all] [--json]
+moonlink issue list --project <owner>/<number> [--all] [--json]
+moonlink pr list --project <owner>/<number> [--all] [--json]
+moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."]
+moonlink issue status <owner>/<repo>#<number> <status>
+moonlink issue assign <owner>/<repo>#<number>
+moonlink issue comment <owner>/<repo>#<number>
+moonlink project list [--json]
+moonlink project pin|unpin <owner>/<number>
+```
+
+Run `moonlink <command> --help` for details.
+
+## Config
+
+The config file is `config.yaml` in your user config directory:
+
+- macOS: `~/Library/Application Support/moonlink/config.yaml`
+- Linux: `~/.config/moonlink/config.yaml`
+
+Unknown keys are rejected. MoonLink writes only the `pinned` list (through `project pin`/`unpin`) and keeps your comments.
+
+```yaml
+profiles:                  # required: one per gh account
+  - name: personal         # any unique name
+    host: github.com       # default github.com; set it for GitHub Enterprise Server
+    user: your-login       # the gh account
+    organizations: [your-org]  # organizations reached with this account
+pinned:                    # projects shown in the sidebar
+  - owner: your-org
+    number: 12
+    title: Roadmap
+default_scope: mine        # mine (default) or all
+refresh_minutes: 5         # how often the TUI refreshes (default 5)
+status_mapping:            # optional: map custom Status names to Today groups
+  your-org/12:
+    Cooking: in_progress   # in_progress, up_next, or done
+```
+
+A profile always reaches its own user's projects, so `organizations` lists only organizations. If two profiles list the same organization, the first one is used.
