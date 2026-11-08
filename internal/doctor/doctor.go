@@ -144,7 +144,7 @@ func checkProfile(ctx context.Context, a *app.App, p config.Profile, version str
 		checks = append(checks, Check{
 			ID: CheckScopes, Status: Fail,
 			Detail: "missing " + strings.Join(missing, ", "),
-			Fix:    refreshCommands(p, active, "-s", strings.Join(missing, ",")),
+			Fix:    RefreshCommands(p, active, "-s", strings.Join(missing, ",")),
 		})
 	} else {
 		checks = append(checks, Check{ID: CheckScopes, Status: Pass, Detail: strings.Join(gh.RequiredScopes, ", ")})
@@ -168,7 +168,7 @@ func checkSSO(ctx context.Context, a *app.App, auth app.Auth, p config.Profile, 
 	case access == app.OrgAccessSSORequired:
 		c.Status = Fail
 		c.Detail = fmt.Sprintf("token not authorized for SAML SSO; sign in at https://%s/orgs/%s/sso, then re-authorize gh", p.Host, org)
-		c.Fix = refreshCommands(p, active)
+		c.Fix = RefreshCommands(p, active)
 	default:
 		c.Status, c.Detail = Fail, fmt.Sprintf("organization %s not found or not visible to %s", org, p.User)
 	}
@@ -193,11 +193,11 @@ func loginCommand(host string) string {
 	return fmt.Sprintf("gh auth login -h %s -s %s", host, strings.Join(gh.RequiredScopes, ","))
 }
 
-// refreshCommands returns the commands that run `gh auth refresh` for p.
+// RefreshCommands returns the commands that run `gh auth refresh` for p.
 // gh refreshes only the active account and MoonLink never switches
 // accounts itself, so for an inactive account the user is told to switch,
 // refresh, and switch back.
-func refreshCommands(p config.Profile, active string, extra ...string) []string {
+func RefreshCommands(p config.Profile, active string, extra ...string) []string {
 	refresh := strings.TrimSpace(fmt.Sprintf("gh auth refresh -h %s %s", p.Host, strings.Join(extra, " ")))
 	if active == "" || strings.EqualFold(active, p.User) {
 		return []string{refresh}
