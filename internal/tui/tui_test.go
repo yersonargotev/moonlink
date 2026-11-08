@@ -54,13 +54,21 @@ func startPinned(t *testing.T) *teatest.TestModel {
 // fake System so tests can assert on the browser opener.
 func startBoards(t *testing.T) (*teatest.TestModel, *fake.System) {
 	t.Helper()
+	tm, sys, _ := startBoardsGH(t)
+	return tm, sys
+}
+
+// startBoardsGH is startBoards that also returns the fake GitHub, to assert
+// on mutations.
+func startBoardsGH(t *testing.T) (*teatest.TestModel, *fake.System, *fake.GitHub) {
+	t.Helper()
 	sys := fake.NewSystem(t.TempDir())
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedConfig)
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
 	gh := fake.NewGitHub()
 	gh.SetBoard("github.com", "tok-alice", roadmapBoard())
 	gh.SetBoard("github.com", "tok-alice", app.Board{Project: app.Project{ID: "PVT_3", Owner: "acme", Number: 3, Title: "Platform"}})
-	return startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))), sys
+	return startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))), sys, gh
 }
 
 // roadmapBoard is acme/12 for user alice: two issues assigned to her (one
@@ -71,17 +79,17 @@ func roadmapBoard() app.Board {
 		Status: app.StatusField{ID: "PVTSSF_1", Options: []app.StatusOption{
 			{ID: "o1", Name: "Todo"}, {ID: "o2", Name: "In Progress"}, {ID: "o3", Name: "Done"}}},
 		Items: []app.Item{
-			{ID: "PVTI_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
+			{ID: "PVTI_1", ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
 				URL: "https://github.com/acme/web/issues/18", State: app.StateOpen, Status: "In Progress",
 				Author: "bob", Assignees: []string{"Alice", "carol"}, Branches: []string{"18-fix-login"},
 				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}}},
-			{ID: "PVTI_2", Kind: app.KindIssue, Repo: "acme/api", Number: 5, Title: "Rate limit search",
+			{ID: "PVTI_2", ContentID: "I_2", Kind: app.KindIssue, Repo: "acme/api", Number: 5, Title: "Rate limit search",
 				URL: "https://github.com/acme/api/issues/5", State: app.StateOpen, Status: "Todo", Author: "alice", Assignees: []string{"bob"}},
-			{ID: "PVTI_3", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
+			{ID: "PVTI_3", ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
 				URL: "https://github.com/acme/web/pull/21", State: app.StateOpen, Author: "alice", Assignees: []string{"alice"}},
-			{ID: "PVTI_4", Kind: app.KindIssue, Repo: "acme/web", Number: 30, Title: "Dark mode",
+			{ID: "PVTI_4", ContentID: "I_3", Kind: app.KindIssue, Repo: "acme/web", Number: 30, Title: "Dark mode",
 				URL: "https://github.com/acme/web/issues/30", State: app.StateOpen, Author: "carol"},
-			{ID: "PVTI_5", Kind: app.KindIssue, Repo: "acme/api", Number: 2, Title: "Login audit log",
+			{ID: "PVTI_5", ContentID: "I_4", Kind: app.KindIssue, Repo: "acme/api", Number: 2, Title: "Login audit log",
 				URL: "https://github.com/acme/api/issues/2", State: app.StateClosed, Status: "Done", Author: "bob", Assignees: []string{"alice"}},
 		},
 	}

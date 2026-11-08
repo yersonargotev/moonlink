@@ -14,7 +14,7 @@
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 │                          │╭──────────────────────────────────────────────────────────────────────╮
 │                          ││ Login audit log                                                      │
-│                          ││ acme/api#2 · closed · Done                                           │
+│                          ││ acme/api#2 · closed · Done · 0 comments                              │
 │                          ││ Project    acme/12 Roadmap                                           │
 │                          ││ Repo       acme/api                                                  │
 │                          ││ Assignees  alice                                                     │

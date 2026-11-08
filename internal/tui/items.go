@@ -76,7 +76,9 @@ func (m Model) viewItemTab(width, height int) string {
 	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
 
 	detail := muted.Render("No item selected")
-	if it, ok := m.highlighted(); ok {
+	if m.composing {
+		detail = m.viewComposer(inner)
+	} else if it, ok := m.highlighted(); ok {
 		detail = m.viewDetail(it, inner)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
@@ -116,7 +118,15 @@ func pad(s string, w int) string {
 	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
 }
 
-// viewDetail describes it: title, key, state and status, project, repo,
+// plural is "1 comment", "2 comments".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// viewDetail describes it: title, key, state, status and comment count, project, repo,
 // assignees, and linked branches and pull requests.
 func (m Model) viewDetail(it app.Item, width int) string {
 	status := it.Status
@@ -136,7 +146,7 @@ func (m Model) viewDetail(it app.Item, width int) string {
 	}
 	lines := []string{
 		heading.Render(it.Title),
-		fmt.Sprintf("%s · %s · %s", it.Key(), it.State, status),
+		fmt.Sprintf("%s · %s · %s · %s", it.Key(), it.State, status, plural(it.Comments, "comment")),
 		field("Project", []string{m.board.Ref() + " " + m.board.Project.Title}),
 		field("Repo", []string{it.Repo}),
 		field("Assignees", it.Assignees),
