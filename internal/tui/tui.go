@@ -53,7 +53,7 @@ var tabs = []struct {
 	kind  app.ItemKind
 }{
 	tabIssues: {"Issues", "No issues", app.KindIssue},
-	tabPRs:    {"PRs", "No pull requests", ""},
+	tabPRs:    {"PRs", "No pull requests", app.KindPullRequest},
 	tabToday:  {"Today", "Nothing for today", ""},
 }
 

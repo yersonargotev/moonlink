@@ -64,7 +64,9 @@ func startBoards(t *testing.T) (*teatest.TestModel, *fake.System) {
 }
 
 // roadmapBoard is acme/12 for user alice: two issues assigned to her (one
-// closed), two that are not, and a pull request the Issues tab leaves out.
+// closed), two that are not, and pull requests the Issues tab leaves out:
+// three of hers (open and assigned, a draft she authored, merged and
+// assigned) and two that are not (closed, open with changes requested).
 func roadmapBoard() app.Board {
 	return app.Board{
 		Project: app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/acme/projects/12"},
@@ -83,6 +85,16 @@ func roadmapBoard() app.Board {
 				URL: "https://github.com/acme/web/issues/30", State: app.StateOpen, Author: "carol"},
 			{ID: "PVTI_5", Kind: app.KindIssue, Repo: "acme/api", Number: 2, Title: "Login audit log",
 				URL: "https://github.com/acme/api/issues/2", State: app.StateClosed, Status: "Done", Author: "bob", Assignees: []string{"alice"}},
+			{ID: "PVTI_6", Kind: app.KindPullRequest, Repo: "acme/web", Number: 22, Title: "Dark mode toggle",
+				URL: "https://github.com/acme/web/pull/22", State: app.StateOpen, Draft: true, Status: "In Progress",
+				Author: "Alice", Branches: []string{"30-dark-mode"}},
+			{ID: "PVTI_7", Kind: app.KindPullRequest, Repo: "acme/api", Number: 19, Title: "Cache search results",
+				URL: "https://github.com/acme/api/pull/19", State: app.StateMerged, ReviewDecision: "APPROVED", Status: "Done",
+				Author: "bob", Assignees: []string{"alice"}, Branches: []string{"19-cache"}},
+			{ID: "PVTI_8", Kind: app.KindPullRequest, Repo: "acme/api", Number: 7, Title: "Bump deps",
+				URL: "https://github.com/acme/api/pull/7", State: app.StateClosed, Author: "carol", Assignees: []string{"bob"}},
+			{ID: "PVTI_9", Kind: app.KindPullRequest, Repo: "acme/web", Number: 23, Title: "Rewrite auth",
+				URL: "https://github.com/acme/web/pull/23", State: app.StateOpen, ReviewDecision: "CHANGES_REQUESTED", Author: "bob"},
 		},
 	}
 }
@@ -282,17 +294,19 @@ func TestBoardLoadFailureIsShownInTheList(t *testing.T) {
 	quitAndGolden(t, tm)
 }
 
-// The CLI and the TUI select issues through the same domain call, so for the
-// same fake data `issue list --json` lists exactly the issues the TUI shows,
-// in the same order.
-func TestIssueListJSONMatchesTheIssuesTab(t *testing.T) {
+// The CLI and the TUI select items through the same domain call, so for the
+// same fake data `issue list --json` and `pr list --json` list exactly the
+// items the Issues and PRs tabs show, in the same order.
+func TestItemListJSONMatchesTheItemTabs(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		args []string
 		keys string
 	}{
-		{"Mine", nil, ""},
-		{"All", []string{"--all"}, "m"},
+		{"IssuesMine", []string{"issue"}, ""},
+		{"IssuesAll", []string{"issue", "--all"}, "m"},
+		{"PRsMine", []string{"pr"}, "2"},
+		{"PRsAll", []string{"pr", "--all"}, "2m"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, sys := startBoards(t)
@@ -306,9 +320,9 @@ func TestIssueListJSONMatchesTheIssuesTab(t *testing.T) {
 			gh.SetBoard("github.com", "tok-alice", roadmapBoard())
 			var out, errOut bytes.Buffer
 			code := cli.Run(context.Background(), fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)),
-				append([]string{"issue", "list", "--project", "acme/12", "--json"}, tc.args...), strings.NewReader(""), &out, &errOut)
+				append([]string{tc.args[0], "list", "--project", "acme/12", "--json"}, tc.args[1:]...), strings.NewReader(""), &out, &errOut)
 			if code != 0 {
-				t.Fatalf("issue list: exit %d, %s", code, errOut.String())
+				t.Fatalf("%s list: exit %d, %s", tc.args[0], code, errOut.String())
 			}
 			var listed []struct {
 				Number int    `json:"number"`

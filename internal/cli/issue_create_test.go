@@ -94,8 +94,8 @@ func TestIssueCreateRejectsBadInputBeforeCreatingAnything(t *testing.T) {
 			if code == 0 || !strings.Contains(errOut, tc.want) {
 				t.Fatalf("exit %d, stderr %q, want failure mentioning %q", code, errOut, tc.want)
 			}
-			if it := lastItem(t, gh); it.Key() != "acme/api#2" {
-				t.Errorf("project changed: last item %s", it.Key())
+			if it, want := lastItem(t, gh), roadmapBoard().Items[len(roadmapBoard().Items)-1]; it.ID != want.ID {
+				t.Errorf("project changed: last item %s, want %s", it.Key(), want.Key())
 			}
 		})
 	}

@@ -1,0 +1,17 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+)
+
+func newPRCmd(a *app.App) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "pr",
+		Short: "List and manage a project's pull requests",
+		Args:  cobra.NoArgs,
+	}
+	cmd.AddCommand(newItemListCmd(a, app.KindPullRequest, "List the project's pull requests you authored or are assigned to (or all with --all)"))
+	return cmd
+}

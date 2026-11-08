@@ -35,8 +35,8 @@ func TestEscCancelsTheNewIssueForm(t *testing.T) {
 	tm, gh := startStatus(t, nil)
 	press(tm, "nDraft\x1b")
 	quitAndGolden(t, tm)
-	if n := len(roadmapItems(t, gh)); n != 5 {
-		t.Errorf("project has %d items, want the original 5", n)
+	if n, want := len(roadmapItems(t, gh)), len(roadmapBoard().Items); n != want {
+		t.Errorf("project has %d items, want the original %d", n, want)
 	}
 }
 
