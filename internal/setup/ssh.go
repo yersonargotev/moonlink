@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
@@ -40,7 +41,9 @@ func SSHConfigPath(sys app.System) string { return filepath.Join(sys.Home(), ".s
 // authentication and a signing key, and reachable through a Host alias in
 // ~/.ssh/config. An alias that already points to p's host with an existing
 // key (named <host>-<profile>, or using p's key file) is reused as is.
-func SSH(ctx context.Context, s *Session, p config.Profile) (SSHResult, error) {
+// missing are the required scopes p's gh account lacks (see Auth); without
+// the key scopes the upload is skipped and everything else still runs.
+func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (SSHResult, error) {
 	sys := s.App.System
 	cfgPath := SSHConfigPath(sys)
 	data, err := sys.ReadFile(cfgPath)
@@ -66,7 +69,7 @@ func SSH(ctx context.Context, s *Session, p config.Profile) (SSHResult, error) {
 	if err := ensureAgent(ctx, s, r); err != nil {
 		return SSHResult{}, err
 	}
-	if err := ensureUploaded(ctx, s, p, r); err != nil {
+	if err := ensureUploaded(ctx, s, p, r, missing); err != nil {
 		return SSHResult{}, err
 	}
 
@@ -199,8 +202,19 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 
 // ensureUploaded uploads the key with `gh ssh-key add` for each use it is
 // missing on p's account. gh acts on the token in its environment, so the
-// upload goes to p's account even when another account is active.
-func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult) error {
+// upload goes to p's account even when another account is active. It is
+// skipped, saying so, while missing includes a scope the upload needs.
+func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, missing []string) error {
+	var blocking []string
+	for _, scope := range []string{"admin:public_key", "admin:ssh_signing_key"} {
+		if slices.Contains(missing, scope) {
+			blocking = append(blocking, scope)
+		}
+	}
+	if len(blocking) > 0 {
+		s.Printf("  - GitHub keys: skipped until gh has %s; run the commands above, then re-run moonlink setup\n", strings.Join(blocking, ", "))
+		return nil
+	}
 	token, err := gh.Token(ctx, s.App.System, p.Host, p.User)
 	if err != nil {
 		return err

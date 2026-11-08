@@ -122,6 +122,9 @@ func TestSetupSecondRunChangesNothing(t *testing.T) {
 	}
 }
 
+// For an inactive account setup prints the switch/refresh/switch-back
+// commands and continues with every step that does not need the missing
+// scopes: only the key upload waits for a re-run.
 func TestSetupRefreshesMissingScopesOnlyForTheActiveAccount(t *testing.T) {
 	m, a := newSetupMachine(t)
 	m.sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(
@@ -139,7 +142,7 @@ func TestSetupRefreshesMissingScopesOnlyForTheActiveAccount(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d, want 1 (doctor still fails for work); stderr %q, stdout:\n%s", code, errOut, out)
 	}
-	var refreshed, workKey bool
+	var refreshed, workKey, workUpload bool
 	for _, c := range m.sys.Commands() {
 		line := c.String()
 		if strings.HasPrefix(line, "gh auth refresh") {
@@ -151,7 +154,8 @@ func TestSetupRefreshesMissingScopesOnlyForTheActiveAccount(t *testing.T) {
 		if strings.HasPrefix(line, "gh auth switch") {
 			t.Errorf("setup must never switch accounts; ran %q", line)
 		}
-		workKey = workKey || strings.Contains(line, "id_ed25519_work")
+		workKey = workKey || strings.HasPrefix(line, "ssh-keygen -t ed25519 -C alice-acme@github.com")
+		workUpload = workUpload || (strings.HasPrefix(line, "gh ssh-key add") && strings.Contains(line, "id_ed25519_work"))
 	}
 	if !refreshed {
 		t.Error("did not refresh the active account's scopes")
@@ -165,11 +169,23 @@ func TestSetupRefreshesMissingScopesOnlyForTheActiveAccount(t *testing.T) {
 			t.Errorf("stdout should tell the user to run %q:\n%s", want, out)
 		}
 	}
-	if workKey {
-		t.Error("work's SSH key was set up although its scopes are still missing")
+	if !workKey {
+		t.Error("work's SSH key should be generated: it needs no scopes")
 	}
-	if !strings.Contains(readFile(t, filepath.Join(m.sys.Home(), ".gitconfig")), "github.com-personal") {
-		t.Error("personal should still be fully set up")
+	if workUpload {
+		t.Error("work's key was uploaded although admin:ssh_signing_key is still missing")
+	}
+	if !strings.Contains(out, "GitHub keys: skipped until gh has admin:ssh_signing_key") {
+		t.Errorf("stdout should say the upload was skipped and why:\n%s", out)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(m.sys.Home(), ".ssh", "config")), "Host github.com-work\n") {
+		t.Error("work's ssh alias should be written")
+	}
+	git := readFile(t, filepath.Join(m.sys.Home(), ".gitconfig"))
+	for _, want := range []string{"github.com-personal", `[url "git@github.com-work:acme/"]`, "path = ~/.config/moonlink/git/work.gitconfig"} {
+		if !strings.Contains(git, want) {
+			t.Errorf("~/.gitconfig should contain %q:\n%s", want, git)
+		}
 	}
 }
 
