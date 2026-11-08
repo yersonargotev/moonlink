@@ -23,17 +23,22 @@ import (
 type OS struct {
 	home      string
 	configDir string
+	cacheDir  string
 }
 
 // NewOS returns an OS whose file access is rooted at home, with the user
-// config directory at configDir.
-func NewOS(home, configDir string) *OS { return &OS{home: home, configDir: configDir} }
+// config directory at configDir and the user cache directory at cacheDir.
+func NewOS(home, configDir, cacheDir string) *OS {
+	return &OS{home: home, configDir: configDir, cacheDir: cacheDir}
+}
 
 func (o *OS) Platform() string { return runtime.GOOS }
 
 func (o *OS) Home() string { return o.home }
 
 func (o *OS) ConfigDir() string { return o.configDir }
+
+func (o *OS) CacheDir() string { return o.cacheDir }
 
 func (o *OS) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
 
@@ -101,3 +106,5 @@ func (o *OS) OpenBrowser(url string) error {
 type Clock struct{}
 
 func (Clock) Now() time.Time { return time.Now() }
+
+func (Clock) After(d time.Duration) <-chan time.Time { return time.After(d) }

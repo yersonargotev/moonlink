@@ -25,10 +25,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	a := app.New(app.Deps{
 		GitHub: github.New(),
-		System: system.NewOS(home, configDir),
+		System: system.NewOS(home, configDir, cacheDir),
 		Clock:  system.Clock{},
 	})
 	code := cli.Run(ctx, a, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)

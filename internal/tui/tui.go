@@ -6,7 +6,13 @@
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
 // border. In the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●) and loads its board.
+// highlighted pin the current project (●) and shows its board.
+//
+// Boards come from a board.Snapshot of every pinned project: the cached one
+// at startup, then a background refresh (at startup, on `r`, and every
+// config.RefreshInterval via app.Clock). A request while a refresh runs is
+// coalesced into it. The status line shows "Refreshing…", "Updated hh:mm",
+// or the last failure; a failed project keeps its stale board.
 //
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
 // kind through board.Select, with a mine/all scope (`m`), a live text filter
@@ -21,6 +27,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -89,9 +96,15 @@ type Model struct {
 	cursor  int          // highlighted pin
 	current int          // index in pins of the current project, or -1
 
-	board   *board.Board // current project's board, once loaded
-	loading bool
-	loadErr error
+	snap       board.Snapshot   // every pinned project's board: cached, then refreshed
+	refreshing bool             // a refresh is running; requests meanwhile coalesce into it
+	failed     map[string]error // per pin ref, from the last refresh
+	refreshErr error            // the last refresh's failure, until one succeeds
+	updated    time.Time        // when the last refresh finished
+
+	board   *board.Board // current project's board from snap, if any
+	loading bool         // no board for the current project yet, and a refresh is running
+	loadErr error        // no board for the current project, and why its last load failed
 
 	all       bool            // whole project instead of the profile user's items
 	filter    textinput.Model // its value filters item tabs
@@ -118,17 +131,27 @@ func New(a *app.App) Model {
 			return cmp.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
 		})
 	}
+	m.snap = board.LoadCache(a.System)
+	m.refreshing = len(m.pins) > 0 // Init starts it
 	return m
 }
 
-func (m Model) Init() tea.Cmd { return nil }
-
-// boardMsg delivers the board loaded for project ref.
-type boardMsg struct {
-	ref   string
-	board board.Board
-	err   error
+func (m Model) Init() tea.Cmd {
+	if !m.refreshing {
+		return nil
+	}
+	return tea.Batch(m.refresh(), m.tick())
 }
+
+// refreshMsg delivers a refreshed snapshot.
+type refreshMsg struct {
+	snap    board.Snapshot
+	failed  map[string]error
+	saveErr error
+}
+
+// tickMsg is the automatic refresh timer firing.
+type tickMsg struct{}
 
 // openedMsg reports the outcome of opening url in the browser.
 type openedMsg struct {
@@ -136,12 +159,70 @@ type openedMsg struct {
 	err error
 }
 
-func (m Model) loadBoard(ref string) tea.Cmd {
-	a, cfg := m.app, m.cfg
-	return func() tea.Msg {
-		b, err := board.Load(context.Background(), a, cfg, ref)
-		return boardMsg{ref: ref, board: b, err: err}
+// startRefresh starts a refresh unless one is running (or nothing is
+// pinned).
+func (m *Model) startRefresh() tea.Cmd {
+	if m.refreshing || len(m.pins) == 0 {
+		return nil
 	}
+	m.refreshing = true
+	m.syncBoard()
+	return m.refresh()
+}
+
+// refresh loads every pinned board and caches the result.
+func (m Model) refresh() tea.Cmd {
+	a, cfg, prev := m.app, m.cfg, m.snap
+	return func() tea.Msg {
+		s, failed := board.Refresh(context.Background(), a, cfg, prev)
+		return refreshMsg{snap: s, failed: failed, saveErr: board.SaveCache(a.System, s)}
+	}
+}
+
+// tick fires once the refresh interval elapses on the app clock.
+func (m Model) tick() tea.Cmd {
+	clock, d := m.app.Clock, m.cfg.RefreshInterval()
+	return func() tea.Msg {
+		<-clock.After(d)
+		return tickMsg{}
+	}
+}
+
+// syncBoard points m.board at the current project's board in the snapshot.
+func (m *Model) syncBoard() {
+	m.board, m.loading, m.loadErr = nil, false, nil
+	if m.current < 0 {
+		return
+	}
+	ref := m.pins[m.current].Ref()
+	if b, ok := m.snap.Board(ref); ok {
+		m.board = &b
+		return
+	}
+	m.loading, m.loadErr = m.refreshing, m.failed[ref]
+}
+
+// applyRefresh takes a finished refresh's snapshot and outcome.
+func (m *Model) applyRefresh(msg refreshMsg) {
+	m.refreshing = false
+	m.snap, m.failed = msg.snap, msg.failed
+	m.updated = m.app.Clock.Now()
+	var errs []error
+	for _, p := range m.cfg.Pinned {
+		if err := m.failed[p.Ref()]; err != nil {
+			errs = append(errs, err)
+		}
+	}
+	m.refreshErr = nil
+	switch {
+	case len(errs) > 1:
+		m.refreshErr = fmt.Errorf("%w (and %d more)", errs[0], len(errs)-1)
+	case len(errs) == 1:
+		m.refreshErr = errs[0]
+	case msg.saveErr != nil:
+		m.refreshErr = fmt.Errorf("save cache: %w", msg.saveErr)
+	}
+	m.syncBoard()
 }
 
 func (m Model) open(url string) tea.Cmd {
@@ -154,14 +235,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.help.SetWidth(msg.Width)
-	case boardMsg:
-		if m.current >= 0 && m.pins[m.current].Ref() == msg.ref {
-			m.loading = false
-			m.board, m.loadErr = nil, msg.err
-			if msg.err == nil {
-				m.board = &msg.board
-			}
-		}
+	case refreshMsg:
+		m.applyRefresh(msg)
+	case tickMsg:
+		return m, tea.Batch(m.startRefresh(), m.tick())
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
@@ -182,6 +259,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
+	case key.Matches(msg, m.keys.Refresh):
+		return m, m.startRefresh()
 	case key.Matches(msg, m.keys.Help):
 		m.help.ShowAll = !m.help.ShowAll
 	case key.Matches(msg, m.keys.Issues):
@@ -198,9 +277,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.cursor = max(min(m.cursor+1, len(m.pins)-1), 0)
 	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
 		m.current = m.cursor
-		m.board, m.loadErr, m.loading = nil, nil, true
 		m.sel = [3]int{}
-		return m, m.loadBoard(m.pins[m.current].Ref())
+		m.syncBoard()
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):
@@ -257,8 +335,8 @@ func (m Model) View() tea.View {
 	if m.help.ShowAll {
 		footer = m.help.ShortHelpView([]key.Binding{m.keys.Help, m.keys.Quit})
 	}
-	if m.status != "" {
-		footer = ansi.Truncate(m.status, m.width, "…") + "\n" + footer
+	if status := m.statusLine(); status != "" {
+		footer = ansi.Truncate(status, m.width, "…") + "\n" + footer
 	}
 	bodyHeight := max(m.height-lipgloss.Height(tabBar)-lipgloss.Height(footer), 3)
 
@@ -283,6 +361,23 @@ func (m Model) View() tea.View {
 	v := tea.NewView(lipgloss.JoinVertical(lipgloss.Left, tabBar, body, footer))
 	v.AltScreen = true
 	return v
+}
+
+// statusLine is the refresh state followed by the last action's outcome.
+func (m Model) statusLine() string {
+	var parts []string
+	switch {
+	case m.refreshing:
+		parts = append(parts, "Refreshing…")
+	case m.refreshErr != nil:
+		parts = append(parts, "Refresh failed: "+m.refreshErr.Error())
+	case !m.updated.IsZero():
+		parts = append(parts, "Updated "+m.updated.Format("15:04"))
+	}
+	if m.status != "" {
+		parts = append(parts, m.status)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // title is the list heading: the tab and the current project.

@@ -181,6 +181,9 @@ type System interface {
 	// ConfigDir is the user config directory (os.UserConfigDir in
 	// production). MoonLink's config lives in ConfigDir()/moonlink.
 	ConfigDir() string
+	// CacheDir is the user cache directory (os.UserCacheDir in
+	// production). MoonLink's cache lives in CacheDir()/moonlink.
+	CacheDir() string
 	// ReadFile reads the named file. A missing file yields an error
 	// matching fs.ErrNotExist.
 	ReadFile(name string) ([]byte, error)
@@ -216,9 +219,13 @@ func (c Command) String() string {
 	return strings.TrimSpace(c.Name + " " + strings.Join(c.Args, " "))
 }
 
-// Clock is the port to the current time.
+// Clock is the port to the current time and to timers, so tests drive
+// time-based behavior (automatic refresh) without waiting.
 type Clock interface {
 	Now() time.Time
+	// After sends the current time on the returned channel once d has
+	// elapsed, like time.After.
+	After(d time.Duration) <-chan time.Time
 }
 
 // Deps holds the adapters an App is built from.

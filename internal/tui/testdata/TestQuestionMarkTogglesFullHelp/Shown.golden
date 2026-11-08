@@ -9,9 +9,9 @@
          ╭───────────────────────────────────────────────────────────────────────────────╮          
          │ Keys                                                                          │          
          │                                                                               │          
-         │ k/↑   up              /   filter             1 issues           ? toggle help │          
-         │ j/↓   down            esc clear filter       2 pull requests    q quit        │          
-         │ enter select          m   mine/all           3 today                          │          
+         │ k/↑   up              /   filter             1 issues           r refresh     │          
+         │ j/↓   down            esc clear filter       2 pull requests    ? toggle help │          
+         │ enter select          m   mine/all           3 today            q quit        │          
          │ tab   sidebar/list    o   open in browser                                     │          
          ╰───────────────────────────────────────────────────────────────────────────────╯          
                                                                                                     
