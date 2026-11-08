@@ -1,0 +1,74 @@
+package board
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/gh"
+)
+
+// Item finds the issue or pull request ref ("<owner>/<repo>#<number>",
+// case-insensitive) on the board.
+func (b Board) Item(ref string) (app.Item, error) {
+	repo, n, err := app.ParseItemRef(ref)
+	if err != nil {
+		return app.Item{}, err
+	}
+	for _, it := range b.Items {
+		if it.Number == n && strings.EqualFold(it.Repo, repo) {
+			return it, nil
+		}
+	}
+	return app.Item{}, fmt.Errorf("%s is not in project %s", ref, b.Ref())
+}
+
+// StatusOption finds the project's Status option called name
+// (case-insensitive).
+func (b Board) StatusOption(name string) (app.StatusOption, error) {
+	if b.Status.ID == "" {
+		return app.StatusOption{}, fmt.Errorf("project %s has no Status field", b.Ref())
+	}
+	names := make([]string, 0, len(b.Status.Options))
+	for _, o := range b.Status.Options {
+		if strings.EqualFold(o.Name, strings.TrimSpace(name)) {
+			return o, nil
+		}
+		names = append(names, o.Name)
+	}
+	return app.StatusOption{}, fmt.Errorf("unknown status %q for %s; want one of: %s", name, b.Ref(), strings.Join(names, ", "))
+}
+
+// SetStatus sets it's project Status to opt on GitHub, as the profile the
+// board was loaded as. It does not change b; see WithStatus.
+func SetStatus(ctx context.Context, a *app.App, b Board, it app.Item, opt app.StatusOption) error {
+	if b.Status.ID == "" {
+		return fmt.Errorf("project %s has no Status field", b.Ref())
+	}
+	auth, err := gh.Auth(ctx, a.System, b.Profile)
+	if err != nil {
+		return err
+	}
+	if err := a.GitHub.SetItemStatus(ctx, auth, b.statusChange(it.ID, opt)); err != nil {
+		return fmt.Errorf("set status of %s to %s: %w", it.Key(), opt.Name, err)
+	}
+	return nil
+}
+
+// statusChange sets project item itemID's Status to opt.
+func (b Board) statusChange(itemID string, opt app.StatusOption) app.StatusChange {
+	return app.StatusChange{ProjectID: b.Project.ID, ItemID: itemID, FieldID: b.Status.ID, OptionID: opt.ID}
+}
+
+// WithStatus returns b with item itemID's Status set to opt, leaving b's
+// items untouched. Views use it to show a change before GitHub confirms it,
+// and to revert one (with the item's previous option) when it fails.
+func (b Board) WithStatus(itemID string, opt app.StatusOption) Board {
+	b.Items = slices.Clone(b.Items)
+	if i := slices.IndexFunc(b.Items, func(it app.Item) bool { return it.ID == itemID }); i >= 0 {
+		b.Items[i].Status, b.Items[i].StatusOptionID = opt.Name, opt.ID
+	}
+	return b
+}

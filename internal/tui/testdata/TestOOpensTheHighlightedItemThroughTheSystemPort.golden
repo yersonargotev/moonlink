@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ Issues · acme/12 Roadmap                                   [all 4/4] ┃
+│ acme                     │┃   #18  Fix login                               acme/web  In Progress ┃
+│ ›● Roadmap #12           │┃ › #5   Rate limit search                       acme/api  Todo        ┃
+│    Platform with a titl… │┃   #30  Dark mode                               acme/web              ┃
+│ alice                    │┃   #2   Login audit log                         acme/api  Done        ┃
+│    Reading list #4       │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Rate limit search                                                    │
+│                          ││ acme/api#5 · open · Todo · 0 comments                                │
+│                          ││ Project    acme/12 Roadmap                                           │
+│                          ││ Repo       acme/api                                                  │
+│                          ││ Assignees  bob                                                       │
+│                          ││ Branch     —                                                         │
+│                          ││ PRs        —                                                         │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Opened https://github.com/acme/api/issues/5                                            Updated 09:00
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

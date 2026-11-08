@@ -1,0 +1,242 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/today"
+)
+
+// detailHeight is the height of the detail pane under an item list,
+// borders included.
+const detailHeight = 9
+
+var selectedRow = lipgloss.NewStyle().Reverse(true)
+
+// listTab reports whether the current tab lists items: an item tab or
+// Today. List tabs share the scope, the filter, j/k, detail, o, and s.
+func (m Model) listTab() bool { return tabs[m.tab].kind != "" || m.tab == tabToday }
+
+// query is the current scope and filter.
+func (m Model) query() board.Query { return board.Query{All: m.all, Text: m.filter.Value()} }
+
+// rows are the current list tab's rows: on an item tab, the board's items
+// of the tab's kind in the current scope, matching the filter; on Today,
+// the summary's rows, group after group.
+func (m Model) rows() []today.Row {
+	if m.tab == tabToday {
+		return m.summary(m.query()).Rows()
+	}
+	kind := tabs[m.tab].kind
+	if m.board == nil || kind == "" {
+		return nil
+	}
+	q := m.query()
+	q.Kind = kind
+	items := m.board.Select(q)
+	rows := make([]today.Row, len(items))
+	for i, it := range items {
+		rows[i] = today.Row{Board: *m.board, Item: it}
+	}
+	return rows
+}
+
+// highlighted is the row under the list highlight, if any.
+func (m Model) highlighted() (today.Row, bool) {
+	rows := m.rows()
+	if len(rows) == 0 {
+		return today.Row{}, false
+	}
+	return rows[min(m.sel[m.tab], len(rows)-1)], true
+}
+
+// tag is the list heading's "[<scope> <shown>/<total>]".
+func (m Model) tag(shown, total int) string {
+	scope := "mine"
+	if m.all {
+		scope = "all"
+	}
+	return fmt.Sprintf("[%s %d/%d]", scope, shown, total)
+}
+
+// headLine renders head left and tag right in width cells.
+func headLine(head, tag string, width int) string {
+	if tag != "" {
+		head = ansi.Truncate(head, width-len(tag)-1, "…")
+		head += strings.Repeat(" ", max(width-ansi.StringWidth(head)-len(tag), 1)) + tag
+	}
+	return heading.Render(ansi.Truncate(head, width, "…"))
+}
+
+// viewList renders a list tab: the list pane (lines, then body scrolled
+// so that body line selLine stays in view) over the detail pane.
+func (m Model) viewList(width, height int, lines, body []string, selLine int) string {
+	listHeight := max(height-detailHeight, 4)
+	inner := width - 4
+	if m.filtering || m.filter.Value() != "" {
+		m.filter.SetWidth(inner - 3)
+		lines = append(lines[:1:1], append([]string{m.filter.View()}, lines[1:]...)...)
+	}
+	visible := max(listHeight-2-len(lines), 1)
+	start := max(selLine-visible+1, 0)
+	lines = append(lines, body[min(start, len(body)):min(start+visible, len(body))]...)
+	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
+
+	detail := muted.Render("No item selected")
+	if m.picker != nil {
+		detail = m.viewPicker(inner)
+	} else if m.composing {
+		detail = m.viewComposer(inner)
+	} else if r, ok := m.highlighted(); ok {
+		detail = m.viewDetail(r.Board, r.Item, inner)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, list,
+		m.paneFor(focusDetail).Width(width).Height(detailHeight).Render(detail))
+}
+
+// viewItemTab renders an item tab: the list pane over the detail pane.
+func (m Model) viewItemTab(width, height int) string {
+	inner := width - 4
+	rows := m.rows()
+	tag := ""
+	if m.board != nil {
+		tag = m.tag(len(rows), len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true})))
+	}
+	lines := []string{headLine(m.title(), tag, inner)}
+	var body []string
+	sel := 0
+	switch {
+	case m.loading:
+		lines = append(lines, muted.Render("Loading…"))
+	case m.loadErr != nil:
+		lines = append(lines, ansi.Wrap("Error: "+m.loadErr.Error(), inner, ""))
+	case len(rows) == 0:
+		lines = append(lines, muted.Render(tabs[m.tab].empty))
+	default:
+		items := make([]app.Item, len(rows))
+		for i, r := range rows {
+			items[i] = r.Item
+		}
+		sel = min(m.sel[m.tab], len(rows)-1)
+		body = itemRows(items, sel, inner)
+	}
+	return m.viewList(width, height, lines, body, sel)
+}
+
+// stateStyles style pull request state labels so merged, open, draft, and
+// closed rows are told apart at a glance.
+var stateStyles = map[string]lipgloss.Style{
+	"open":   lipgloss.NewStyle().Foreground(lipgloss.Green),
+	"draft":  lipgloss.NewStyle().Faint(true).Italic(true),
+	"merged": lipgloss.NewStyle().Foreground(lipgloss.Magenta),
+	"done":   lipgloss.NewStyle().Foreground(lipgloss.Magenta),
+	"closed": lipgloss.NewStyle().Foreground(lipgloss.Red),
+}
+
+// itemRows lays rows out in columns: number, title, repo, then (pull
+// requests only) state and review, then status. The title takes the space
+// the other columns leave. The highlighted row is plain reverse video.
+func itemRows(rows []app.Item, sel, width int) []string {
+	type column struct {
+		w      int
+		value  func(app.Item) string
+		styled bool // values are styled by stateStyles
+	}
+	cols := []column{{w: 20, value: func(it app.Item) string { return it.Repo }}}
+	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
+		cols = append(cols, column{w: 6, value: app.Item.StateLabel, styled: true}, column{w: 8, value: app.Item.ReviewLabel})
+	}
+	cols = append(cols, column{w: 14, value: func(it app.Item) string { return it.Status }})
+
+	numW, fixed := 0, 2
+	widths := make([]int, len(cols))
+	for _, it := range rows {
+		numW = max(numW, len(fmt.Sprintf("#%d", it.Number)))
+		for c, col := range cols {
+			widths[c] = max(widths[c], min(ansi.StringWidth(col.value(it)), col.w))
+		}
+	}
+	for _, w := range widths {
+		fixed += w + 2
+	}
+	titleW := max(width-fixed-numW-2, 8)
+
+	out := make([]string, 0, len(rows))
+	for i, it := range rows {
+		mark := "  "
+		if i == sel {
+			mark = "› "
+		}
+		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + pad(it.Title, titleW)
+		for c, col := range cols {
+			v := pad(col.value(it), widths[c])
+			if style, ok := stateStyles[col.value(it)]; ok && col.styled && i != sel {
+				trimmed := strings.TrimRight(v, " ")
+				v = style.Render(trimmed) + v[len(trimmed):]
+			}
+			line += "  " + v
+		}
+		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
+		if i == sel {
+			line = selectedRow.Render(line)
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// pad truncates or pads s to exactly w cells.
+func pad(s string, w int) string {
+	s = ansi.Truncate(s, w, "…")
+	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
+}
+
+// plural is "1 comment", "2 comments".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// viewDetail describes it: title, key, state, review, status and comment
+// count, project, repo, assignees, and linked branches and pull requests. A
+// pull request shows its author in place of linked pull requests.
+func (m Model) viewDetail(b board.Board, it app.Item, width int) string {
+	prs := make([]string, 0, len(it.PullRequests))
+	for _, p := range it.PullRequests {
+		prs = append(prs, p.Key())
+	}
+	field := func(name string, values []string) string {
+		v := strings.Join(values, ", ")
+		if v == "" {
+			v = "—"
+		}
+		return muted.Render(pad(name, 11)) + v
+	}
+	summary := []string{it.Key(), it.StateLabel()}
+	if r := it.ReviewLabel(); r != "" {
+		summary = append(summary, r)
+	}
+	lines := []string{
+		heading.Render(it.Title),
+		strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "),
+		field("Project", []string{b.Ref() + " " + b.Project.Title}),
+		field("Repo", []string{it.Repo}),
+		field("Assignees", it.Assignees),
+		field("Branch", it.Branches),
+		field("PRs", prs),
+	}
+	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs
+		lines[len(lines)-1] = field("Author", []string{it.Author})
+	}
+	for i, l := range lines {
+		lines[i] = ansi.Truncate(l, width, "…")
+	}
+	return strings.Join(lines, "\n")
+}

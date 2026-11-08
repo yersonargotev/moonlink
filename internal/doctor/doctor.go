@@ -1,0 +1,288 @@
+// Package doctor runs MoonLink's read-only health checks per profile: gh
+// installed, account logged in, required scopes, SSO per organization, and
+// what `moonlink setup` prepares: the SSH key, its Host alias, the key on
+// GitHub for authentication and signing, git URL rewrites, and commit
+// signing. The SSH and git checks reuse setup's own detection (setup's
+// inspect.go), so doctor passes exactly when setup has nothing left to do.
+//
+// Doctor only reads: it runs `gh --version`, `gh auth status --json hosts`,
+// and `gh auth token -u <user> --hostname <host>`, reads files, and makes
+// read-only GitHub API calls. Failed checks carry the exact commands that
+// fix them. Setup ends with a doctor Run.
+package doctor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/moonlink-cli/moonlink/internal/setup"
+)
+
+// Status is a check outcome.
+type Status string
+
+const (
+	Pass Status = "pass"
+	Fail Status = "fail"
+	Skip Status = "skip" // a prerequisite check failed
+)
+
+// Check IDs.
+const (
+	CheckGHInstalled = "gh_installed"
+	CheckLoggedIn    = "logged_in"
+	CheckScopes      = "scopes"
+	CheckSSO         = "sso"
+	CheckSSHKey      = "ssh_key"
+	CheckSSHAlias    = "ssh_alias"
+	CheckSSHUpload   = "ssh_upload"
+	CheckRewrites    = "git_rewrites"
+	CheckSigning     = "commit_signing"
+)
+
+// Check is one line of the report. Its JSON form is part of the stable
+// `moonlink doctor --json` schema.
+type Check struct {
+	ID     string   `json:"id"`
+	Org    string   `json:"org,omitempty"` // set for CheckSSO
+	Status Status   `json:"status"`
+	Detail string   `json:"detail"`
+	Fix    []string `json:"fix,omitempty"` // shell commands to run, in order
+}
+
+// ProfileReport holds the checks of one profile.
+type ProfileReport struct {
+	Name   string  `json:"name"`
+	Host   string  `json:"host"`
+	User   string  `json:"user"`
+	OK     bool    `json:"ok"`
+	Checks []Check `json:"checks"`
+}
+
+// Report is the whole doctor run.
+type Report struct {
+	OK       bool            `json:"ok"`
+	Profiles []ProfileReport `json:"profiles"`
+}
+
+// Run checks every profile in cfg.
+func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
+	version, versionErr := gh.Version(ctx, a.System)
+	var hosts map[string][]gh.Account
+	var statusErr error
+	if versionErr == nil {
+		hosts, statusErr = gh.Status(ctx, a.System)
+	}
+
+	r := Report{OK: true}
+	for _, p := range cfg.Profiles {
+		pr := ProfileReport{Name: p.Name, Host: p.Host, User: p.User}
+		checks, auth := checkGH(ctx, a, p, version, versionErr, hosts, statusErr)
+		pr.Checks = append(checks, checkSetup(ctx, a, p, auth)...)
+		pr.OK = true
+		for _, c := range pr.Checks {
+			if c.Status == Fail {
+				pr.OK = false
+				r.OK = false
+			}
+		}
+		r.Profiles = append(r.Profiles, pr)
+	}
+	return r
+}
+
+// checkGH checks gh and p's account on it. auth is p's GitHub identity,
+// nil unless p is logged in.
+func checkGH(ctx context.Context, a *app.App, p config.Profile, version string, versionErr error, hosts map[string][]gh.Account, statusErr error) (checks []Check, auth *app.Auth) {
+	skipRest := func(reason string) ([]Check, *app.Auth) {
+		checks = append(checks, Check{ID: CheckScopes, Status: Skip, Detail: reason})
+		for _, org := range p.SSOOrgs() {
+			checks = append(checks, Check{ID: CheckSSO, Org: org, Status: Skip, Detail: reason})
+		}
+		return checks, nil
+	}
+
+	switch {
+	case errors.Is(versionErr, gh.ErrNotInstalled):
+		c := Check{ID: CheckGHInstalled, Status: Fail, Detail: "gh not found on PATH; run moonlink setup, or install it yourself"}
+		if install, hint, ok := setup.GHInstall(a.System.Platform()); ok {
+			c.Fix = []string{install.String()}
+		} else {
+			c.Detail = "gh not found on PATH; " + hint
+		}
+		checks = append(checks, c)
+		checks = append(checks, Check{ID: CheckLoggedIn, Status: Skip, Detail: "gh is not installed"})
+		return skipRest("gh is not installed")
+	case versionErr != nil:
+		checks = append(checks, Check{ID: CheckGHInstalled, Status: Fail, Detail: versionErr.Error()})
+		checks = append(checks, Check{ID: CheckLoggedIn, Status: Skip, Detail: "gh is not working"})
+		return skipRest("gh is not working")
+	}
+	checks = append(checks, Check{ID: CheckGHInstalled, Status: Pass, Detail: version})
+
+	login := gh.LoginCommand(p.Host).String()
+	if statusErr != nil {
+		checks = append(checks, Check{ID: CheckLoggedIn, Status: Fail, Detail: statusErr.Error()})
+		return skipRest("auth status unavailable")
+	}
+	acct, active, found := findAccount(hosts[p.Host], p.User)
+	if !found {
+		checks = append(checks, Check{
+			ID: CheckLoggedIn, Status: Fail,
+			Detail: fmt.Sprintf("%s is not logged in to %s", p.User, p.Host),
+			Fix:    []string{login},
+		})
+		return skipRest("not logged in")
+	}
+	if !acct.OK {
+		checks = append(checks, Check{
+			ID: CheckLoggedIn, Status: Fail,
+			Detail: fmt.Sprintf("gh reports the token of %s on %s as invalid", p.User, p.Host),
+			Fix:    []string{login},
+		})
+		return skipRest("not logged in")
+	}
+	token, err := gh.Token(ctx, a.System, p.Host, p.User)
+	if err != nil {
+		checks = append(checks, Check{ID: CheckLoggedIn, Status: Fail, Detail: err.Error(), Fix: []string{login}})
+		return skipRest("no token")
+	}
+	checks = append(checks, Check{ID: CheckLoggedIn, Status: Pass, Detail: fmt.Sprintf("%s on %s", p.User, p.Host)})
+
+	if missing := gh.MissingScopes(acct.Scopes); len(missing) > 0 {
+		checks = append(checks, Check{
+			ID: CheckScopes, Status: Fail,
+			Detail: "missing " + strings.Join(missing, ", "),
+			Fix:    gh.RefreshCommands(p.Host, p.User, active, "-s", strings.Join(missing, ",")),
+		})
+	} else {
+		checks = append(checks, Check{ID: CheckScopes, Status: Pass, Detail: strings.Join(gh.RequiredScopes, ", ")})
+	}
+
+	auth = &app.Auth{Host: p.Host, Token: token}
+	for _, org := range p.SSOOrgs() {
+		checks = append(checks, checkSSO(ctx, a, *auth, p, active, org))
+	}
+	return checks, auth
+}
+
+func checkSSO(ctx context.Context, a *app.App, auth app.Auth, p config.Profile, active, org string) Check {
+	c := Check{ID: CheckSSO, Org: org}
+	access, err := a.GitHub.OrgAccess(ctx, auth, org)
+	switch {
+	case err != nil:
+		c.Status, c.Detail = Fail, err.Error()
+	case access == app.OrgAccessOK:
+		c.Status, c.Detail = Pass, "authorized"
+	case access == app.OrgAccessSSORequired:
+		c.Status = Fail
+		c.Detail = fmt.Sprintf("token not authorized for SAML SSO; sign in at https://%s/orgs/%s/sso, then re-authorize gh", p.Host, org)
+		c.Fix = gh.RefreshCommands(p.Host, p.User, active)
+	default:
+		c.Status, c.Detail = Fail, fmt.Sprintf("organization %s not found or not visible to %s", org, p.User)
+	}
+	return c
+}
+
+// findAccount returns user's account among accts and the login of the
+// host's active account.
+func findAccount(accts []gh.Account, user string) (acct gh.Account, active string, found bool) {
+	for _, a := range accts {
+		if a.Active {
+			active = a.Login
+		}
+		if strings.EqualFold(a.Login, user) {
+			acct, found = a, true
+		}
+	}
+	return acct, active, found
+}
+
+// checkSetup checks what `moonlink setup` prepares for p, with setup's own
+// read-only detection. Each failure is fixed by re-running setup for p.
+func checkSetup(ctx context.Context, a *app.App, p config.Profile, auth *app.Auth) []Check {
+	sys := a.System
+	fix := []string{"moonlink setup --profile " + p.Name}
+	fail := func(id, detail string) Check { return Check{ID: id, Status: Fail, Detail: detail, Fix: fix} }
+	pass := func(id, detail string) Check { return Check{ID: id, Status: Pass, Detail: detail} }
+	skip := func(id, reason string) Check { return Check{ID: id, Status: Skip, Detail: reason} }
+
+	r, aliased, err := setup.FindSSH(sys, p)
+	if err != nil {
+		return []Check{fail(CheckSSHKey, err.Error()), skip(CheckSSHAlias, "ssh config needs fixing"),
+			skip(CheckSSHUpload, "ssh config needs fixing"), skip(CheckRewrites, "ssh config needs fixing"),
+			skip(CheckSigning, "ssh config needs fixing")}
+	}
+	var checks []Check
+	_, keyErr := sys.ReadFile(r.KeyPath)
+	if keyErr == nil {
+		checks = append(checks, pass(CheckSSHKey, setup.Tilde(sys, r.KeyPath)))
+	} else {
+		checks = append(checks, fail(CheckSSHKey, "no key at "+setup.Tilde(sys, r.KeyPath)))
+	}
+	if aliased {
+		checks = append(checks, pass(CheckSSHAlias, "Host "+r.Alias))
+	} else {
+		checks = append(checks, fail(CheckSSHAlias, fmt.Sprintf("no Host alias for %s with the profile's key in %s", p.Host, setup.Tilde(sys, setup.SSHConfigPath(sys)))))
+	}
+	upload := Check{ID: CheckSSHUpload}
+	upload.Status, upload.Detail = checkUpload(ctx, a, r, keyErr == nil, auth)
+	if upload.Status == Fail {
+		upload.Fix = fix
+	}
+	checks = append(checks, upload)
+
+	if all, missing, err := setup.RewritePrefixes(sys, p, r.Alias); err != nil {
+		checks = append(checks, fail(CheckRewrites, err.Error()))
+	} else if len(missing) > 0 {
+		checks = append(checks, fail(CheckRewrites, "no insteadOf rule for "+strings.Join(missing, ", ")))
+	} else {
+		checks = append(checks, pass(CheckRewrites, strings.Join(all, ", ")+" via "+r.Alias))
+	}
+
+	if ok, err := setup.SigningConfigured(sys, p, r); err != nil {
+		checks = append(checks, fail(CheckSigning, err.Error()))
+	} else if !ok {
+		checks = append(checks, fail(CheckSigning, "SSH commit signing is not set up for "+p.Name+"'s repositories"))
+	} else {
+		checks = append(checks, pass(CheckSigning, "SSH key "+setup.Tilde(sys, r.PublicKeyPath)))
+	}
+	return checks
+}
+
+// checkUpload checks that GitHub has r's key for authentication and
+// signing on auth's account.
+func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists bool, auth *app.Auth) (Status, string) {
+	switch {
+	case !keyExists:
+		return Skip, "no key"
+	case auth == nil:
+		return Skip, "not logged in"
+	}
+	pub, err := setup.ReadPublicKey(a.System, r)
+	if err != nil {
+		return Fail, err.Error()
+	}
+	keys, err := a.GitHub.SSHKeys(ctx, *auth)
+	if err != nil {
+		return Fail, err.Error()
+	}
+	missing := setup.MissingUploads(keys, pub)
+	if len(missing) == 0 {
+		return Pass, "authentication and signing"
+	}
+	uses := make([]string, len(missing))
+	for i, m := range missing {
+		uses[i] = string(m)
+	}
+	article := "a"
+	if missing[0] == app.SSHKeyAuthentication {
+		article = "an"
+	}
+	return Fail, fmt.Sprintf("not uploaded as %s %s key", article, strings.Join(uses, " or "))
+}

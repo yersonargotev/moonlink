@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+         ╭────────────────────────────────────────────────────────────────────────────────╮         
+         │ Keys                                                                           │         
+         │                                                                                │         
+         │ k/↑   up               /   filter             1 issues           r refresh     │         
+         │ j/↓   down             esc clear filter       2 pull requests    ? toggle help │         
+         │ enter select/detail    m   mine/all           3 today            q quit        │         
+         │ tab   sidebar/list     o   open in browser                                     │         
+         │                        s   change status                                       │         
+         │                        n   new issue                                           │         
+         │                        a   assign me                                           │         
+         │                        c   comment                                             │         
+         ╰────────────────────────────────────────────────────────────────────────────────╯         
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+? toggle help • q quit                                                                              

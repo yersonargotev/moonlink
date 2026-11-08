@@ -1,0 +1,474 @@
+// Package github is the production adapter for the app.GitHub port, built on
+// go-gh's API clients. Every call builds its client from the app.Auth it is
+// given (explicit host and token), never from gh's active account.
+package github
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/cli/go-gh/v2/pkg/api"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+)
+
+// Client implements app.GitHub.
+type Client struct {
+	transport http.RoundTripper
+}
+
+// Option customizes a Client.
+type Option func(*Client)
+
+// WithTransport sends requests through rt instead of the network (tests).
+func WithTransport(rt http.RoundTripper) Option { return func(c *Client) { c.transport = rt } }
+
+// New returns a Client.
+func New(opts ...Option) *Client {
+	c := &Client{}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
+}
+
+func (c *Client) graphQL(auth app.Auth) (*api.GraphQLClient, error) {
+	return api.NewGraphQLClient(api.ClientOptions{
+		Host:      auth.Host,
+		AuthToken: auth.Token,
+		Timeout:   30 * time.Second,
+		Transport: c.transport,
+	})
+}
+
+const orgAccessQuery = `query($org: String!) { organization(login: $org) { projectsV2(first: 1) { totalCount } } }`
+
+// OrgAccess reads the org's Projects, which SAML enforcement protects.
+func (c *Client) OrgAccess(ctx context.Context, auth app.Auth, org string) (app.OrgAccess, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return "", err
+	}
+	var resp struct {
+		Organization *struct {
+			ProjectsV2 struct{ TotalCount int }
+		}
+	}
+	err = gql.DoWithContext(ctx, orgAccessQuery, map[string]any{"org": org}, &resp)
+	var gqlErr *api.GraphQLError
+	var httpErr *api.HTTPError
+	switch {
+	case err == nil:
+		return app.OrgAccessOK, nil
+	case errors.As(err, &gqlErr):
+		for _, e := range gqlErr.Errors {
+			if e.Type == "FORBIDDEN" && strings.Contains(e.Message, "SAML") {
+				return app.OrgAccessSSORequired, nil
+			}
+		}
+		if gqlErr.Match("NOT_FOUND", "organization") {
+			return app.OrgAccessNotFound, nil
+		}
+	case errors.As(err, &httpErr):
+		if strings.HasPrefix(httpErr.Headers.Get("X-GitHub-SSO"), "required") {
+			return app.OrgAccessSSORequired, nil
+		}
+	}
+	return "", err
+}
+
+// SSHKeys reads the account's authentication and signing keys over REST.
+func (c *Client) SSHKeys(ctx context.Context, auth app.Auth) ([]app.SSHKey, error) {
+	rest, err := api.NewRESTClient(api.ClientOptions{
+		Host:      auth.Host,
+		AuthToken: auth.Token,
+		Timeout:   30 * time.Second,
+		Transport: c.transport,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var keys []app.SSHKey
+	for _, l := range []struct {
+		path string
+		typ  app.SSHKeyType
+	}{
+		{"user/keys?per_page=100", app.SSHKeyAuthentication},
+		{"user/ssh_signing_keys?per_page=100", app.SSHKeySigning},
+	} {
+		var resp []struct {
+			Key string `json:"key"`
+		}
+		if err := rest.DoWithContext(ctx, http.MethodGet, l.path, nil, &resp); err != nil {
+			return nil, err
+		}
+		for _, k := range resp {
+			keys = append(keys, app.SSHKey{Key: k.Key, Type: l.typ})
+		}
+	}
+	return keys, nil
+}
+
+const projectsQuery = `query($login: String!, $after: String) {
+  repositoryOwner(login: $login) {
+    login
+    ... on ProjectV2Owner {
+      projectsV2(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id number title url closed }
+      }
+    }
+  }
+}`
+
+// Projects pages through the owner's Projects (v2). repositoryOwner resolves
+// both organizations and users; an unknown login comes back as null.
+func (c *Client) Projects(ctx context.Context, auth app.Auth, owner string) ([]app.Project, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return nil, err
+	}
+	var out []app.Project
+	vars := map[string]any{"login": owner, "after": nil}
+	for {
+		var resp struct {
+			RepositoryOwner *struct {
+				Login      string
+				ProjectsV2 struct {
+					PageInfo struct {
+						HasNextPage bool
+						EndCursor   string
+					}
+					Nodes []struct {
+						ID     string
+						Number int
+						Title  string
+						URL    string
+						Closed bool
+					}
+				}
+			}
+		}
+		if err := gql.DoWithContext(ctx, projectsQuery, vars, &resp); err != nil {
+			return nil, err
+		}
+		o := resp.RepositoryOwner
+		if o == nil {
+			return nil, fmt.Errorf("no user or organization %q on %s", owner, auth.Host)
+		}
+		for _, n := range o.ProjectsV2.Nodes {
+			out = append(out, app.Project{ID: n.ID, Owner: o.Login, Number: n.Number, Title: n.Title, URL: n.URL, Closed: n.Closed})
+		}
+		if !o.ProjectsV2.PageInfo.HasNextPage {
+			return out, nil
+		}
+		vars["after"] = o.ProjectsV2.PageInfo.EndCursor
+	}
+}
+
+const boardQuery = `query($login: String!, $number: Int!, $after: String) {
+  repositoryOwner(login: $login) {
+    login
+    ... on ProjectV2Owner {
+      projectV2(number: $number) {
+        id number title url closed
+        status: field(name: "Status") {
+          ... on ProjectV2SingleSelectField { id options { id name } }
+        }
+        items(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id type isArchived
+            status: fieldValueByName(name: "Status") {
+              ... on ProjectV2ItemFieldSingleSelectValue { optionId name }
+            }
+            content {
+              __typename
+              ... on Issue {
+                id number title url state closedAt updatedAt
+                repository { nameWithOwner }
+                author { login }
+                assignees(first: 20) { nodes { login } }
+                comments { totalCount }
+                linkedBranches(first: 5) { nodes { ref { name } } }
+                closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+              }
+              ... on PullRequest {
+                id number title url state isDraft mergedAt closedAt updatedAt headRefName reviewDecision
+                repository { nameWithOwner }
+                author { login }
+                assignees(first: 20) { nodes { login } }
+                comments { totalCount }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
+
+type boardResponse struct {
+	RepositoryOwner *struct {
+		Login     string
+		ProjectV2 *struct {
+			ID     string
+			Number int
+			Title  string
+			URL    string
+			Closed bool
+			Status *struct {
+				ID      string
+				Options []app.StatusOption
+			}
+			Items struct {
+				PageInfo struct {
+					HasNextPage bool
+					EndCursor   string
+				}
+				Nodes []struct {
+					ID         string
+					IsArchived bool
+					Status     *struct{ OptionID, Name string }
+					Content    *boardContent
+				}
+			}
+		}
+	}
+}
+
+// boardContent is the union of the Issue and PullRequest fields queried.
+type boardContent struct {
+	Typename       string `json:"__typename"`
+	ID             string
+	Number         int
+	Title          string
+	URL            string
+	State          string
+	IsDraft        bool
+	MergedAt       time.Time
+	ClosedAt       time.Time
+	UpdatedAt      time.Time
+	HeadRefName    string
+	ReviewDecision string
+	Repository     struct{ NameWithOwner string }
+	Author         *struct{ Login string }
+	Assignees      struct{ Nodes []struct{ Login string } }
+	Comments       struct{ TotalCount int }
+	LinkedBranches struct {
+		Nodes []struct{ Ref *struct{ Name string } }
+	}
+	ClosedByPullRequestsReferences struct {
+		Nodes []struct {
+			Number     int
+			URL        string
+			Repository struct{ NameWithOwner string }
+		}
+	}
+}
+
+// Board pages through the project's items. Project fields repeat on every
+// page; the first page's are kept.
+func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return app.Board{}, err
+	}
+	var b app.Board
+	vars := map[string]any{"login": owner, "number": number, "after": nil}
+	for page := 0; ; page++ {
+		var resp boardResponse
+		if err := gql.DoWithContext(ctx, boardQuery, vars, &resp); err != nil {
+			return app.Board{}, err
+		}
+		o := resp.RepositoryOwner
+		if o == nil || o.ProjectV2 == nil {
+			return app.Board{}, fmt.Errorf("project %s/%d not found on %s", owner, number, auth.Host)
+		}
+		p := o.ProjectV2
+		if page == 0 {
+			b.Project = app.Project{ID: p.ID, Owner: o.Login, Number: p.Number, Title: p.Title, URL: p.URL, Closed: p.Closed}
+			if p.Status != nil {
+				b.Status = app.StatusField{ID: p.Status.ID, Options: p.Status.Options}
+			}
+		}
+		for _, n := range p.Items.Nodes {
+			if n.IsArchived || n.Content == nil {
+				continue
+			}
+			it, ok := toItem(n.Content)
+			if !ok {
+				continue
+			}
+			it.ID = n.ID
+			if n.Status != nil {
+				it.Status, it.StatusOptionID = n.Status.Name, n.Status.OptionID
+			}
+			b.Items = append(b.Items, it)
+		}
+		if !p.Items.PageInfo.HasNextPage {
+			return b, nil
+		}
+		vars["after"] = p.Items.PageInfo.EndCursor
+	}
+}
+
+// toItem converts issue or pull request content; anything else (draft
+// issues, redacted items) reports false.
+func toItem(ct *boardContent) (app.Item, bool) {
+	it := app.Item{
+		ContentID: ct.ID, Repo: ct.Repository.NameWithOwner, Number: ct.Number,
+		Title: ct.Title, URL: ct.URL, State: app.ItemState(strings.ToLower(ct.State)),
+		Comments: ct.Comments.TotalCount, ClosedAt: ct.ClosedAt, UpdatedAt: ct.UpdatedAt,
+	}
+	switch ct.Typename {
+	case "Issue":
+		it.Kind = app.KindIssue
+		for _, br := range ct.LinkedBranches.Nodes {
+			if br.Ref != nil {
+				it.Branches = append(it.Branches, br.Ref.Name)
+			}
+		}
+		for _, pr := range ct.ClosedByPullRequestsReferences.Nodes {
+			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repository.NameWithOwner, Number: pr.Number, URL: pr.URL})
+		}
+	case "PullRequest":
+		it.Kind = app.KindPullRequest
+		it.Draft, it.MergedAt, it.ReviewDecision = ct.IsDraft, ct.MergedAt, ct.ReviewDecision
+		if ct.HeadRefName != "" {
+			it.Branches = []string{ct.HeadRefName}
+		}
+	default:
+		return app.Item{}, false
+	}
+	if ct.Author != nil {
+		it.Author = ct.Author.Login
+	}
+	for _, a := range ct.Assignees.Nodes {
+		it.Assignees = append(it.Assignees, a.Login)
+	}
+	return it, true
+}
+
+const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      __typename id number title url state closedAt updatedAt
+      repository { nameWithOwner }
+      author { login }
+      assignees(first: 20) { nodes { login } }
+      comments { totalCount }
+      linkedBranches(first: 5) { nodes { ref { name } } }
+      closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+    }
+  }
+}`
+
+// Issue reads one issue with the fields a Board item carries.
+func (c *Client) Issue(ctx context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return app.Item{}, err
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	var resp struct {
+		Repository *struct{ Issue *boardContent }
+	}
+	err = gql.DoWithContext(ctx, issueQuery, map[string]any{"owner": owner, "name": name, "number": number}, &resp)
+	var gqlErr *api.GraphQLError
+	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository")
+	if notFound || err == nil && (resp.Repository == nil || resp.Repository.Issue == nil) {
+		return app.Item{}, fmt.Errorf("issue %s#%d not found on %s", repo, number, auth.Host)
+	}
+	if err != nil {
+		return app.Item{}, err
+	}
+	it, _ := toItem(resp.Repository.Issue)
+	return it, nil
+}
+
+const userIDQuery = `query($login: String!) { user(login: $login) { id } }`
+
+const addAssigneeMutation = `mutation($assignable: ID!, $users: [ID!]!) {
+  addAssigneesToAssignable(input: {assignableId: $assignable, assigneeIds: $users}) {
+    assignable {
+      ... on Issue { assignees(first: 20) { nodes { login } } }
+      ... on PullRequest { assignees(first: 20) { nodes { login } } }
+    }
+  }
+}`
+
+// AddAssignee resolves login to a user node ID, then assigns it.
+func (c *Client) AddAssignee(ctx context.Context, auth app.Auth, assignableID, login string) ([]string, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return nil, err
+	}
+	var user struct{ User *struct{ ID string } }
+	err = gql.DoWithContext(ctx, userIDQuery, map[string]any{"login": login}, &user)
+	var gqlErr *api.GraphQLError
+	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "user")
+	if notFound || err == nil && user.User == nil {
+		return nil, fmt.Errorf("no user %q on %s", login, auth.Host)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		AddAssigneesToAssignable struct {
+			Assignable struct {
+				Assignees struct{ Nodes []struct{ Login string } }
+			}
+		}
+	}
+	vars := map[string]any{"assignable": assignableID, "users": []string{user.User.ID}}
+	if err := gql.DoWithContext(ctx, addAssigneeMutation, vars, &resp); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range resp.AddAssigneesToAssignable.Assignable.Assignees.Nodes {
+		out = append(out, n.Login)
+	}
+	return out, nil
+}
+
+const addCommentMutation = `mutation($subject: ID!, $body: String!) {
+  addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id url } } }
+}`
+
+// AddComment posts body on the issue or pull request.
+func (c *Client) AddComment(ctx context.Context, auth app.Auth, subjectID, body string) (string, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return "", err
+	}
+	var resp struct {
+		AddComment struct {
+			CommentEdge struct{ Node struct{ URL string } }
+		}
+	}
+	if err := gql.DoWithContext(ctx, addCommentMutation, map[string]any{"subject": subjectID, "body": body}, &resp); err != nil {
+		return "", err
+	}
+	return resp.AddComment.CommentEdge.Node.URL, nil
+}
+
+const setItemStatusMutation = `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+  updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
+    value: {singleSelectOptionId: $option}}) { projectV2Item { id } }
+}`
+
+// SetItemStatus sets the item's single-select Status field.
+func (c *Client) SetItemStatus(ctx context.Context, auth app.Auth, s app.StatusChange) error {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return err
+	}
+	vars := map[string]any{"project": s.ProjectID, "item": s.ItemID, "field": s.FieldID, "option": s.OptionID}
+	var resp struct{ UpdateProjectV2ItemFieldValue *struct{} }
+	return gql.DoWithContext(ctx, setItemStatusMutation, vars, &resp)
+}

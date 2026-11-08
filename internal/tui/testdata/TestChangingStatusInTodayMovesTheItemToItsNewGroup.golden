@@ -1,0 +1,24 @@
+   Issues    PRs  [ Today ]                                                                         
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ Today · since Sun Jan 4                                   [mine 5/6] ┃
+│ acme                     │┃ In progress (1)                                                      ┃
+│ ›● Roadmap #12           │┃ › alice/notes#7  Read DDIA                          alice/4  Cooking ┃
+│ alice                    │┃ Up next (2)                                                          ┃
+│    Reading list #4       │┃   acme/web#18    Fix login                          acme/12  Todo    ┃
+│                          │┃   acme/api#5     Rate limit search                  acme/12  Todo    ┃
+│                          │┃ Done since yesterday (2)                                             ┃
+│                          │┃   acme/api#2     Login audit log                    acme/12  done    ┃
+│                          │┃   acme/api#19    Cache search results               acme/12  merged  ┃
+│                          │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Read DDIA                                                            │
+│                          ││ alice/notes#7 · open · Cooking · 0 comments                          │
+│                          ││ Project    alice/4 Reading list                                      │
+│                          ││ Repo       alice/notes                                               │
+│                          ││ Assignees  alice                                                     │
+│                          ││ Branch     —                                                         │
+│                          ││ PRs        —                                                         │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Set acme/web#18 to Todo                                                                Updated 09:00
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

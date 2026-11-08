@@ -1,0 +1,38 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/moonlink-cli/moonlink/internal/cli"
+	"github.com/moonlink-cli/moonlink/internal/fake"
+)
+
+func run(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code = cli.Run(context.Background(), fake.NewApp(t), args, strings.NewReader(""), &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestVersionPrintsVersionString(t *testing.T) {
+	code, out, errOut := run(t, "version")
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr: %q", code, errOut)
+	}
+	if out != "moonlink dev\n" {
+		t.Fatalf("stdout = %q, want %q", out, "moonlink dev\n")
+	}
+}
+
+func TestUnknownCommandExitsNonZero(t *testing.T) {
+	code, _, errOut := run(t, "nope")
+	if code == 0 {
+		t.Fatal("exit code 0, want non-zero")
+	}
+	if !strings.Contains(errOut, `unknown command "nope"`) {
+		t.Fatalf("stderr = %q, want unknown command message", errOut)
+	}
+}

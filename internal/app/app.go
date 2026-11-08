@@ -1,0 +1,342 @@
+// Package app is MoonLink's composition root.
+//
+// An App is built from three ports: GitHub (the GitHub API), System (files
+// under a home directory and external commands), and Clock (the current
+// time). Production wires real adapters in cmd/moonlink; tests wire the
+// in-memory fakes from internal/fake. Both the CLI (internal/cli) and the TUI
+// (internal/tui) receive the same *App, so every feature reaches the outside
+// world only through these ports.
+//
+// How tests build the app:
+//
+//	a := fake.NewApp(t)                         // default fakes: temp home, fixed clock
+//	code := cli.Run(ctx, a, args, in, out, err) // CLI: run the Cobra root in-process
+//	tm := teatest.NewTestModel(t, tui.New(a))   // TUI: drive the root model with teatest
+//
+// To customize a fake, build it and pass it in:
+// fake.NewApp(t, fake.WithClock(...)), or construct &app.App{...}.
+//
+// Extending a port: add the method to the interface here, implement it in
+// the production adapter and in internal/fake. Keep each port cohesive; add a
+// new port only for a genuinely separate outside dependency.
+package app
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Version is the MoonLink version. Release builds override it with
+// -ldflags "-X github.com/moonlink-cli/moonlink/internal/app.Version=v1.2.3".
+var Version = "dev"
+
+// GitHub is the port to the GitHub API (projects, items, pull requests,
+// mutations). Every call names the Auth it is made as, so each request uses
+// the token of the profile that owns the organization. Feature tickets add
+// methods as needed.
+type GitHub interface {
+	// OrgAccess reports whether auth can read org's Projects, telling SAML
+	// SSO enforcement apart from other failures.
+	OrgAccess(ctx context.Context, auth Auth, org string) (OrgAccess, error)
+	// SSHKeys lists the authentication and signing SSH keys of auth's
+	// account.
+	SSHKeys(ctx context.Context, auth Auth) ([]SSHKey, error)
+	// Projects lists every Project (v2) owned by owner, an organization or
+	// user login, that auth can read, including closed ones.
+	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
+	// Board fetches project owner/number with its Status field and every
+	// non-archived issue and pull request item, in project order. Draft
+	// issues and redacted items are left out.
+	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
+	// Issue fetches issue repo#number ("<owner>/<name>") with the same
+	// fields as a Board item. Project fields (ID, Status) are left empty.
+	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// AddAssignee assigns login to the issue or pull request with node ID
+	// assignableID and returns its assignees afterwards. Assigning someone
+	// already assigned is not an error.
+	AddAssignee(ctx context.Context, auth Auth, assignableID, login string) ([]string, error)
+	// AddComment posts body as a comment on the issue or pull request with
+	// node ID subjectID and returns the new comment's URL.
+	AddComment(ctx context.Context, auth Auth, subjectID, body string) (string, error)
+	// SetItemStatus sets a project item's Status single-select field to
+	// one of its options (updateProjectV2ItemFieldValue).
+	SetItemStatus(ctx context.Context, auth Auth, c StatusChange) error
+	// CreateIssue opens an issue in repository n.Repo, assigned to
+	// n.Assignees (logins), and returns it as an Item without project
+	// fields (no ID or Status).
+	CreateIssue(ctx context.Context, auth Auth, n NewIssue) (Item, error)
+	// AddToProject adds the issue or pull request contentID to project
+	// projectID and returns the project item ID (PVTI_...).
+	AddToProject(ctx context.Context, auth Auth, projectID, contentID string) (string, error)
+}
+
+// NewIssue is the input of GitHub.CreateIssue.
+type NewIssue struct {
+	Repo      string // "<owner>/<name>"
+	Title     string
+	Body      string
+	Assignees []string // logins
+}
+
+// StatusChange names a project item's new Status option: node IDs of the
+// project, the item, and the Status field, plus the short option ID.
+type StatusChange struct {
+	ProjectID string
+	ItemID    string
+	FieldID   string
+	OptionID  string
+}
+
+// Board is a project with its Status field and its items: everything the
+// Issues, PRs, and Today views and the item mutations need.
+type Board struct {
+	Project Project
+	Status  StatusField // zero when the project has no "Status" single-select field
+	Items   []Item
+}
+
+// StatusField is a project's "Status" single-select field.
+type StatusField struct {
+	ID      string // field node ID (PVTSSF_...), needed by mutations
+	Options []StatusOption
+}
+
+// StatusOption is one choice of a StatusField. ID is a short option ID,
+// not a node ID.
+type StatusOption struct {
+	ID   string
+	Name string
+}
+
+// ItemKind tells issues and pull requests apart.
+type ItemKind string
+
+const (
+	KindIssue       ItemKind = "issue"
+	KindPullRequest ItemKind = "pull_request"
+)
+
+// ItemState is an item's lifecycle state on GitHub (not its project Status).
+type ItemState string
+
+const (
+	StateOpen   ItemState = "open"
+	StateClosed ItemState = "closed"
+	StateMerged ItemState = "merged" // pull requests only
+)
+
+// Item is an issue or pull request in a project. Repo and Number identify
+// its content; ID and ContentID are the node IDs mutations need.
+type Item struct {
+	ID             string // project item node ID (PVTI_...)
+	ContentID      string // issue or pull request node ID (I_... / PR_...)
+	Kind           ItemKind
+	Repo           string // "<owner>/<name>"
+	Number         int
+	Title          string
+	URL            string
+	State          ItemState
+	Draft          bool   // pull requests only
+	ReviewDecision string // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
+	Status         string // project Status option name; "" when unset
+	StatusOptionID string
+	Author         string
+	Assignees      []string
+	Comments       int
+	Branches       []string  // linked branches (issues) or the head branch (pull requests)
+	PullRequests   []PullRef // pull requests that close the issue
+	ClosedAt       time.Time // zero when open
+	MergedAt       time.Time // zero unless merged
+	UpdatedAt      time.Time
+}
+
+// Key is the item's "<owner>/<repo>#<number>".
+func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }
+
+// ParseItemRef parses an item Key, "<owner>/<repo>#<number>", into repo
+// ("<owner>/<repo>") and number.
+func ParseItemRef(ref string) (repo string, number int, err error) {
+	repo, num, ok := strings.Cut(ref, "#")
+	owner, name, slash := strings.Cut(repo, "/")
+	n, convErr := strconv.Atoi(num)
+	if !ok || !slash || owner == "" || name == "" || strings.Contains(name, "/") || convErr != nil || n <= 0 {
+		return "", 0, fmt.Errorf("invalid item %q: want <owner>/<repo>#<number>, e.g. acme/web#18", ref)
+	}
+	return repo, n, nil
+}
+
+// AssignedTo reports whether login is among the assignees. Logins compare
+// case-insensitively, as on GitHub.
+func (i Item) AssignedTo(login string) bool {
+	return slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, login) })
+}
+
+// NoStatus is how an unset project Status is shown to people.
+const NoStatus = "No status"
+
+// StatusLabel is the project Status as shown to people: its name, or
+// NoStatus when unset.
+func (i Item) StatusLabel() string {
+	if i.Status == "" {
+		return NoStatus
+	}
+	return i.Status
+}
+
+// StateLabel is the state as shown to people: "draft" for an open draft pull
+// request, otherwise the State ("open", "closed", "merged").
+func (i Item) StateLabel() string {
+	if i.Draft && i.State == StateOpen {
+		return "draft"
+	}
+	return string(i.State)
+}
+
+// ReviewLabel is a pull request's review decision as shown to people:
+// "approved", "changes", "review" (review required), or "" when there is
+// none.
+func (i Item) ReviewLabel() string {
+	switch i.ReviewDecision {
+	case "APPROVED":
+		return "approved"
+	case "CHANGES_REQUESTED":
+		return "changes"
+	case "REVIEW_REQUIRED":
+		return "review"
+	}
+	return ""
+}
+
+// StatusGroup is the Today group a project Status option maps to.
+type StatusGroup string
+
+const (
+	GroupInProgress StatusGroup = "in_progress"
+	GroupUpNext     StatusGroup = "up_next"
+	GroupDone       StatusGroup = "done"
+)
+
+// StatusGroups are the groups in display order.
+var StatusGroups = []StatusGroup{GroupInProgress, GroupUpNext, GroupDone}
+
+// PullRef points at a pull request linked to an issue.
+type PullRef struct {
+	Repo   string
+	Number int
+	URL    string
+}
+
+// Key is the pull request's "<owner>/<repo>#<number>".
+func (p PullRef) Key() string { return fmt.Sprintf("%s#%d", p.Repo, p.Number) }
+
+// Project is a GitHub Project (v2), owned by an organization or a user.
+// Owner and Number identify it on its host.
+type Project struct {
+	ID     string // node ID (PVT_...), needed by mutations
+	Owner  string
+	Number int
+	Title  string
+	URL    string
+	Closed bool
+}
+
+// SSHKey is a public key registered on a GitHub account.
+type SSHKey struct {
+	Key  string     // "<type> <base64>", without a comment
+	Type SSHKeyType // what GitHub uses the key for
+}
+
+// SSHKeyType is what GitHub uses an SSH key for.
+type SSHKeyType string
+
+const (
+	SSHKeyAuthentication SSHKeyType = "authentication"
+	SSHKeySigning        SSHKeyType = "signing"
+)
+
+// Auth is who a GitHub request is made as: a host and that account's token.
+type Auth struct {
+	Host  string
+	Token string
+}
+
+// OrgAccess is the outcome of GitHub.OrgAccess.
+type OrgAccess string
+
+const (
+	OrgAccessOK          OrgAccess = "ok"
+	OrgAccessSSORequired OrgAccess = "sso_required" // token not authorized for the org's SAML SSO
+	OrgAccessNotFound    OrgAccess = "not_found"    // no such org, or not visible to the token
+)
+
+// System is the port to the local machine: a filesystem rooted at a
+// configurable home directory and a runner for external commands
+// (gh, git, ssh-keygen, ssh-add).
+type System interface {
+	// Platform is the operating system as runtime.GOOS spells it ("darwin",
+	// "linux", "windows"). Per-OS behavior branches on it.
+	Platform() string
+	// Home is the user's home directory. All file access is rooted here.
+	Home() string
+	// Getenv returns the environment variable key, or "" when unset.
+	Getenv(key string) string
+	// ConfigDir is the user config directory (os.UserConfigDir in
+	// production). MoonLink's config lives in ConfigDir()/moonlink.
+	ConfigDir() string
+	// CacheDir is the user cache directory (os.UserCacheDir in
+	// production). MoonLink's cache lives in CacheDir()/moonlink.
+	CacheDir() string
+	// ReadFile reads the named file. A missing file yields an error
+	// matching fs.ErrNotExist.
+	ReadFile(name string) ([]byte, error)
+	// WriteFile replaces the named file with data, creating parent
+	// directories as needed. Production writes atomically (temp + rename).
+	WriteFile(name string, data []byte, perm fs.FileMode) error
+	// MkdirAll creates the directory path and any missing parents.
+	MkdirAll(path string, perm fs.FileMode) error
+	// OpenBrowser opens url in the user's web browser.
+	OpenBrowser(url string) error
+	// Exec runs c, which may add environment variables or take over the
+	// terminal. It returns standard output, or nil for an interactive
+	// command.
+	Exec(ctx context.Context, c Command) ([]byte, error)
+}
+
+// Command is an external command for System.Exec.
+type Command struct {
+	Name string
+	Args []string
+	// Env holds extra KEY=VALUE variables on top of the inherited
+	// environment. It may carry secrets, so String leaves it out.
+	Env []string
+	// Interactive commands are attached to the user's terminal so they can
+	// prompt, for example ssh-keygen asking for a passphrase.
+	Interactive bool
+}
+
+// String is the command line, without Env.
+func (c Command) String() string {
+	return strings.TrimSpace(c.Name + " " + strings.Join(c.Args, " "))
+}
+
+// Clock is the port to the current time and to timers, so tests drive
+// time-based behavior (automatic refresh) without waiting.
+type Clock interface {
+	Now() time.Time
+	// After sends the current time on the returned channel once d has
+	// elapsed, like time.After.
+	After(d time.Duration) <-chan time.Time
+}
+
+// App is the wired application shared by the CLI and the TUI: the adapters
+// of its three ports.
+type App struct {
+	GitHub GitHub
+	System System
+	Clock  Clock
+}

@@ -1,0 +1,431 @@
+package github_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/github"
+)
+
+// replay answers every request with one canned GraphQL response and records
+// the Authorization header it saw.
+type replay struct {
+	status int
+	body   string
+	auth   string
+	url    string
+}
+
+func (r *replay) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.auth = req.Header.Get("Authorization")
+	r.url = req.URL.String()
+	return &http.Response{
+		StatusCode: r.status,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(r.body)),
+		Request:    req,
+	}, nil
+}
+
+func TestOrgAccessClassifiesGraphQLResponses(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want app.OrgAccess
+	}{
+		{"ok", `{"data":{"organization":{"projectsV2":{"totalCount":3}}}}`, app.OrgAccessOK},
+		{"saml", `{"data":{"organization":null},"errors":[{"type":"FORBIDDEN","path":["organization","projectsV2"],
+			"message":"Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization."}]}`,
+			app.OrgAccessSSORequired},
+		{"not found", `{"data":{"organization":null},"errors":[{"type":"NOT_FOUND","path":["organization"],
+			"message":"Could not resolve to an Organization with the login of 'nope'."}]}`, app.OrgAccessNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := &replay{status: 200, body: tc.body}
+			c := github.New(github.WithTransport(rt))
+
+			got, err := c.OrgAccess(context.Background(), app.Auth{Host: "github.com", Token: "tok-1"}, "acme")
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("OrgAccess = %q, want %q", got, tc.want)
+			}
+			if rt.auth != "token tok-1" || rt.url != "https://api.github.com/graphql" {
+				t.Errorf("request went to %s with auth %q", rt.url, rt.auth)
+			}
+		})
+	}
+}
+
+func TestOrgAccessReturnsOtherErrors(t *testing.T) {
+	rt := &replay{status: 200, body: `{"errors":[{"type":"INSUFFICIENT_SCOPES","message":"needs read:project"}]}`}
+	c := github.New(github.WithTransport(rt))
+
+	_, err := c.OrgAccess(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme")
+
+	if err == nil || !strings.Contains(err.Error(), "read:project") {
+		t.Fatalf("err = %v, want the scopes error", err)
+	}
+}
+
+// routes answers each request path with its canned JSON body and records
+// the requests it saw.
+type routes struct {
+	bodies map[string]string
+	seen   []string
+}
+
+func (r *routes) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.seen = append(r.seen, req.Header.Get("Authorization")+" "+req.URL.String())
+	body, ok := r.bodies[req.URL.Path]
+	status := 200
+	if !ok {
+		status, body = 404, `{"message":"Not Found"}`
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}, nil
+}
+
+func TestSSHKeysListsAuthenticationAndSigningKeys(t *testing.T) {
+	rt := &routes{bodies: map[string]string{
+		"/api/v3/user/keys":             `[{"id":1,"key":"ssh-ed25519 AAAAauth","title":"laptop"}]`,
+		"/api/v3/user/ssh_signing_keys": `[{"id":2,"key":"ssh-ed25519 AAAAsign","title":"laptop"}]`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.SSHKeys(context.Background(), app.Auth{Host: "ghe.example.com", Token: "tok-1"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []app.SSHKey{
+		{Key: "ssh-ed25519 AAAAauth", Type: app.SSHKeyAuthentication},
+		{Key: "ssh-ed25519 AAAAsign", Type: app.SSHKeySigning},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("SSHKeys = %v, want %v", got, want)
+	}
+	if len(rt.seen) != 2 {
+		t.Fatalf("requests = %v, want 2", rt.seen)
+	}
+	for _, s := range rt.seen {
+		if !strings.HasPrefix(s, "token tok-1 https://ghe.example.com/api/v3/user/") {
+			t.Errorf("request %q, want it authenticated to the enterprise host", s)
+		}
+	}
+}
+
+// pages answers successive requests with successive bodies and records each
+// request's GraphQL variables.
+type pages struct {
+	bodies []string
+	vars   []map[string]any
+}
+
+func (p *pages) RoundTrip(req *http.Request) (*http.Response, error) {
+	var in struct{ Variables map[string]any }
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+		return nil, err
+	}
+	p.vars = append(p.vars, in.Variables)
+	body := p.bodies[0]
+	p.bodies = p.bodies[1:]
+	return &http.Response{
+		StatusCode: 200,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}, nil
+}
+
+func TestProjectsFollowsPagesAndKeepsOwnerLogin(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repositoryOwner":{"login":"Acme","projectsV2":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},
+			"nodes":[{"id":"PVT_1","number":12,"title":"Roadmap","url":"https://github.com/orgs/Acme/projects/12","closed":false}]}}}}`,
+		`{"data":{"repositoryOwner":{"login":"Acme","projectsV2":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},
+			"nodes":[{"id":"PVT_2","number":7,"title":"Old","url":"https://github.com/orgs/Acme/projects/7","closed":true}]}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Projects(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []app.Project{
+		{ID: "PVT_1", Owner: "Acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/Acme/projects/12"},
+		{ID: "PVT_2", Owner: "Acme", Number: 7, Title: "Old", URL: "https://github.com/orgs/Acme/projects/7", Closed: true},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Projects =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["login"] != "acme" || rt.vars[0]["after"] != nil || rt.vars[1]["after"] != "C1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestProjectsReportsUnknownOwner(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repositoryOwner":null}}`}))
+
+	_, err := c.Projects(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "nope")
+
+	if err == nil || !strings.Contains(err.Error(), `no user or organization "nope"`) {
+		t.Fatalf("err = %v, want unknown owner", err)
+	}
+}
+
+func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repositoryOwner":{"login":"Acme","projectV2":{
+			"id":"PVT_1","number":12,"title":"Roadmap","url":"https://github.com/orgs/Acme/projects/12","closed":false,
+			"status":{"id":"PVTSSF_1","name":"Status","options":[{"id":"f75ad846","name":"Todo"},{"id":"47fc9ee4","name":"In Progress"}]},
+			"items":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[
+				{"id":"PVTI_1","type":"ISSUE","isArchived":false,
+				 "status":{"optionId":"47fc9ee4","name":"In Progress"},
+				 "content":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login","url":"https://github.com/acme/web/issues/18",
+					"state":"OPEN","closedAt":null,"updatedAt":"2026-01-04T10:00:00Z",
+					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},
+					"assignees":{"nodes":[{"login":"alice"},{"login":"carol"}]},"comments":{"totalCount":3},
+					"linkedBranches":{"nodes":[{"ref":{"name":"18-fix-login"}}]},
+					"closedByPullRequestsReferences":{"nodes":[{"number":21,"url":"https://github.com/acme/web/pull/21","repository":{"nameWithOwner":"acme/web"}}]}}},
+				{"id":"PVTI_2","type":"DRAFT_ISSUE","isArchived":false,"status":null,"content":{"__typename":"DraftIssue","id":"DI_1","title":"Idea"}},
+				{"id":"PVTI_3","type":"ISSUE","isArchived":true,"status":null,
+				 "content":{"__typename":"Issue","id":"I_3","number":2,"title":"Archived","url":"u","state":"CLOSED",
+					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},"assignees":{"nodes":[]},"comments":{"totalCount":0},
+					"linkedBranches":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}
+			]}}}}}`,
+		`{"data":{"repositoryOwner":{"login":"Acme","projectV2":{
+			"id":"PVT_1","number":12,"title":"Roadmap","url":"https://github.com/orgs/Acme/projects/12","closed":false,
+			"status":{"id":"PVTSSF_1","name":"Status","options":[{"id":"f75ad846","name":"Todo"},{"id":"47fc9ee4","name":"In Progress"}]},
+			"items":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[
+				{"id":"PVTI_4","type":"PULL_REQUEST","isArchived":false,"status":null,
+				 "content":{"__typename":"PullRequest","id":"PR_1","number":21,"title":"Fix login redirect","url":"https://github.com/acme/web/pull/21",
+					"state":"MERGED","isDraft":false,"mergedAt":"2026-01-04T12:00:00Z","closedAt":"2026-01-04T12:00:00Z","updatedAt":"2026-01-04T12:00:00Z",
+					"headRefName":"18-fix-login","reviewDecision":"APPROVED",
+					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},
+					"assignees":{"nodes":[]},"comments":{"totalCount":1}}}
+			]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	want := app.Board{
+		Project: app.Project{ID: "PVT_1", Owner: "Acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/Acme/projects/12"},
+		Status: app.StatusField{ID: "PVTSSF_1", Options: []app.StatusOption{
+			{ID: "f75ad846", Name: "Todo"}, {ID: "47fc9ee4", Name: "In Progress"}}},
+		Items: []app.Item{
+			{ID: "PVTI_1", ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
+				URL: "https://github.com/acme/web/issues/18", State: app.StateOpen,
+				Status: "In Progress", StatusOptionID: "47fc9ee4", Author: "bob", Assignees: []string{"alice", "carol"},
+				Comments: 3, Branches: []string{"18-fix-login"},
+				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}},
+				UpdatedAt:    at("2026-01-04T10:00:00Z")},
+			{ID: "PVTI_4", ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
+				URL: "https://github.com/acme/web/pull/21", State: app.StateMerged, ReviewDecision: "APPROVED",
+				Author: "alice", Comments: 1, Branches: []string{"18-fix-login"},
+				ClosedAt: at("2026-01-04T12:00:00Z"), MergedAt: at("2026-01-04T12:00:00Z"), UpdatedAt: at("2026-01-04T12:00:00Z")},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Board =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["login"] != "acme" || rt.vars[0]["number"] != float64(12) ||
+		rt.vars[0]["after"] != nil || rt.vars[1]["after"] != "C1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestBoardReportsMissingProject(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repositoryOwner":{"login":"acme","projectV2":null}}}`}))
+
+	_, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 99)
+
+	if err == nil || !strings.Contains(err.Error(), "acme/99") {
+		t.Fatalf("err = %v, want project not found", err)
+	}
+}
+
+func TestIssueReadsTheIssueByRepoAndNumber(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repository":{"issue":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login",
+		"url":"https://github.com/acme/web/issues/18","state":"OPEN","closedAt":null,"updatedAt":"2026-01-04T10:00:00Z",
+		"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},
+		"assignees":{"nodes":[{"login":"alice"}]},"comments":{"totalCount":2},
+		"linkedBranches":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 18)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, _ := time.Parse(time.RFC3339, "2026-01-04T10:00:00Z")
+	want := app.Item{ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
+		URL: "https://github.com/acme/web/issues/18", State: app.StateOpen, Author: "bob",
+		Assignees: []string{"alice"}, Comments: 2, UpdatedAt: updated}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Issue =\n%+v\nwant\n%+v", got, want)
+	}
+	if v := rt.vars[0]; v["owner"] != "acme" || v["name"] != "web" || v["number"] != float64(18) {
+		t.Errorf("request variables = %v", v)
+	}
+}
+
+func TestIssueReportsMissingIssue(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":null}}}`}))
+
+	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
+
+	if err == nil || !strings.Contains(err.Error(), "acme/web#99") {
+		t.Fatalf("err = %v, want issue not found", err)
+	}
+}
+
+func TestAddAssigneeResolvesTheLoginThenAssigns(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"user":{"id":"U_alice"}}}`,
+		`{"data":{"addAssigneesToAssignable":{"assignable":{"assignees":{"nodes":[{"login":"bob"},{"login":"alice"}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.AddAssignee(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "alice")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"bob", "alice"}; !slices.Equal(got, want) {
+		t.Errorf("assignees = %v, want %v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["login"] != "alice" || rt.vars[1]["assignable"] != "I_1" ||
+		!reflect.DeepEqual(rt.vars[1]["users"], []any{"U_alice"}) {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestAddCommentPostsTheBodyAndReturnsTheCommentURL(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addComment":{"commentEdge":{"node":{"id":"IC_1",
+		"url":"https://github.com/acme/web/issues/18#issuecomment-9"}},"subject":{"id":"I_1"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.AddComment(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "On it\nsoon")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://github.com/acme/web/issues/18#issuecomment-9"; got != want {
+		t.Errorf("url = %q, want %q", got, want)
+	}
+	if v := rt.vars[0]; v["subject"] != "I_1" || v["body"] != "On it\nsoon" {
+		t.Errorf("request variables = %v", v)
+	}
+}
+
+func TestAddAssigneeReportsUnknownUser(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"user":null}}`}))
+
+	_, err := c.AddAssignee(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "nobody")
+
+	if err == nil || !strings.Contains(err.Error(), `no user "nobody"`) {
+		t.Fatalf("err = %v, want unknown user", err)
+	}
+}
+
+func TestSetItemStatusSendsTheFieldValueMutation(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_1"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.SetItemStatus(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.StatusChange{ProjectID: "PVT_12", ItemID: "PVTI_1", FieldID: "PVTSSF_1", OptionID: "o3"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"project": "PVT_12", "item": "PVTI_1", "field": "PVTSSF_1", "option": "o3"}
+	if len(rt.vars) != 1 || !reflect.DeepEqual(rt.vars[0], want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
+	}
+}
+
+func TestSetItemStatusReturnsGraphQLErrors(t *testing.T) {
+	rt := &replay{status: 200, body: `{"data":{"updateProjectV2ItemFieldValue":null},
+		"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"}]}`}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.SetItemStatus(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.StatusChange{ProjectID: "PVT_12", ItemID: "PVTI_1", FieldID: "PVTSSF_1", OptionID: "o3"})
+
+	if err == nil || !strings.Contains(err.Error(), "Resource not accessible") {
+		t.Fatalf("err = %v, want the GraphQL error", err)
+	}
+}
+
+func TestCreateIssueResolvesRepositoryAndAssigneesThenCreates(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"id":"R_1"},"u0":{"id":"U_1"}}}`,
+		`{"data":{"createIssue":{"issue":{"id":"I_9","number":31,"title":"Cache tokens","url":"https://github.com/acme/api/issues/31",
+			"state":"OPEN","repository":{"nameWithOwner":"acme/api"},"author":{"login":"alice"},"assignees":{"nodes":[{"login":"alice"}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.CreateIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.NewIssue{Repo: "acme/api", Title: "Cache tokens", Body: "b", Assignees: []string{"alice"}})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := app.Item{ContentID: "I_9", Kind: app.KindIssue, Repo: "acme/api", Number: 31, Title: "Cache tokens",
+		URL: "https://github.com/acme/api/issues/31", State: app.StateOpen, Author: "alice", Assignees: []string{"alice"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CreateIssue =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["owner"] != "acme" || rt.vars[0]["name"] != "api" || rt.vars[0]["u0"] != "alice" {
+		t.Fatalf("lookup variables = %v", rt.vars)
+	}
+	if v := rt.vars[1]; v["repo"] != "R_1" || v["title"] != "Cache tokens" || v["body"] != "b" ||
+		!reflect.DeepEqual(v["assignees"], []any{"U_1"}) {
+		t.Errorf("create variables = %v", v)
+	}
+}
+
+func TestCreateIssueReportsUnknownRepository(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":null}}`}))
+
+	_, err := c.CreateIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, app.NewIssue{Repo: "acme/nope", Title: "x"})
+
+	if err == nil || !strings.Contains(err.Error(), "acme/nope") {
+		t.Fatalf("err = %v, want repository not found", err)
+	}
+}
+
+func TestAddToProjectReturnsTheItemID(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_9"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	id, err := c.AddToProject(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "I_9")
+
+	if err != nil || id != "PVTI_9" {
+		t.Fatalf("AddToProject = %q, %v", id, err)
+	}
+	if want := []map[string]any{{"project": "PVT_1", "content": "I_9"}}; !reflect.DeepEqual(rt.vars, want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
+	}
+}

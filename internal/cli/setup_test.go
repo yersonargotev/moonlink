@@ -1,0 +1,407 @@
+package cli_test
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/fake"
+)
+
+// newSetupMachine is a healthy darwin machine running zsh, ready for the
+// full `moonlink setup` flow.
+func newSetupMachine(t *testing.T) (*sshMachine, *app.App) {
+	t.Helper()
+	m := newSSHMachine(t, "darwin")
+	m.sys.SetEnv("SHELL", "/bin/zsh")
+	return m, fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+}
+
+func TestSetupRunsTheFullFlowAndEndsWithDoctorAllGreen(t *testing.T) {
+	m, a := newSetupMachine(t)
+	home := m.sys.Home()
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	wantGit := `[url "git@github.com-personal:alice-labs/"]
+	insteadOf = git@github.com:alice-labs/
+[url "git@github.com-personal:alice/"]
+	insteadOf = git@github.com:alice/
+
+[includeIf "hasconfig:remote.*.url:git@github.com-personal:**"]
+	path = ~/.config/moonlink/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:alice-labs/**"]
+	path = ~/.config/moonlink/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/alice-labs/**"]
+	path = ~/.config/moonlink/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:alice/**"]
+	path = ~/.config/moonlink/git/personal.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/alice/**"]
+	path = ~/.config/moonlink/git/personal.gitconfig
+
+[url "git@github.com-work:acme/"]
+	insteadOf = git@github.com:acme/
+[url "git@github.com-work:acme-oss/"]
+	insteadOf = git@github.com:acme-oss/
+[url "git@github.com-work:alice-acme/"]
+	insteadOf = git@github.com:alice-acme/
+
+[includeIf "hasconfig:remote.*.url:git@github.com-work:**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:acme/**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/acme/**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:acme-oss/**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/acme-oss/**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:alice-acme/**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/alice-acme/**"]
+	path = ~/.config/moonlink/git/work.gitconfig
+`
+	if got := readFile(t, filepath.Join(home, ".gitconfig")); got != wantGit {
+		t.Errorf("~/.gitconfig =\n%s\nwant\n%s", got, wantGit)
+	}
+	wantSigning := `# Written by moonlink setup: SSH commit signing for profile work.
+[user]
+	signingkey = ` + filepath.ToSlash(filepath.Join(home, ".ssh", "id_ed25519_work.pub")) + `
+[gpg]
+	format = ssh
+[commit]
+	gpgsign = true
+`
+	if got := readFile(t, filepath.Join(home, ".config", "moonlink", "git", "work.gitconfig")); got != wantSigning {
+		t.Errorf("work.gitconfig =\n%s\nwant\n%s", got, wantSigning)
+	}
+	wantZsh := "# Short alias for moonlink, added by moonlink setup.\nalias mlk=moonlink\n"
+	if got := readFile(t, filepath.Join(home, ".zshrc")); got != wantZsh {
+		t.Errorf("~/.zshrc =\n%s\nwant\n%s", got, wantZsh)
+	}
+	if !strings.Contains(out, "All checks passed.") {
+		t.Errorf("setup should end with an all-green doctor run:\n%s", out)
+	}
+}
+
+// readOnlySetup are the commands setup may run without changing anything.
+var readOnlySetup = append([]string{"gh --version", "gh auth status --json hosts"}, readOnlySSH...)
+
+func TestSetupSecondRunChangesNothing(t *testing.T) {
+	m, a := newSetupMachine(t)
+	if code, out, errOut := runAppIn(t, a, "", "setup", "--yes"); code != 0 {
+		t.Fatalf("first run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	before := snapshot(t, m.sys.Home())
+	ran := len(m.sys.Commands())
+
+	code, out, errOut := runAppIn(t, a, "", "setup")
+
+	if code != 0 {
+		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, c := range m.sys.Commands()[ran:] {
+		if !readOnly(readOnlySetup, c.String()) {
+			t.Errorf("second run ran %q", c)
+		}
+	}
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("second run changed the home:\nbefore %v\nafter  %v", before, after)
+	}
+	if strings.Contains(out, "[y/N]") || !strings.Contains(out, "No changes") || !strings.Contains(out, "All checks passed.") {
+		t.Errorf("second run should neither ask nor change, and pass doctor:\n%s", out)
+	}
+}
+
+// For an inactive account setup prints the switch/refresh/switch-back
+// commands and continues with every step that does not need the missing
+// scopes: only the key upload waits for a re-run.
+func TestSetupRefreshesMissingScopesOnlyForTheActiveAccount(t *testing.T) {
+	m, a := newSetupMachine(t)
+	m.sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(
+		"admin:public_key, admin:ssh_signing_key, read:org, repo",
+		"admin:public_key, read:org, repo",
+	))})
+	m.sys.Respond("gh auth refresh -h github.com -s project", fake.Response{Effect: func() {
+		m.sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(
+			allScopes, "admin:public_key, read:org, repo",
+		))})
+	}})
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--yes")
+
+	if code != 1 {
+		t.Fatalf("exit %d, want 1 (doctor still fails for work); stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	var refreshed, workKey, workUpload bool
+	for _, c := range m.sys.Commands() {
+		line := c.String()
+		if strings.HasPrefix(line, "gh auth refresh") {
+			if line != "gh auth refresh -h github.com -s project" || !c.Interactive {
+				t.Errorf("ran %q (interactive %v); want only the active account's interactive refresh", line, c.Interactive)
+			}
+			refreshed = true
+		}
+		if strings.HasPrefix(line, "gh auth switch") {
+			t.Errorf("setup must never switch accounts; ran %q", line)
+		}
+		workKey = workKey || strings.HasPrefix(line, "ssh-keygen -t ed25519 -C alice-acme@github.com")
+		workUpload = workUpload || (strings.HasPrefix(line, "gh ssh-key add") && strings.Contains(line, "id_ed25519_work"))
+	}
+	if !refreshed {
+		t.Error("did not refresh the active account's scopes")
+	}
+	for _, want := range []string{
+		"gh auth switch -h github.com -u alice-acme",
+		"gh auth refresh -h github.com -s project,admin:ssh_signing_key",
+		"gh auth switch -h github.com -u alice",
+	} {
+		if !strings.Contains(out, "      "+want+"\n") {
+			t.Errorf("stdout should tell the user to run %q:\n%s", want, out)
+		}
+	}
+	if !workKey {
+		t.Error("work's SSH key should be generated: it needs no scopes")
+	}
+	if workUpload {
+		t.Error("work's key was uploaded although admin:ssh_signing_key is still missing")
+	}
+	if !strings.Contains(out, "GitHub keys: skipped until gh has admin:ssh_signing_key") {
+		t.Errorf("stdout should say the upload was skipped and why:\n%s", out)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(m.sys.Home(), ".ssh", "config")), "Host github.com-work\n") {
+		t.Error("work's ssh alias should be written")
+	}
+	git := readFile(t, filepath.Join(m.sys.Home(), ".gitconfig"))
+	for _, want := range []string{"github.com-personal", `[url "git@github.com-work:acme/"]`, "path = ~/.config/moonlink/git/work.gitconfig"} {
+		if !strings.Contains(git, want) {
+			t.Errorf("~/.gitconfig should contain %q:\n%s", want, git)
+		}
+	}
+}
+
+func TestSetupLogsInAnAccountThatIsNotLoggedIn(t *testing.T) {
+	m, a := newSetupMachine(t)
+	alone := `{"hosts":{"github.com":[{"active":true,"host":"github.com","login":"alice","scopes":"` + allScopes + `","state":"success"}]}}`
+	m.sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(alone)})
+	login := "gh auth login -h github.com -p ssh --skip-ssh-key -w -s repo,read:org,project,admin:public_key,admin:ssh_signing_key"
+	m.sys.Respond(login, fake.Response{Effect: func() {
+		m.sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(allScopes, allScopes))})
+	}})
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "work", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	var logins []string
+	for _, c := range m.sys.Commands() {
+		if strings.HasPrefix(c.String(), "gh auth login") && c.Interactive {
+			logins = append(logins, c.String())
+		}
+	}
+	if !slices.Equal(logins, []string{login}) {
+		t.Errorf("interactive logins = %v, want [%s]", logins, login)
+	}
+}
+
+func TestSetupInstallsGhPerOS(t *testing.T) {
+	cases := []struct{ platform, install string }{
+		{"darwin", "brew install gh"},
+		{"windows", "winget install --id GitHub.cli --exact --source winget"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.platform, func(t *testing.T) {
+			m, a := newSetupMachine(t)
+			m.sys.SetPlatform(tc.platform)
+			m.sys.Respond("gh --version", fake.Response{Err: exec.ErrNotFound})
+			m.sys.Respond(tc.install, fake.Response{Effect: func() {
+				m.sys.Respond("gh --version", fake.Response{Stdout: []byte("gh version 2.103.3 (2026-10-20)\n")})
+			}})
+
+			code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "work", "--yes")
+
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+			}
+			if first := m.sys.Commands()[1]; first.String() != tc.install || !first.Interactive {
+				t.Errorf("after gh --version ran %q (interactive %v), want %q", first, first.Interactive, tc.install)
+			}
+		})
+	}
+	t.Run("linux", func(t *testing.T) {
+		m, a := newSetupMachine(t)
+		m.sys.SetPlatform("linux")
+		m.sys.Respond("gh --version", fake.Response{Err: exec.ErrNotFound})
+
+		code, _, errOut := runAppIn(t, a, "", "setup", "--yes")
+
+		if code == 0 || !strings.Contains(errOut, "https://github.com/cli/cli/blob/trunk/docs/install_linux.md") {
+			t.Errorf("exit %d, stderr %q; want install instructions", code, errOut)
+		}
+		if got := m.sys.Commands(); len(got) != 1 {
+			t.Errorf("ran %v; want only gh --version", got)
+		}
+	})
+}
+
+func TestSetupGuidesSSOAuthorization(t *testing.T) {
+	m, a := newSetupMachine(t)
+	m.gh.SetOrgAccess("github.com", "tok-alice", "alice-labs", app.OrgAccessSSORequired)
+	m.sys.Respond("gh auth refresh -h github.com", fake.Response{Effect: func() {
+		m.gh.SetOrgAccess("github.com", "tok-alice", "alice-labs", app.OrgAccessOK)
+	}})
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "personal", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	if !strings.Contains(out, "https://github.com/orgs/alice-labs/sso") {
+		t.Errorf("stdout should link the org's SSO page:\n%s", out)
+	}
+	var refreshed bool
+	for _, c := range m.sys.Commands() {
+		refreshed = refreshed || (c.String() == "gh auth refresh -h github.com" && c.Interactive)
+	}
+	if !refreshed {
+		t.Errorf("did not re-authorize gh; ran %v", m.sys.Commands())
+	}
+}
+
+func TestSetupKeepsExistingGitConfigAndBacksItUp(t *testing.T) {
+	m, a := newSetupMachine(t)
+	gitPath := filepath.Join(m.sys.Home(), ".gitconfig")
+	original := `[user]
+	name = Alice
+[url "git@my-acme:acme/"]
+	insteadOf = git@github.com:acme/  # mine
+[url "https://github.com/"]
+	insteadOf = gh:
+`
+	m.sys.Seed(t, gitPath, original)
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "work", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	got := readFile(t, gitPath)
+	if !strings.HasPrefix(got, original) {
+		t.Errorf("existing git config was not kept as is:\n%s", got)
+	}
+	if strings.Contains(got, `[url "git@github.com-work:acme/"]`) {
+		t.Errorf("added a second rewrite for a prefix the user already routes:\n%s", got)
+	}
+	if !strings.Contains(got, "[url \"git@github.com-work:acme-oss/\"]\n\tinsteadOf = git@github.com:acme-oss/\n") {
+		t.Errorf("missing the acme-oss rewrite:\n%s", got)
+	}
+	backups, _ := filepath.Glob(gitPath + ".moonlink-backup-*")
+	if len(backups) != 1 || readFile(t, backups[0]) != original {
+		t.Errorf("want one backup of the original git config, got %v", backups)
+	}
+}
+
+func TestSetupWritesTheGitConfigWhereGitAlreadyKeepsIt(t *testing.T) {
+	m, a := newSetupMachine(t)
+	xdg := filepath.Join(m.sys.Home(), ".config", "git", "config")
+	m.sys.Seed(t, xdg, "[user]\n\tname = Alice\n")
+
+	if code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "work", "--yes"); code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+
+	if !strings.Contains(readFile(t, xdg), "git@github.com-work:acme/") {
+		t.Errorf("rewrites not in %s", xdg)
+	}
+	if _, err := os.Stat(filepath.Join(m.sys.Home(), ".gitconfig")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("created ~/.gitconfig next to the XDG config: %v", err)
+	}
+}
+
+func TestSetupConfiguresSigningOnlyAfterConfirmation(t *testing.T) {
+	m, a := newSetupMachine(t)
+	signing := filepath.Join(m.sys.Home(), ".config", "moonlink", "git", "work.gitconfig")
+
+	// keygen, ssh-add, two uploads, ssh config, git rewrites; then decline signing
+	code, out, _ := runAppIn(t, a, "y\ny\ny\ny\ny\ny\nn\n", "setup", "--profile", "work")
+
+	if code == 0 {
+		t.Fatalf("exit 0 after declining signing:\n%s", out)
+	}
+	ask := strings.LastIndex(out, "Write it? [y/N]")
+	if ask < 0 || !strings.Contains(out[:ask], "+\tgpgsign = true") {
+		t.Errorf("want the signing config previewed before its prompt:\n%s", out)
+	}
+	if _, err := os.Stat(signing); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("signing config written after declining: %v", err)
+	}
+	if strings.Contains(readFile(t, filepath.Join(m.sys.Home(), ".gitconfig")), "includeIf") {
+		t.Error("signing include written after declining")
+	}
+}
+
+func TestSetupInstallsTheMlkAliasForTheUsersShell(t *testing.T) {
+	cases := []struct {
+		shell, platform, file, line string
+	}{
+		{"/bin/zsh", "darwin", ".zshrc", "alias mlk=moonlink"},
+		{"/usr/bin/bash", "linux", ".bashrc", "alias mlk=moonlink"},
+		{"/usr/bin/fish", "linux", ".config/fish/config.fish", "alias mlk moonlink"},
+		{"/usr/bin/pwsh", "linux", ".config/powershell/Microsoft.PowerShell_profile.ps1", "Set-Alias -Name mlk -Value moonlink"},
+		{"", "windows", "Documents/PowerShell/Microsoft.PowerShell_profile.ps1", "Set-Alias -Name mlk -Value moonlink"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.platform+tc.shell, func(t *testing.T) {
+			m, a := newSetupMachine(t)
+			m.sys.SetPlatform(tc.platform)
+			m.sys.SetEnv("SHELL", tc.shell)
+			rc := filepath.Join(m.sys.Home(), filepath.FromSlash(tc.file))
+			m.sys.Seed(t, rc, "# my rc\n")
+
+			if code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "work", "--yes"); code != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+			}
+
+			want := "# my rc\n\n# Short alias for moonlink, added by moonlink setup.\n" + tc.line + "\n"
+			if got := readFile(t, rc); got != want {
+				t.Errorf("%s =\n%s\nwant\n%s", tc.file, got, want)
+			}
+		})
+	}
+}
+
+func TestSetupMlkAliasIsOptional(t *testing.T) {
+	m2, a2 := newSetupMachine(t)
+	zshrc := filepath.Join(m2.sys.Home(), ".zshrc")
+	m2.sys.Seed(t, zshrc, "alias mlk='moonlink --profile work'\n")
+
+	// keygen, ssh-add, two uploads, ssh config, git rewrites, signing file, signing include
+	code, out, errOut := runAppIn(t, a2, "y\ny\ny\ny\ny\ny\ny\ny\n", "setup", "--profile", "work")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	if got := readFile(t, zshrc); got != "alias mlk='moonlink --profile work'\n" {
+		t.Errorf("an existing mlk alias was changed:\n%s", got)
+	}
+
+	m3, a3 := newSetupMachine(t)
+	code, out, errOut = runAppIn(t, a3, "y\ny\ny\ny\ny\ny\ny\ny\nn\n", "setup", "--profile", "work")
+
+	if code != 0 || !strings.Contains(out, "mlk alias: skipped") {
+		t.Fatalf("declining the alias should skip it, not abort: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	if _, err := os.Stat(filepath.Join(m3.sys.Home(), ".zshrc")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("~/.zshrc written after declining: %v", err)
+	}
+}
