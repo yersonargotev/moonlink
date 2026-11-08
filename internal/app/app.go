@@ -119,6 +119,30 @@ type Item struct {
 // Key is the item's "<owner>/<repo>#<number>".
 func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }
 
+// StateLabel is the state as shown to people: "draft" for an open draft pull
+// request, otherwise the State ("open", "closed", "merged").
+func (i Item) StateLabel() string {
+	if i.Draft && i.State == StateOpen {
+		return "draft"
+	}
+	return string(i.State)
+}
+
+// ReviewLabel is a pull request's review decision as shown to people:
+// "approved", "changes", "review" (review required), or "" when there is
+// none.
+func (i Item) ReviewLabel() string {
+	switch i.ReviewDecision {
+	case "APPROVED":
+		return "approved"
+	case "CHANGES_REQUESTED":
+		return "changes"
+	case "REVIEW_REQUIRED":
+		return "review"
+	}
+	return ""
+}
+
 // PullRef points at a pull request linked to an issue.
 type PullRef struct {
 	Repo   string
