@@ -29,7 +29,7 @@ func defaultKeyMap() keyMap {
 	return keyMap{
 		Up:      key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("k/↑", "up")),
 		Down:    key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/↓", "down")),
-		Select:  key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select")),
+		Select:  key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select/detail")),
 		Focus:   key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "sidebar/list")),
 		Filter:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Clear:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),

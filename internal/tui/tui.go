@@ -5,7 +5,9 @@
 //
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
-// border. In the sidebar, j/k move the cursor (›) and enter makes the
+// border. In the list, enter focuses the highlighted item's detail pane
+// (j/k still move the highlight) and enter or esc returns to the list. In
+// the sidebar, j/k move the cursor (›) and enter makes the
 // highlighted pin the current project (●) and shows its board. On start the
 // first pin in sidebar order is the current project.
 //
@@ -75,6 +77,7 @@ type focus int
 const (
 	focusSidebar focus = iota
 	focusList
+	focusDetail // the highlighted item's detail, under the list
 )
 
 const sidebarWidth = 28
@@ -321,7 +324,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Today):
 		m.tab = tabToday
 	case key.Matches(msg, m.keys.Focus):
-		m.focus = 1 - m.focus
+		m.focus = focusList
+		if !inSidebar {
+			m.focus = focusSidebar
+		}
 	case inSidebar && key.Matches(msg, m.keys.Up):
 		m.cursor = max(m.cursor-1, 0)
 	case inSidebar && key.Matches(msg, m.keys.Down):
@@ -330,6 +336,12 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.current = m.cursor
 		m.sel = [3]int{}
 		m.syncBoard()
+	case m.focus == focusList && key.Matches(msg, m.keys.Select):
+		if _, ok := m.highlighted(); ok {
+			m.focus = focusDetail
+		}
+	case m.focus == focusDetail && (key.Matches(msg, m.keys.Select) || key.Matches(msg, m.keys.Clear)):
+		m.focus = focusList
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):

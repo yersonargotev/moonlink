@@ -96,7 +96,7 @@ func (m Model) viewList(width, height int, lines, body []string, selLine int) st
 		detail = m.viewDetail(r.Board, r.Item, inner)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
-		pane.Width(width).Height(detailHeight).Render(detail))
+		m.paneFor(focusDetail).Width(width).Height(detailHeight).Render(detail))
 }
 
 // viewItemTab renders an item tab: the list pane over the detail pane.
