@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"text/tabwriter"
 
@@ -96,9 +95,7 @@ func newProjectListCmd(a *app.App) *cobra.Command {
 				for _, d := range found {
 					list = append(list, listedProject{d.Owner, d.Number, d.Title, d.Profile, d.Host, d.URL})
 				}
-				enc := json.NewEncoder(out)
-				enc.SetIndent("", "  ")
-				err = enc.Encode(list)
+				err = writeJSON(out, list)
 			} else {
 				tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 				fmt.Fprintln(tw, "PROJECT\tTITLE\tPROFILE")

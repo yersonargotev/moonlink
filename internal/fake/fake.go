@@ -262,8 +262,7 @@ func (g *GitHub) OrgAccess(_ context.Context, auth app.Auth, org string) (app.Or
 	return app.OrgAccessNotFound, nil
 }
 
-// Command is one external command recorded by System. Commands run with Run
-// are recorded with only Name and Args.
+// Command is one external command recorded by System.
 type Command = app.Command
 
 // SetProjects scripts the projects owner (an org or user login) has, as
@@ -584,10 +583,6 @@ func (s *System) Respond(commandLine string, r Response) {
 	s.responses[commandLine] = r
 }
 
-func (s *System) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return s.Exec(ctx, Command{Name: name, Args: args})
-}
-
 func (s *System) Exec(_ context.Context, c Command) ([]byte, error) {
 	c.Args, c.Env = slices.Clone(c.Args), slices.Clone(c.Env)
 	s.mu.Lock()
@@ -625,29 +620,29 @@ func (s *System) Commands() []Command {
 	return slices.Clone(s.commands)
 }
 
-// Option customizes the deps NewApp wires.
-type Option func(*app.Deps)
+// Option customizes the adapters NewApp wires.
+type Option func(*app.App)
 
 // WithGitHub replaces the default fake GitHub.
-func WithGitHub(g app.GitHub) Option { return func(d *app.Deps) { d.GitHub = g } }
+func WithGitHub(g app.GitHub) Option { return func(d *app.App) { d.GitHub = g } }
 
 // WithSystem replaces the default fake System.
-func WithSystem(s app.System) Option { return func(d *app.Deps) { d.System = s } }
+func WithSystem(s app.System) Option { return func(d *app.App) { d.System = s } }
 
 // WithClock replaces the default fake Clock.
-func WithClock(c app.Clock) Option { return func(d *app.Deps) { d.Clock = c } }
+func WithClock(c app.Clock) Option { return func(d *app.App) { d.Clock = c } }
 
 // NewApp builds an App wired with fakes: an empty GitHub, a System rooted at
 // a fresh t.TempDir(), and a Clock fixed at Epoch.
 func NewApp(t testing.TB, opts ...Option) *app.App {
 	t.Helper()
-	d := app.Deps{
+	a := &app.App{
 		GitHub: NewGitHub(),
 		System: NewSystem(t.TempDir()),
 		Clock:  NewClock(Epoch),
 	}
 	for _, o := range opts {
-		o(&d)
+		o(a)
 	}
-	return app.New(d)
+	return a
 }

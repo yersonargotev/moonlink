@@ -14,7 +14,7 @@
 //	tm := teatest.NewTestModel(t, tui.New(a))   // TUI: drive the root model with teatest
 //
 // To customize a fake, build it and pass it in:
-// fake.NewApp(t, fake.WithClock(...)), or construct app.New(app.Deps{...}).
+// fake.NewApp(t, fake.WithClock(...)), or construct &app.App{...}.
 //
 // Extending a port: add the method to the interface here, implement it in
 // the production adapter and in internal/fake. Keep each port cohesive; add a
@@ -25,6 +25,8 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -156,6 +158,36 @@ type Item struct {
 // Key is the item's "<owner>/<repo>#<number>".
 func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }
 
+// ParseItemRef parses an item Key, "<owner>/<repo>#<number>", into repo
+// ("<owner>/<repo>") and number.
+func ParseItemRef(ref string) (repo string, number int, err error) {
+	repo, num, ok := strings.Cut(ref, "#")
+	owner, name, slash := strings.Cut(repo, "/")
+	n, convErr := strconv.Atoi(num)
+	if !ok || !slash || owner == "" || name == "" || strings.Contains(name, "/") || convErr != nil || n <= 0 {
+		return "", 0, fmt.Errorf("invalid item %q: want <owner>/<repo>#<number>, e.g. acme/web#18", ref)
+	}
+	return repo, n, nil
+}
+
+// AssignedTo reports whether login is among the assignees. Logins compare
+// case-insensitively, as on GitHub.
+func (i Item) AssignedTo(login string) bool {
+	return slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, login) })
+}
+
+// NoStatus is how an unset project Status is shown to people.
+const NoStatus = "No status"
+
+// StatusLabel is the project Status as shown to people: its name, or
+// NoStatus when unset.
+func (i Item) StatusLabel() string {
+	if i.Status == "" {
+		return NoStatus
+	}
+	return i.Status
+}
+
 // StateLabel is the state as shown to people: "draft" for an open draft pull
 // request, otherwise the State ("open", "closed", "merged").
 func (i Item) StateLabel() string {
@@ -267,8 +299,6 @@ type System interface {
 	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// MkdirAll creates the directory path and any missing parents.
 	MkdirAll(path string, perm fs.FileMode) error
-	// Run executes an external command and returns its standard output.
-	Run(ctx context.Context, name string, args ...string) ([]byte, error)
 	// OpenBrowser opens url in the user's web browser.
 	OpenBrowser(url string) error
 	// Exec runs c, which may add environment variables or take over the
@@ -303,21 +333,10 @@ type Clock interface {
 	After(d time.Duration) <-chan time.Time
 }
 
-// Deps holds the adapters an App is built from.
-type Deps struct {
-	GitHub GitHub
-	System System
-	Clock  Clock
-}
-
-// App is the wired application shared by the CLI and the TUI.
+// App is the wired application shared by the CLI and the TUI: the adapters
+// of its three ports.
 type App struct {
 	GitHub GitHub
 	System System
 	Clock  Clock
-}
-
-// New builds an App from its adapters.
-func New(d Deps) *App {
-	return &App{GitHub: d.GitHub, System: d.System, Clock: d.Clock}
 }

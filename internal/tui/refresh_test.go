@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -28,8 +29,7 @@ func TestStartsFromTheCachedSnapshotWhileRefreshing(t *testing.T) {
 
 	gh := fake.NewGitHub()
 	t.Cleanup(gh.HoldBoards())
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	press(tm, "\r")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Fix login")
 	quitAndGolden(t, tm)
 }
@@ -41,12 +41,31 @@ func TestCorruptCacheIsIgnored(t *testing.T) {
 	gh := boardsGitHub()
 	release := gh.HoldBoards()
 	t.Cleanup(release)
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	press(tm, "\r")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Loading…")
 	release()
 	waitText(t, tm, "Updated 09:00")
 	quitAndGolden(t, tm)
+}
+
+// A cache in an older format (here the unversioned one that mirrored the
+// domain types) is ignored like a corrupt one, never shown half-decoded.
+func TestCacheInAnOlderFormatIsIgnored(t *testing.T) {
+	sys := pinnedSystem(t, pinnedConfig)
+	sys.Seed(t, sys.CacheDir()+"/moonlink/snapshot.json", `{"boards":[{
+  "Project":{"ID":"PVT_12","Owner":"acme","Number":12,"Title":"Roadmap"},
+  "Items":[{"ID":"PVTI_1","Kind":"issue","Repo":"acme/web","Number":18,"Title":"Stale cached title","State":"open","Assignees":["alice"]}],
+  "Profile":{"Name":"work","Host":"github.com","User":"alice"}}]}`)
+	gh := boardsGitHub()
+	release := gh.HoldBoards()
+	t.Cleanup(release)
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, "Loading…")
+	tm.Type("q")
+	fm := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second))
+	if view := fm.View().Content; strings.Contains(view, "Stale cached title") {
+		t.Errorf("an old-format cache was shown:\n%s", view)
+	}
 }
 
 // A failed refresh keeps the stale boards and says so in the status line
@@ -58,8 +77,6 @@ func TestRefreshFailureKeepsStaleDataUntilTheNextSuccess(t *testing.T) {
 		gh := fake.NewGitHub() // knows no boards: every load fails
 		tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 		waitText(t, tm, "Refresh failed")
-		press(tm, "\r")
-		waitText(t, tm, "Fix login")
 		return tm, gh
 	}
 	t.Run("Failed", func(t *testing.T) {
@@ -114,8 +131,6 @@ func TestRefreshesAutomaticallyAtTheConfiguredInterval(t *testing.T) {
 			b.Items[0].Title = "Fix login on Safari"
 			gh.SetBoard("github.com", "tok-alice", b)
 			clock.WaitTimers(t, 1)
-			press(tm, "\r")
-			waitText(t, tm, "Fix login")
 			clock.Advance(tc.every - time.Second)
 			if n := clock.Timers(); n != 1 {
 				t.Fatalf("refresh timer fired a second early (%d pending)", n)
@@ -134,9 +149,8 @@ func TestRRefreshesAndConcurrentRequestsCoalesce(t *testing.T) {
 	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(pinnedSystem(t, pinnedConfig)), fake.WithGitHub(gh)))
-	waitText(t, tm, "Refreshing…")
-	press(tm, "\rrrr")
 	waitText(t, tm, "Loading…")
+	press(tm, "rrr")
 	release()
 	waitText(t, tm, "Updated 09:00")
 	if got := gh.BoardCalls(); got != 3 {

@@ -40,7 +40,7 @@ func (e *OwnerError) Unwrap() error { return e.Err }
 // An owner that fails is reported in errs and skipped; the rest still list.
 func Discover(ctx context.Context, a *app.App, cfg config.Config) (found []Discovered, errs []error) {
 	for _, p := range cfg.Profiles {
-		auth, err := Auth(ctx, a, p)
+		auth, err := gh.Auth(ctx, a.System, p)
 		if err != nil {
 			for _, o := range p.Owners() {
 				errs = append(errs, &OwnerError{p.Name, o, err})
@@ -85,11 +85,7 @@ func Pin(ctx context.Context, a *app.App, cfg config.Config, ref string) (config
 	if i := slices.IndexFunc(cfg.Pinned, func(p config.Pin) bool { return p.Is(owner, number) }); i >= 0 {
 		return cfg.Pinned[i], false, nil
 	}
-	prof, ok := cfg.ProfileFor(owner)
-	if !ok {
-		return config.Pin{}, false, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(a.System))
-	}
-	auth, err := Auth(ctx, a, prof)
+	prof, auth, err := gh.AuthFor(ctx, a.System, cfg, owner)
 	if err != nil {
 		return config.Pin{}, false, err
 	}
@@ -117,13 +113,4 @@ func Unpin(a *app.App, ref string) (bool, error) {
 		return false, err
 	}
 	return config.RemovePin(a.System, owner, number)
-}
-
-// Auth is the GitHub identity of profile p, using its own gh token.
-func Auth(ctx context.Context, a *app.App, p config.Profile) (app.Auth, error) {
-	tok, err := gh.Token(ctx, a.System, p.Host, p.User)
-	if err != nil {
-		return app.Auth{}, err
-	}
-	return app.Auth{Host: p.Host, Token: tok}, nil
 }

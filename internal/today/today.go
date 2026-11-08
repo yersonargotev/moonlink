@@ -7,8 +7,8 @@
 // config overrides first, then the default names below); open items with an
 // unmapped Status are left out. Done since yesterday holds issues closed and
 // pull requests merged since the start of the previous local day, plus open
-// items whose Status maps to done. Older closed items and closed, unmerged
-// pull requests are left out.
+// items whose Status maps to done and that were updated since then. Older
+// done items and closed, unmerged pull requests are left out.
 package today
 
 import (
@@ -123,5 +123,9 @@ func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (app.
 		}
 		return "", ""
 	}
-	return GroupOf(cfg, b.Ref(), it.Status), it.Status
+	g := GroupOf(cfg, b.Ref(), it.Status)
+	if g == app.GroupDone && it.UpdatedAt.Before(since) {
+		return "", ""
+	}
+	return g, it.Status
 }

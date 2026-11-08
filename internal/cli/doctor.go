@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 
@@ -16,7 +15,7 @@ func newDoctorCmd(a *app.App) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check gh, auth, scopes, and SSO per profile without changing anything",
+		Short: "Check gh, auth, scopes, SSO, SSH keys and aliases, git rewrites, and signing per profile without changing anything",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(a.System)
@@ -25,9 +24,7 @@ func newDoctorCmd(a *app.App) *cobra.Command {
 			}
 			r := doctor.Run(cmd.Context(), a, cfg)
 			if asJSON {
-				enc := json.NewEncoder(cmd.OutOrStdout())
-				enc.SetIndent("", "  ")
-				err = enc.Encode(r)
+				err = writeJSON(cmd.OutOrStdout(), r)
 			} else {
 				err = printReport(cmd.OutOrStdout(), r)
 			}
@@ -51,6 +48,11 @@ var checkTitles = map[string]string{
 	doctor.CheckLoggedIn:    "logged in",
 	doctor.CheckScopes:      "scopes",
 	doctor.CheckSSO:         "SSO",
+	doctor.CheckSSHKey:      "SSH key",
+	doctor.CheckSSHAlias:    "SSH alias",
+	doctor.CheckSSHUpload:   "key on GitHub",
+	doctor.CheckRewrites:    "git rewrites",
+	doctor.CheckSigning:     "commit signing",
 }
 
 func printReport(w io.Writer, r doctor.Report) error {

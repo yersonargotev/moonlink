@@ -1,8 +1,7 @@
 // Package config loads MoonLink's YAML config from
 // <user config dir>/moonlink/config.yaml through the app.System port.
 //
-// Later tickets add fields (default scope)
-// to Config; unknown keys are rejected so typos surface early.
+// Unknown keys are rejected so typos surface early.
 //
 // MoonLink writes the file only through AddPin and RemovePin, which edit the
 // YAML node tree via app.System.WriteFile so the user's comments survive.
@@ -41,7 +40,20 @@ type Config struct {
 	//	  acme/12:
 	//	    Cooking: in_progress
 	StatusMapping map[string]map[string]app.StatusGroup `yaml:"status_mapping,omitempty"`
+	// DefaultScope is what lists and Today show until toggled: ScopeMine
+	// (the default when empty) or ScopeAll.
+	DefaultScope string `yaml:"default_scope,omitempty"`
 }
+
+// Scopes for DefaultScope.
+const (
+	ScopeMine = "mine" // items of the profile user
+	ScopeAll  = "all"  // the whole project
+)
+
+// AllByDefault reports whether lists and Today show the whole project
+// unless told otherwise.
+func (c Config) AllByDefault() bool { return c.DefaultScope == ScopeAll }
 
 // DefaultRefreshMinutes is the automatic refresh interval when the config
 // sets none.
@@ -195,6 +207,11 @@ func (c *Config) normalize() error {
 		if p.Host == "" {
 			p.Host = DefaultHost
 		}
+	}
+	switch c.DefaultScope {
+	case "", ScopeMine, ScopeAll:
+	default:
+		return fmt.Errorf("default_scope %q: want one of: mine, all", c.DefaultScope)
 	}
 	if c.RefreshMinutes < 0 {
 		return errors.New("refresh_minutes must be positive")

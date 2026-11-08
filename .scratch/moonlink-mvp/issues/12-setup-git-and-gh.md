@@ -36,3 +36,5 @@ Implementation notes:
 - mlk alias: the shell comes from `$SHELL` (zsh → `$ZDOTDIR`/~/.zshrc, bash → ~/.bashrc, fish → config.fish, pwsh → ~/.config/powershell profile). Windows without `$SHELL` uses ~/Documents/PowerShell/Microsoft.PowerShell_profile.ps1. Declining skips the alias without aborting. An existing `mlk` definition is left alone.
 - Port: `System.Getenv` was added (fake: `SetEnv`; the environment starts empty).
 - Not verified against real tools: the gh login flags combined with `-w`, `gh auth status --json hosts` on a machine with no accounts, whether `gh auth refresh` grants SSO, `hasconfig` includeIf combined with insteadOf on real git, and the PowerShell profile path under OneDrive-redirected Documents.
+
+- Review fix (per the decision above, "and continues"): for an inactive account setup prints the switch/refresh/switch-back commands and continues that profile: key, agent, alias, rewrites, and signing are set up; only the key upload is skipped (saying so) while `admin:public_key` or `admin:ssh_signing_key` is missing. `doctor.RefreshCommands` moved to `gh.RefreshCommands`.

@@ -4,20 +4,18 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/project"
+	"github.com/moonlink-cli/moonlink/internal/gh"
 )
 
 // Item finds the issue or pull request ref ("<owner>/<repo>#<number>",
 // case-insensitive) on the board.
 func (b Board) Item(ref string) (app.Item, error) {
-	repo, num, ok := strings.Cut(ref, "#")
-	n, err := strconv.Atoi(num)
-	if !ok || !strings.Contains(repo, "/") || err != nil || n <= 0 {
-		return app.Item{}, fmt.Errorf("invalid item %q: want <owner>/<repo>#<number>, e.g. acme/web#18", ref)
+	repo, n, err := app.ParseItemRef(ref)
+	if err != nil {
+		return app.Item{}, err
 	}
 	for _, it := range b.Items {
 		if it.Number == n && strings.EqualFold(it.Repo, repo) {
@@ -49,17 +47,19 @@ func SetStatus(ctx context.Context, a *app.App, b Board, it app.Item, opt app.St
 	if b.Status.ID == "" {
 		return fmt.Errorf("project %s has no Status field", b.Ref())
 	}
-	auth, err := project.Auth(ctx, a, b.Profile)
+	auth, err := gh.Auth(ctx, a.System, b.Profile)
 	if err != nil {
 		return err
 	}
-	err = a.GitHub.SetItemStatus(ctx, auth, app.StatusChange{
-		ProjectID: b.Project.ID, ItemID: it.ID, FieldID: b.Status.ID, OptionID: opt.ID,
-	})
-	if err != nil {
+	if err := a.GitHub.SetItemStatus(ctx, auth, b.statusChange(it.ID, opt)); err != nil {
 		return fmt.Errorf("set status of %s to %s: %w", it.Key(), opt.Name, err)
 	}
 	return nil
+}
+
+// statusChange sets project item itemID's Status to opt.
+func (b Board) statusChange(itemID string, opt app.StatusOption) app.StatusChange {
+	return app.StatusChange{ProjectID: b.Project.ID, ItemID: itemID, FieldID: b.Status.ID, OptionID: opt.ID}
 }
 
 // WithStatus returns b with item itemID's Status set to opt, leaving b's

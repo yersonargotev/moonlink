@@ -1,5 +1,6 @@
 // Package gh wraps the read-only gh CLI commands MoonLink relies on, run
-// through the app.System command runner so tests can script and record them.
+// through the app.System command runner so tests can script and record them,
+// and resolves which profile's token a request to an owner uses (AuthFor).
 //
 // MoonLink never runs `gh auth switch`: each profile's token comes from
 // `gh auth token -u <user> --hostname <host>`.
@@ -15,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/config"
 )
 
 // RequiredScopes are the OAuth scopes MoonLink needs on every account.
@@ -25,7 +27,7 @@ var ErrNotInstalled = errors.New("gh is not installed")
 
 // Version returns the first line of `gh --version`, or ErrNotInstalled.
 func Version(ctx context.Context, sys app.System) (string, error) {
-	out, err := sys.Run(ctx, "gh", "--version")
+	out, err := run(ctx, sys, "--version")
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", ErrNotInstalled
 	}
@@ -47,7 +49,7 @@ type Account struct {
 
 // Status returns every logged-in account, keyed by host.
 func Status(ctx context.Context, sys app.System) (map[string][]Account, error) {
-	out, err := sys.Run(ctx, "gh", "auth", "status", "--json", "hosts")
+	out, err := run(ctx, sys, "auth", "status", "--json", "hosts")
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +84,7 @@ func Status(ctx context.Context, sys app.System) (map[string][]Account, error) {
 
 // Token returns user's token on host, without switching the active account.
 func Token(ctx context.Context, sys app.System, host, user string) (string, error) {
-	out, err := sys.Run(ctx, "gh", "auth", "token", "-u", user, "--hostname", host)
+	out, err := run(ctx, sys, "auth", "token", "-u", user, "--hostname", host)
 	if err != nil {
 		return "", err
 	}
@@ -91,6 +93,26 @@ func Token(ctx context.Context, sys app.System, host, user string) (string, erro
 		return "", fmt.Errorf("gh auth token returned no token for %s on %s", user, host)
 	}
 	return tok, nil
+}
+
+// Auth is the GitHub identity of profile p, using its own gh token.
+func Auth(ctx context.Context, sys app.System, p config.Profile) (app.Auth, error) {
+	tok, err := Token(ctx, sys, p.Host, p.User)
+	if err != nil {
+		return app.Auth{}, err
+	}
+	return app.Auth{Host: p.Host, Token: tok}, nil
+}
+
+// AuthFor picks the profile whose owners include owner (an organization or
+// user login) and returns it with its GitHub identity.
+func AuthFor(ctx context.Context, sys app.System, cfg config.Config, owner string) (config.Profile, app.Auth, error) {
+	prof, ok := cfg.ProfileFor(owner)
+	if !ok {
+		return config.Profile{}, app.Auth{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(sys))
+	}
+	auth, err := Auth(ctx, sys, prof)
+	return prof, auth, err
 }
 
 // MissingScopes returns the RequiredScopes absent from have.
@@ -102,4 +124,35 @@ func MissingScopes(have []string) []string {
 		}
 	}
 	return missing
+}
+
+// run runs a non-interactive gh command and returns its standard output.
+func run(ctx context.Context, sys app.System, args ...string) ([]byte, error) {
+	return sys.Exec(ctx, app.Command{Name: "gh", Args: args})
+}
+
+// LoginCommand logs in to host in the browser with RequiredScopes, using
+// SSH for git without uploading a key (setup manages keys per profile).
+func LoginCommand(host string) app.Command {
+	return app.Command{
+		Name:        "gh",
+		Args:        []string{"auth", "login", "-h", host, "-p", "ssh", "--skip-ssh-key", "-w", "-s", strings.Join(RequiredScopes, ",")},
+		Interactive: true,
+	}
+}
+
+// RefreshCommands are the command lines that run `gh auth refresh` with
+// extra arguments for user on host. gh refreshes only the active account
+// (active, or "" when unknown) and MoonLink never switches accounts
+// itself, so for an inactive account they switch, refresh, and switch back.
+func RefreshCommands(host, user, active string, extra ...string) []string {
+	refresh := strings.TrimSpace(fmt.Sprintf("gh auth refresh -h %s %s", host, strings.Join(extra, " ")))
+	if active == "" || strings.EqualFold(active, user) {
+		return []string{refresh}
+	}
+	return []string{
+		fmt.Sprintf("gh auth switch -h %s -u %s", host, user),
+		refresh,
+		fmt.Sprintf("gh auth switch -h %s -u %s", host, active),
+	}
 }

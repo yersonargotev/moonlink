@@ -14,7 +14,6 @@ import (
 func TestPRsTabListsPullRequestsAuthoredByOrAssignedToMeWithDetail(t *testing.T) {
 	tm, _ := startBoards(t)
 	press(tm, "\r")
-	waitLoaded(t, tm)
 	press(tm, "2")
 	quitAndGolden(t, tm)
 }
@@ -32,7 +31,6 @@ func TestPRsTabKeymapMatchesIssues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
 			press(tm, "\r\t")
-			waitLoaded(t, tm)
 			press(tm, "2"+tc.keys)
 			quitAndGolden(t, tm)
 		})
@@ -42,7 +40,6 @@ func TestPRsTabKeymapMatchesIssues(t *testing.T) {
 func TestOOpensTheHighlightedPullRequest(t *testing.T) {
 	tm, sys := startBoards(t)
 	press(tm, "\r\t")
-	waitLoaded(t, tm)
 	press(tm, "2jo")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("Opened")) },
 		teatest.WithDuration(2*time.Second))
@@ -59,7 +56,6 @@ func TestOOpensTheHighlightedPullRequest(t *testing.T) {
 func TestPRStatesHaveDistinctStyles(t *testing.T) {
 	tm, _ := startBoards(t)
 	press(tm, "\r")
-	waitLoaded(t, tm)
 	press(tm, "2m") // the highlighted first row is open; #23 below it is open too
 	tm.Type("q")
 	view := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content

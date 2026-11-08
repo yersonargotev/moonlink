@@ -5,8 +5,11 @@
 //
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
-// border. In the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●) and shows its board.
+// border. In the list, enter focuses the highlighted item's detail pane
+// (j/k still move the highlight) and enter or esc returns to the list. In
+// the sidebar, j/k move the cursor (›) and enter makes the
+// highlighted pin the current project (●) and shows its board. On start the
+// first pin in sidebar order is the current project.
 //
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
@@ -15,15 +18,17 @@
 // or the last failure; a failed project keeps its stale board.
 //
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
-// kind through board.Select, with a mine/all scope (`m`), a live text filter
+// kind through board.Select, with a mine/all scope (`m`; starting from the
+// config's default_scope), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below, `o` to open the highlighted item through app.System, and `s` to
 // change its project Status through a picker (see status.go).
 //
 // `n` opens the new issue form (create.go) for the current project.
 //
-// `a` assigns the profile user to the highlighted item and `c` writes a
-// comment on it (assign_comment.go); both go through internal/issue.
+// `a` assigns the profile user to the highlighted item (on an item tab or
+// Today) and `c` writes a comment on it (assign_comment.go); both go
+// through internal/issue.
 package tui
 
 import (
@@ -44,6 +49,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
 type tab int
@@ -71,6 +77,7 @@ type focus int
 const (
 	focusSidebar focus = iota
 	focusList
+	focusDetail // the highlighted item's detail, under the list
 )
 
 const sidebarWidth = 28
@@ -125,7 +132,7 @@ type Model struct {
 
 	composer  textarea.Model // comment being written (assign_comment.go)
 	composing bool           // keys go to the composer
-	commentOn app.Item       // item the composer comments on
+	commentOn today.Row      // row whose item the composer comments on
 	sending   bool           // the comment is being posted
 }
 
@@ -145,11 +152,14 @@ func New(a *app.App) Model {
 	default:
 		m.cfg = cfg
 		m.pins = cfg.PinsByOwner()
+		m.all = cfg.AllByDefault()
 	}
 	m.base = board.LoadCache(a.System)
 	m.snap = m.base
 	if len(m.pins) > 0 { // Init starts the refresh
 		m.refreshing, m.gen = true, 1
+		m.current = 0 // the first pin in sidebar order, so work shows at once
+		m.syncBoard()
 	}
 	return m
 }
@@ -300,7 +310,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inSidebar := m.focus == focusSidebar
 	listTab := m.listTab()
-	itemTab := tabs[m.tab].kind != ""
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -315,7 +324,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Today):
 		m.tab = tabToday
 	case key.Matches(msg, m.keys.Focus):
-		m.focus = 1 - m.focus
+		m.focus = focusList
+		if !inSidebar {
+			m.focus = focusSidebar
+		}
 	case inSidebar && key.Matches(msg, m.keys.Up):
 		m.cursor = max(m.cursor-1, 0)
 	case inSidebar && key.Matches(msg, m.keys.Down):
@@ -324,6 +336,12 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.current = m.cursor
 		m.sel = [3]int{}
 		m.syncBoard()
+	case m.focus == focusList && key.Matches(msg, m.keys.Select):
+		if _, ok := m.highlighted(); ok {
+			m.focus = focusDetail
+		}
+	case m.focus == focusDetail && (key.Matches(msg, m.keys.Select) || key.Matches(msg, m.keys.Clear)):
+		m.focus = focusList
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):
@@ -346,14 +364,14 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if r, ok := m.highlighted(); ok {
 			return m.openStatusPicker(r.Board, r.Item), nil
 		}
-	case itemTab && key.Matches(msg, m.keys.Assign):
+	case key.Matches(msg, m.keys.Assign):
 		if r, ok := m.highlighted(); ok {
 			m.status = "Assigning " + r.Item.Key() + "…"
-			return m, m.assign(r.Item)
+			return m, m.assign(r)
 		}
-	case itemTab && key.Matches(msg, m.keys.Comment):
+	case key.Matches(msg, m.keys.Comment):
 		if r, ok := m.highlighted(); ok {
-			return m.openComposer(r.Item)
+			return m.openComposer(r)
 		}
 	}
 	return m, nil

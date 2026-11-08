@@ -20,3 +20,5 @@ Implementation notes:
 - Ports: `System` gained `ConfigDir()` and `ReadFile()`; `GitHub` gained `OrgAccess(ctx, app.Auth{Host, Token}, org)`. Every GitHub call takes an explicit `app.Auth`.
 - SSO detection queries `organization(login){projectsV2(first:1){totalCount}}` and treats a GraphQL `FORBIDDEN` mentioning SAML (or an `X-GitHub-SSO: required` header) as SSO required. Not yet verified against a real SAML-enforced org.
 - `doctor` exits 1 when any check fails; the CLI returns `exitCode(n)` to exit without printing an error.
+
+- Review fixes: doctor now also checks, per profile, the SSH key, its Host alias, the key on GitHub as authentication and signing key, the insteadOf rules, and commit signing (`ssh_key`, `ssh_alias`, `ssh_upload`, `git_rewrites`, `commit_signing`), through setup's read-only detection in `internal/setup/inspect.go`; each failure's fix is `moonlink setup --profile <name>`. The gh install hint follows the OS (`setup.GHInstall`): brew, winget, or the install docs on Linux. The login hint is the same `gh.LoginCommand` setup runs.

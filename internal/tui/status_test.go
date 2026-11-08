@@ -22,9 +22,9 @@ func startStatus(t *testing.T, script func(*fake.GitHub)) (*teatest.TestModel, *
 	if script != nil {
 		script(gh)
 	}
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	press(tm, "\r\t")
-	waitLoaded(t, tm)
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, "Updated 09:00")
+	press(tm, "\t")
 	return tm, gh
 }
 

@@ -8,13 +8,13 @@ import (
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/project"
+	"github.com/moonlink-cli/moonlink/internal/gh"
 )
 
-// NewIssue is what Create needs: a repository already in the project
+// IssueDraft is what Create needs: a repository already in the project
 // ("<owner>/<name>", or just the name when unambiguous), a title, an
 // optional body, and an optional Status option name.
-type NewIssue struct {
+type IssueDraft struct {
 	Repo, Title, Body, Status string
 }
 
@@ -49,7 +49,7 @@ func (e *PartialError) Unwrap() error { return e.Err }
 // user, adds it to the project, and sets its Status when n.Status is given.
 // Input is validated before anything is created. After creation, a failure
 // is a *PartialError and the created issue is still returned.
-func Create(ctx context.Context, a *app.App, b Board, n NewIssue) (app.Item, error) {
+func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, error) {
 	repo, err := b.repo(n.Repo)
 	if err != nil {
 		return app.Item{}, err
@@ -64,7 +64,7 @@ func Create(ctx context.Context, a *app.App, b Board, n NewIssue) (app.Item, err
 			return app.Item{}, err
 		}
 	}
-	auth, err := project.Auth(ctx, a, b.Profile)
+	auth, err := gh.Auth(ctx, a.System, b.Profile)
 	if err != nil {
 		return app.Item{}, err
 	}
@@ -76,8 +76,7 @@ func Create(ctx context.Context, a *app.App, b Board, n NewIssue) (app.Item, err
 		return it, &PartialError{Issue: it, Step: "add it to " + b.Ref(), Err: err}
 	}
 	if option.ID != "" {
-		c := app.StatusChange{ProjectID: b.Project.ID, ItemID: it.ID, FieldID: b.Status.ID, OptionID: option.ID}
-		if err := a.GitHub.SetItemStatus(ctx, auth, c); err != nil {
+		if err := a.GitHub.SetItemStatus(ctx, auth, b.statusChange(it.ID, option)); err != nil {
 			return it, &PartialError{Issue: it, Step: "set its status to " + option.Name, Err: err}
 		}
 		it.Status, it.StatusOptionID = option.Name, option.ID

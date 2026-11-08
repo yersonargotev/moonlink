@@ -50,7 +50,7 @@ func TestIssueAssignAssignsTheOwningProfileUserWithItsToken(t *testing.T) {
 func TestIssueAssignWhenAlreadyAssignedIsANoOp(t *testing.T) {
 	a, gh := roadmapApp(t)
 
-	code, out, errOut := runApp(t, a, "issue", "assign", "acme/web#18") // assigned to Alice-Acme
+	code, out, errOut := runApp(t, a, "issue", "assign", "acme/web#18") // assigned to Alice-acme
 
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)

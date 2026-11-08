@@ -102,7 +102,7 @@ func (m Model) updateCreate(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+s":
 		f.submitting, f.err = true, nil
-		return m, m.create(board.NewIssue{
+		return m, m.create(board.IssueDraft{
 			Title: f.title.Value(), Body: f.body.Value(), Status: f.statuses[f.status], Repo: f.repoName(),
 		})
 	case "tab":
@@ -151,7 +151,7 @@ func (f *createForm) repoName() string {
 	return f.repos[f.repo]
 }
 
-func (m Model) create(n board.NewIssue) tea.Cmd {
+func (m Model) create(n board.IssueDraft) tea.Cmd {
 	a, b := m.app, *m.board
 	return func() tea.Msg {
 		it, err := board.Create(context.Background(), a, b, n)
@@ -218,7 +218,7 @@ func (m Model) viewCreate(width, height int) string {
 	}
 	status := f.statuses[f.status]
 	if status == "" {
-		status = "No status"
+		status = app.NoStatus
 	}
 	f.title.SetWidth(inner - 12)
 	f.body.SetWidth(inner - 10)

@@ -79,11 +79,11 @@ previewed and backed up, and re-running changes nothing. Ends with doctor.`,
 // setupProfile runs the per-profile steps once gh is installed.
 func setupProfile(cmd *cobra.Command, s *setup.Session, p config.Profile) error {
 	ctx := cmd.Context()
-	ready, err := setup.Auth(ctx, s, p)
-	if err != nil || !ready {
+	missing, err := setup.Auth(ctx, s, p)
+	if err != nil {
 		return err
 	}
-	r, err := setup.SSH(ctx, s, p)
+	r, err := setup.SSH(ctx, s, p, missing)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func newSetupSSHCmd(a *app.App, yes *bool) *cobra.Command {
 					s.Printf("\n")
 				}
 				s.Printf("%s (%s on %s)\n", p.Name, p.User, p.Host)
-				r, err := setup.SSH(cmd.Context(), s, p)
+				r, err := setup.SSH(cmd.Context(), s, p, nil)
 				if errors.Is(err, setup.ErrDeclined) {
 					s.Printf("\nAborted; nothing else was changed.\n")
 					return exitCode(1)

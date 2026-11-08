@@ -18,6 +18,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/gh"
 	"github.com/moonlink-cli/moonlink/internal/project"
 )
 
@@ -38,11 +39,7 @@ func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board
 	if err != nil {
 		return Board{}, err
 	}
-	prof, ok := cfg.ProfileFor(owner)
-	if !ok {
-		return Board{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(a.System))
-	}
-	auth, err := project.Auth(ctx, a, prof)
+	prof, auth, err := gh.AuthFor(ctx, a.System, cfg, owner)
 	if err != nil {
 		return Board{}, err
 	}
@@ -78,7 +75,7 @@ func Mine(it app.Item, user string) bool {
 	if it.Kind == app.KindPullRequest && strings.EqualFold(it.Author, user) {
 		return true
 	}
-	return slices.ContainsFunc(it.Assignees, func(a string) bool { return strings.EqualFold(a, user) })
+	return it.AssignedTo(user)
 }
 
 func matches(it app.Item, text string) bool {

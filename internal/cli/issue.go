@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,11 +54,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
 				return err
 			}
-			from := it.Status
-			if from == "" {
-				from = "No status"
-			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), from, opt.Name)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), it.StatusLabel(), opt.Name)
 			return err
 		},
 	}
@@ -73,7 +68,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 // the created issue, then fails with its URL.
 func newIssueCreateCmd(a *app.App) *cobra.Command {
 	var ref string
-	var n board.NewIssue
+	var n board.IssueDraft
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -95,9 +90,7 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if asJSON {
-				enc := json.NewEncoder(out)
-				enc.SetIndent("", "  ")
-				if jerr := enc.Encode(toListed(b, it)); jerr != nil {
+				if jerr := writeJSON(out, toListed(b, it)); jerr != nil {
 					return jerr
 				}
 			} else {
@@ -136,7 +129,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			if err != nil {
 				return err
 			}
-			items := b.Select(board.Query{Kind: kind, All: all})
+			items := b.Select(board.Query{Kind: kind, All: allScope(cmd, cfg, all)})
 			if asJSON {
 				return writeItemsJSON(cmd.OutOrStdout(), b, items)
 			}
@@ -156,7 +149,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
-	cmd.Flags().BoolVar(&all, "all", false, "include items not assigned to you")
+	addAllFlag(cmd, &all)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
 	_ = cmd.MarkFlagRequired("project")
 	return cmd
@@ -187,9 +180,7 @@ func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
 	for _, it := range items {
 		list = append(list, toListed(b, it))
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(list)
+	return writeJSON(w, list)
 }
 
 func toListed(b board.Board, it app.Item) listedItem {
@@ -217,4 +208,18 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// addAllFlag adds --all, which overrides the config's default_scope either
+// way (--all or --all=false).
+func addAllFlag(cmd *cobra.Command, all *bool) {
+	cmd.Flags().BoolVar(all, "all", false, "include items not assigned to you (default from the config's default_scope; --all=false shows only yours)")
+}
+
+// allScope is --all when given, else the config's default scope.
+func allScope(cmd *cobra.Command, cfg config.Config, all bool) bool {
+	if cmd.Flags().Changed("all") {
+		return all
+	}
+	return cfg.AllByDefault()
 }

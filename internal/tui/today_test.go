@@ -3,6 +3,7 @@ package tui_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,6 +117,38 @@ func TestChangingStatusInTodayMovesTheItemToItsNewGroup(t *testing.T) {
 		t.Fatalf("status changes = %+v, want %+v", got, want)
 	}
 	quitAndGolden(t, tm)
+}
+
+// todayBoardsWithContent are todayBoards whose items carry content IDs, so
+// assign and comment reach them on the fake GitHub.
+func todayBoardsWithContent() []app.Board {
+	boards := todayBoards()
+	for _, b := range boards {
+		for i := range b.Items {
+			b.Items[i].ContentID = "C_" + b.Items[i].ID
+		}
+	}
+	return boards
+}
+
+// a and c act on the highlighted Today row, whatever its project.
+func TestTodayAAssignsAndCCommentsOnTheHighlightedRow(t *testing.T) {
+	tm, _, gh := startToday(t, todayBoardsWithContent(), "Updated 09:00")
+	press(tm, "\tmjjja") // whole projects: #18, #7, #5, then bob's acme/web#30
+	waitFor(t, tm, "alice to acme/web#30")
+	press(tm, "kkcNice") // alice/notes#7, on another project
+	ctrlS(tm)
+	waitFor(t, tm, "issuecomment-1")
+
+	want := []string{"tok-alice AddAssignee C_PVTI_3 alice", `tok-alice AddComment C_PVTI_41 "Nice"`}
+	if got := gh.Mutations(); !slices.Equal(got, want) {
+		t.Errorf("mutations = %q, want %q", got, want)
+	}
+	tm.Type("q")
+	view := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content
+	if !strings.Contains(view, "1 comment") {
+		t.Errorf("the detail should count the new comment on alice/notes#7:\n%s", view)
+	}
 }
 
 func TestTodayShowsAProjectThatFailedToLoadAndTheRest(t *testing.T) {

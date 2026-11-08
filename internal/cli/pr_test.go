@@ -16,7 +16,7 @@ func TestPRListJSONShowsPullRequestsAuthoredByOrAssignedToTheProfileUser(t *test
 			Project: "acme/12", Author: "alice-acme", Assignees: []string{"alice-acme"},
 			Branches: []string{}, PullRequests: []string{}, URL: "https://github.com/acme/web/pull/21"},
 		{Key: "acme/web#22", Kind: "pull_request", Repo: "acme/web", Number: 22, Title: "Dark mode toggle", State: "open",
-			Status: "In Progress", Project: "acme/12", Author: "Alice-Acme", Assignees: []string{},
+			Status: "In Progress", Project: "acme/12", Author: "Alice-acme", Assignees: []string{},
 			Branches: []string{"30-dark-mode"}, PullRequests: []string{}, Draft: true, URL: "https://github.com/acme/web/pull/22"},
 		{Key: "acme/api#19", Kind: "pull_request", Repo: "acme/api", Number: 19, Title: "Cache search results", State: "merged",
 			Status: "Done", Project: "acme/12", Author: "bob", Assignees: []string{"alice-acme"},

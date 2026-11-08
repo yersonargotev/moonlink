@@ -72,10 +72,6 @@ func (o *OS) WriteFile(name string, data []byte, perm fs.FileMode) error {
 
 func (o *OS) MkdirAll(path string, perm fs.FileMode) error { return os.MkdirAll(path, perm) }
 
-func (o *OS) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return o.Exec(ctx, app.Command{Name: name, Args: args})
-}
-
 func (o *OS) Exec(ctx context.Context, c app.Command) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	if len(c.Env) > 0 {

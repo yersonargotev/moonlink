@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
@@ -40,14 +40,11 @@ func SSHConfigPath(sys app.System) string { return filepath.Join(sys.Home(), ".s
 // authentication and a signing key, and reachable through a Host alias in
 // ~/.ssh/config. An alias that already points to p's host with an existing
 // key (named <host>-<profile>, or using p's key file) is reused as is.
-func SSH(ctx context.Context, s *Session, p config.Profile) (SSHResult, error) {
+// missing are the required scopes p's gh account lacks (see Auth); without
+// the key scopes the upload is skipped and everything else still runs.
+func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (SSHResult, error) {
 	sys := s.App.System
-	cfgPath := SSHConfigPath(sys)
-	data, err := sys.ReadFile(cfgPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return SSHResult{}, err
-	}
-	r, existing, err := findAlias(s, string(data), p)
+	r, existing, err := FindSSH(sys, p)
 	if err != nil {
 		return SSHResult{}, err
 	}
@@ -55,18 +52,13 @@ func SSH(ctx context.Context, s *Session, p config.Profile) (SSHResult, error) {
 	if err := ensureKey(ctx, s, p, r.KeyPath, existing); err != nil {
 		return SSHResult{}, err
 	}
-	pubData, err := sys.ReadFile(r.PublicKeyPath)
-	if err != nil {
-		return SSHResult{}, fmt.Errorf("read public key: %w (recreate it with: ssh-keygen -y -f %s)", err, r.KeyPath)
-	}
-	r.PublicKey, err = normalizeKey(string(pubData))
-	if err != nil {
-		return SSHResult{}, fmt.Errorf("%s: %w", s.Tilde(r.PublicKeyPath), err)
+	if r.PublicKey, err = ReadPublicKey(sys, r); err != nil {
+		return SSHResult{}, err
 	}
 	if err := ensureAgent(ctx, s, r); err != nil {
 		return SSHResult{}, err
 	}
-	if err := ensureUploaded(ctx, s, p, r); err != nil {
+	if err := ensureUploaded(ctx, s, p, r, missing); err != nil {
 		return SSHResult{}, err
 	}
 
@@ -75,7 +67,7 @@ func SSH(ctx context.Context, s *Session, p config.Profile) (SSHResult, error) {
 		return r, nil
 	}
 	block := hostBlockText(sys.Platform(), r.Alias, p.Host, s.Tilde(r.KeyPath))
-	if _, err := s.Edit(cfgPath, 0o600, func(old string) (string, error) {
+	if _, err := s.Edit(SSHConfigPath(sys), 0o600, func(old string) (string, error) {
 		return insertHostBlock(old, block), nil
 	}); err != nil {
 		return SSHResult{}, err
@@ -86,8 +78,8 @@ func SSH(ctx context.Context, s *Session, p config.Profile) (SSHResult, error) {
 
 // findAlias picks the alias and key for p, reusing a matching ssh config
 // block when there is one.
-func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error) {
-	alias, keyPath := SSHAlias(p), SSHKeyPath(s.App.System, p)
+func findAlias(sys app.System, cfg string, p config.Profile) (SSHResult, bool, error) {
+	alias, keyPath := SSHAlias(p), SSHKeyPath(sys, p)
 	for _, b := range parseSSHConfig(cfg) {
 		named := b.hasPattern(alias)
 		if named && !strings.EqualFold(b.hostName(), p.Host) {
@@ -98,7 +90,7 @@ func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error
 		}
 		var files []string
 		for _, f := range b.identityFiles {
-			files = append(files, s.Untilde(f))
+			files = append(files, untilde(sys, f))
 		}
 		usesKey := false
 		for _, f := range files {
@@ -111,21 +103,27 @@ func findAlias(s *Session, cfg string, p config.Profile) (SSHResult, bool, error
 			return SSHResult{}, false, fmt.Errorf("ssh config Host %s has no IdentityFile; add one or remove the block", alias)
 		}
 		for _, f := range files {
-			if _, err := s.App.System.ReadFile(f); err == nil {
+			if _, err := sys.ReadFile(f); err == nil {
 				return SSHResult{Alias: b.alias(), KeyPath: f, PublicKeyPath: f + ".pub"}, true, nil
 			}
 		}
-		return SSHResult{}, false, fmt.Errorf("ssh config Host %s uses %s, which does not exist; restore the key or remove the block", b.alias(), s.Tilde(files[0]))
+		return SSHResult{}, false, fmt.Errorf("ssh config Host %s uses %s, which does not exist; restore the key or remove the block", b.alias(), Tilde(sys, files[0]))
 	}
 	return SSHResult{Alias: alias, KeyPath: keyPath, PublicKeyPath: keyPath + ".pub"}, false, nil
 }
 
+// ensureKey generates p's key unless keyPath exists. A generated key must
+// have a passphrase; an existing one without is reused with a warning.
 func ensureKey(ctx context.Context, s *Session, p config.Profile, keyPath string, reused bool) error {
 	sys := s.App.System
 	if _, err := sys.ReadFile(keyPath); err == nil {
 		detail := s.Tilde(keyPath)
 		if reused {
 			detail += " (from ssh config)"
+		}
+		if !HasPassphrase(ctx, sys, keyPath) {
+			s.Printf("  ! key: %s has no passphrase; add one with: ssh-keygen -p -f %s\n", detail, keyPath)
+			return nil
 		}
 		s.OK("key", detail)
 		return nil
@@ -138,7 +136,21 @@ func ensureKey(ctx context.Context, s *Session, p config.Profile, keyPath string
 		Args:        []string{"-t", "ed25519", "-C", p.User + "@" + p.Host, "-f", keyPath},
 		Interactive: true,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if !HasPassphrase(ctx, sys, keyPath) {
+		return fmt.Errorf("the new key %s has no passphrase; add one with `ssh-keygen -p -f %s` (or delete the key pair) and re-run moonlink setup", s.Tilde(keyPath), keyPath)
+	}
+	s.OK("key", s.Tilde(keyPath))
+	return nil
+}
+
+// HasPassphrase reports whether the private key at keyPath is protected:
+// ssh-keygen cannot read it with an empty passphrase.
+func HasPassphrase(ctx context.Context, sys app.System, keyPath string) bool {
+	_, err := sys.Exec(ctx, app.Command{Name: "ssh-keygen", Args: []string{"-y", "-P", "", "-f", keyPath}})
+	return err != nil
 }
 
 // ensureAgent loads the key into the agent unless `ssh-add -l` already
@@ -150,7 +162,7 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 	if err != nil {
 		return err
 	}
-	listed, _ := s.App.System.Run(ctx, "ssh-add", "-l") // exits non-zero when the agent is empty
+	listed, _ := s.App.System.Exec(ctx, app.Command{Name: "ssh-add", Args: []string{"-l"}}) // exits non-zero when the agent is empty
 	if strings.Contains(string(listed), fp) {
 		s.OK("agent", "key loaded")
 		return nil
@@ -179,8 +191,19 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 
 // ensureUploaded uploads the key with `gh ssh-key add` for each use it is
 // missing on p's account. gh acts on the token in its environment, so the
-// upload goes to p's account even when another account is active.
-func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult) error {
+// upload goes to p's account even when another account is active. It is
+// skipped, saying so, while missing includes a scope the upload needs.
+func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, missing []string) error {
+	var blocking []string
+	for _, scope := range []string{"admin:public_key", "admin:ssh_signing_key"} {
+		if slices.Contains(missing, scope) {
+			blocking = append(blocking, scope)
+		}
+	}
+	if len(blocking) > 0 {
+		s.Printf("  - GitHub keys: skipped until gh has %s; run the commands above, then re-run moonlink setup\n", strings.Join(blocking, ", "))
+		return nil
+	}
 	token, err := gh.Token(ctx, s.App.System, p.Host, p.User)
 	if err != nil {
 		return err
@@ -193,9 +216,10 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	if p.Host != config.DefaultHost {
 		env[1] = "GH_ENTERPRISE_TOKEN=" + token
 	}
-	for _, typ := range []app.SSHKeyType{app.SSHKeyAuthentication, app.SSHKeySigning} {
+	missingUses := MissingUploads(keys, r.PublicKey)
+	for _, typ := range keyUses {
 		what := fmt.Sprintf("GitHub %s key", typ)
-		if hasKey(keys, r.PublicKey, typ) {
+		if !slices.Contains(missingUses, typ) {
 			s.OK(what, "uploaded")
 			continue
 		}
@@ -211,6 +235,9 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	}
 	return nil
 }
+
+// keyUses are what GitHub must have p's key for.
+var keyUses = []app.SSHKeyType{app.SSHKeyAuthentication, app.SSHKeySigning}
 
 func hasKey(keys []app.SSHKey, pub string, typ app.SSHKeyType) bool {
 	for _, k := range keys {

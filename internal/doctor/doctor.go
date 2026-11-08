@@ -1,10 +1,14 @@
 // Package doctor runs MoonLink's read-only health checks per profile: gh
-// installed, account logged in, required scopes, and SSO per organization.
+// installed, account logged in, required scopes, SSO per organization, and
+// what `moonlink setup` prepares: the SSH key, its Host alias, the key on
+// GitHub for authentication and signing, git URL rewrites, and commit
+// signing. The SSH and git checks reuse setup's own detection (setup's
+// inspect.go), so doctor passes exactly when setup has nothing left to do.
 //
 // Doctor only reads: it runs `gh --version`, `gh auth status --json hosts`,
-// and `gh auth token -u <user> --hostname <host>`, plus read-only GitHub API
-// calls. Failed checks carry the exact commands that fix them. Setup shares
-// RefreshCommands and ends with a doctor Run.
+// and `gh auth token -u <user> --hostname <host>`, reads files, and makes
+// read-only GitHub API calls. Failed checks carry the exact commands that
+// fix them. Setup ends with a doctor Run.
 package doctor
 
 import (
@@ -16,6 +20,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/moonlink-cli/moonlink/internal/setup"
 )
 
 // Status is a check outcome.
@@ -33,6 +38,11 @@ const (
 	CheckLoggedIn    = "logged_in"
 	CheckScopes      = "scopes"
 	CheckSSO         = "sso"
+	CheckSSHKey      = "ssh_key"
+	CheckSSHAlias    = "ssh_alias"
+	CheckSSHUpload   = "ssh_upload"
+	CheckRewrites    = "git_rewrites"
+	CheckSigning     = "commit_signing"
 )
 
 // Check is one line of the report. Its JSON form is part of the stable
@@ -72,7 +82,8 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 	r := Report{OK: true}
 	for _, p := range cfg.Profiles {
 		pr := ProfileReport{Name: p.Name, Host: p.Host, User: p.User}
-		pr.Checks = checkProfile(ctx, a, p, version, versionErr, hosts, statusErr)
+		checks, auth := checkGH(ctx, a, p, version, versionErr, hosts, statusErr)
+		pr.Checks = append(checks, checkSetup(ctx, a, p, auth)...)
 		pr.OK = true
 		for _, c := range pr.Checks {
 			if c.Status == Fail {
@@ -85,23 +96,26 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 	return r
 }
 
-func checkProfile(ctx context.Context, a *app.App, p config.Profile, version string, versionErr error, hosts map[string][]gh.Account, statusErr error) []Check {
-	var checks []Check
-	skipRest := func(reason string) []Check {
+// checkGH checks gh and p's account on it. auth is p's GitHub identity,
+// nil unless p is logged in.
+func checkGH(ctx context.Context, a *app.App, p config.Profile, version string, versionErr error, hosts map[string][]gh.Account, statusErr error) (checks []Check, auth *app.Auth) {
+	skipRest := func(reason string) ([]Check, *app.Auth) {
 		checks = append(checks, Check{ID: CheckScopes, Status: Skip, Detail: reason})
 		for _, org := range p.Organizations {
 			checks = append(checks, Check{ID: CheckSSO, Org: org, Status: Skip, Detail: reason})
 		}
-		return checks
+		return checks, nil
 	}
 
 	switch {
 	case errors.Is(versionErr, gh.ErrNotInstalled):
-		checks = append(checks, Check{
-			ID: CheckGHInstalled, Status: Fail,
-			Detail: "gh not found on PATH; see https://cli.github.com for other platforms",
-			Fix:    []string{"brew install gh"},
-		})
+		c := Check{ID: CheckGHInstalled, Status: Fail, Detail: "gh not found on PATH; run moonlink setup, or install it yourself"}
+		if install, hint, ok := setup.GHInstall(a.System.Platform()); ok {
+			c.Fix = []string{install.String()}
+		} else {
+			c.Detail = "gh not found on PATH; " + hint
+		}
+		checks = append(checks, c)
 		checks = append(checks, Check{ID: CheckLoggedIn, Status: Skip, Detail: "gh is not installed"})
 		return skipRest("gh is not installed")
 	case versionErr != nil:
@@ -111,7 +125,7 @@ func checkProfile(ctx context.Context, a *app.App, p config.Profile, version str
 	}
 	checks = append(checks, Check{ID: CheckGHInstalled, Status: Pass, Detail: version})
 
-	login := loginCommand(p.Host)
+	login := gh.LoginCommand(p.Host).String()
 	if statusErr != nil {
 		checks = append(checks, Check{ID: CheckLoggedIn, Status: Fail, Detail: statusErr.Error()})
 		return skipRest("auth status unavailable")
@@ -144,17 +158,17 @@ func checkProfile(ctx context.Context, a *app.App, p config.Profile, version str
 		checks = append(checks, Check{
 			ID: CheckScopes, Status: Fail,
 			Detail: "missing " + strings.Join(missing, ", "),
-			Fix:    RefreshCommands(p, active, "-s", strings.Join(missing, ",")),
+			Fix:    gh.RefreshCommands(p.Host, p.User, active, "-s", strings.Join(missing, ",")),
 		})
 	} else {
 		checks = append(checks, Check{ID: CheckScopes, Status: Pass, Detail: strings.Join(gh.RequiredScopes, ", ")})
 	}
 
-	auth := app.Auth{Host: p.Host, Token: token}
+	auth = &app.Auth{Host: p.Host, Token: token}
 	for _, org := range p.Organizations {
-		checks = append(checks, checkSSO(ctx, a, auth, p, active, org))
+		checks = append(checks, checkSSO(ctx, a, *auth, p, active, org))
 	}
-	return checks
+	return checks, auth
 }
 
 func checkSSO(ctx context.Context, a *app.App, auth app.Auth, p config.Profile, active, org string) Check {
@@ -168,7 +182,7 @@ func checkSSO(ctx context.Context, a *app.App, auth app.Auth, p config.Profile, 
 	case access == app.OrgAccessSSORequired:
 		c.Status = Fail
 		c.Detail = fmt.Sprintf("token not authorized for SAML SSO; sign in at https://%s/orgs/%s/sso, then re-authorize gh", p.Host, org)
-		c.Fix = RefreshCommands(p, active)
+		c.Fix = gh.RefreshCommands(p.Host, p.User, active)
 	default:
 		c.Status, c.Detail = Fail, fmt.Sprintf("organization %s not found or not visible to %s", org, p.User)
 	}
@@ -189,22 +203,86 @@ func findAccount(accts []gh.Account, user string) (acct gh.Account, active strin
 	return acct, active, found
 }
 
-func loginCommand(host string) string {
-	return fmt.Sprintf("gh auth login -h %s -s %s", host, strings.Join(gh.RequiredScopes, ","))
+// checkSetup checks what `moonlink setup` prepares for p, with setup's own
+// read-only detection. Each failure is fixed by re-running setup for p.
+func checkSetup(ctx context.Context, a *app.App, p config.Profile, auth *app.Auth) []Check {
+	sys := a.System
+	fix := []string{"moonlink setup --profile " + p.Name}
+	fail := func(id, detail string) Check { return Check{ID: id, Status: Fail, Detail: detail, Fix: fix} }
+	pass := func(id, detail string) Check { return Check{ID: id, Status: Pass, Detail: detail} }
+	skip := func(id, reason string) Check { return Check{ID: id, Status: Skip, Detail: reason} }
+
+	r, aliased, err := setup.FindSSH(sys, p)
+	if err != nil {
+		return []Check{fail(CheckSSHKey, err.Error()), skip(CheckSSHAlias, "ssh config needs fixing"),
+			skip(CheckSSHUpload, "ssh config needs fixing"), skip(CheckRewrites, "ssh config needs fixing"),
+			skip(CheckSigning, "ssh config needs fixing")}
+	}
+	var checks []Check
+	_, keyErr := sys.ReadFile(r.KeyPath)
+	if keyErr == nil {
+		checks = append(checks, pass(CheckSSHKey, setup.Tilde(sys, r.KeyPath)))
+	} else {
+		checks = append(checks, fail(CheckSSHKey, "no key at "+setup.Tilde(sys, r.KeyPath)))
+	}
+	if aliased {
+		checks = append(checks, pass(CheckSSHAlias, "Host "+r.Alias))
+	} else {
+		checks = append(checks, fail(CheckSSHAlias, fmt.Sprintf("no Host alias for %s with the profile's key in %s", p.Host, setup.Tilde(sys, setup.SSHConfigPath(sys)))))
+	}
+	upload := Check{ID: CheckSSHUpload}
+	upload.Status, upload.Detail = checkUpload(ctx, a, r, keyErr == nil, auth)
+	if upload.Status == Fail {
+		upload.Fix = fix
+	}
+	checks = append(checks, upload)
+
+	if all, missing, err := setup.RewritePrefixes(sys, p, r.Alias); err != nil {
+		checks = append(checks, fail(CheckRewrites, err.Error()))
+	} else if len(missing) > 0 {
+		checks = append(checks, fail(CheckRewrites, "no insteadOf rule for "+strings.Join(missing, ", ")))
+	} else {
+		checks = append(checks, pass(CheckRewrites, strings.Join(all, ", ")+" via "+r.Alias))
+	}
+
+	if ok, err := setup.SigningConfigured(sys, p, r); err != nil {
+		checks = append(checks, fail(CheckSigning, err.Error()))
+	} else if !ok {
+		checks = append(checks, fail(CheckSigning, "SSH commit signing is not set up for "+p.Name+"'s repositories"))
+	} else {
+		checks = append(checks, pass(CheckSigning, "SSH key "+setup.Tilde(sys, r.PublicKeyPath)))
+	}
+	return checks
 }
 
-// RefreshCommands returns the commands that run `gh auth refresh` for p.
-// gh refreshes only the active account and MoonLink never switches
-// accounts itself, so for an inactive account the user is told to switch,
-// refresh, and switch back.
-func RefreshCommands(p config.Profile, active string, extra ...string) []string {
-	refresh := strings.TrimSpace(fmt.Sprintf("gh auth refresh -h %s %s", p.Host, strings.Join(extra, " ")))
-	if active == "" || strings.EqualFold(active, p.User) {
-		return []string{refresh}
+// checkUpload checks that GitHub has r's key for authentication and
+// signing on auth's account.
+func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists bool, auth *app.Auth) (Status, string) {
+	switch {
+	case !keyExists:
+		return Skip, "no key"
+	case auth == nil:
+		return Skip, "not logged in"
 	}
-	return []string{
-		fmt.Sprintf("gh auth switch -h %s -u %s", p.Host, p.User),
-		refresh,
-		fmt.Sprintf("gh auth switch -h %s -u %s", p.Host, active),
+	pub, err := setup.ReadPublicKey(a.System, r)
+	if err != nil {
+		return Fail, err.Error()
 	}
+	keys, err := a.GitHub.SSHKeys(ctx, *auth)
+	if err != nil {
+		return Fail, err.Error()
+	}
+	missing := setup.MissingUploads(keys, pub)
+	if len(missing) == 0 {
+		return Pass, "authentication and signing"
+	}
+	uses := make([]string, len(missing))
+	for i, m := range missing {
+		uses[i] = string(m)
+	}
+	article := "a"
+	if missing[0] == app.SSHKeyAuthentication {
+		article = "an"
+	}
+	return Fail, fmt.Sprintf("not uploaded as %s %s key", article, strings.Join(uses, " or "))
 }

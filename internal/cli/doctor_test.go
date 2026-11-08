@@ -56,6 +56,18 @@ func healthyMachine(t *testing.T) (*fake.System, *fake.GitHub) {
 	return sys, gh
 }
 
+// setUpMachine is healthyMachine after a full `moonlink setup --yes`: keys,
+// aliases, uploads, git rewrites, and signing are in place for both
+// profiles.
+func setUpMachine(t *testing.T) (*fake.System, *fake.GitHub) {
+	t.Helper()
+	m, a := newSetupMachine(t)
+	if code, out, errOut := runAppIn(t, a, "", "setup", "--yes"); code != 0 {
+		t.Fatalf("setup: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	return m.sys, m.gh
+}
+
 func authStatus(aliceScopes, acmeScopes string) string {
 	return `{"hosts":{"github.com":[
   {"active":true,"host":"github.com","login":"alice","scopes":"` + aliceScopes + `","state":"success","tokenSource":"keyring"},
@@ -90,7 +102,7 @@ func doctorJSON(t *testing.T, a *app.App) (int, jsonReport) {
 }
 
 func TestDoctorJSONPassesHealthyProfilesOnSameHost(t *testing.T) {
-	sys, gh := healthyMachine(t)
+	sys, gh := setUpMachine(t)
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
 	code, r := doctorJSON(t, a)
@@ -110,11 +122,21 @@ func TestDoctorJSONPassesHealthyProfilesOnSameHost(t *testing.T) {
 		{"personal", "logged_in", "", "pass"},
 		{"personal", "scopes", "", "pass"},
 		{"personal", "sso", "alice-labs", "pass"},
+		{"personal", "ssh_key", "", "pass"},
+		{"personal", "ssh_alias", "", "pass"},
+		{"personal", "ssh_upload", "", "pass"},
+		{"personal", "git_rewrites", "", "pass"},
+		{"personal", "commit_signing", "", "pass"},
 		{"work", "gh_installed", "", "pass"},
 		{"work", "logged_in", "", "pass"},
 		{"work", "scopes", "", "pass"},
 		{"work", "sso", "acme", "pass"},
 		{"work", "sso", "acme-oss", "pass"},
+		{"work", "ssh_key", "", "pass"},
+		{"work", "ssh_alias", "", "pass"},
+		{"work", "ssh_upload", "", "pass"},
+		{"work", "git_rewrites", "", "pass"},
+		{"work", "commit_signing", "", "pass"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks =\n%v\nwant\n%v", got, want)
@@ -140,29 +162,43 @@ func TestDoctorWithoutConfigExplainsWhereToCreateIt(t *testing.T) {
 	}
 }
 
-func TestDoctorReportsMissingGhWithInstallCommand(t *testing.T) {
-	sys, gh := healthyMachine(t)
-	sys.Respond("gh --version", fake.Response{Err: fmt.Errorf("gh --version: %w", exec.ErrNotFound)})
-	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
-
-	code, out, _ := runApp(t, a, "doctor")
-
-	if code == 0 {
-		t.Fatal("exit code 0, want non-zero")
-	}
-	for _, want := range []string{
-		"personal (alice on github.com)",
-		"✗ gh installed",
-		"run: brew install gh",
-		"- logged in",
-		"- SSO acme",
+// The install hint matches what setup would run on the platform: Homebrew
+// on macOS, winget on Windows, and the install docs on Linux.
+func TestDoctorReportsMissingGhWithInstallCommandPerOS(t *testing.T) {
+	for _, tc := range []struct{ platform, want, notWant string }{
+		{"darwin", "run: brew install gh", "winget"},
+		{"windows", "run: winget install --id GitHub.cli --exact --source winget", "brew"},
+		{"linux", "https://github.com/cli/cli/blob/trunk/docs/install_linux.md", "install gh\n"},
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("stdout missing %q:\n%s", want, out)
-		}
-	}
-	if got := sys.Commands(); len(got) != 1 {
-		t.Errorf("ran %v, want only gh --version", got)
+		t.Run(tc.platform, func(t *testing.T) {
+			sys, gh := healthyMachine(t)
+			sys.SetPlatform(tc.platform)
+			sys.Respond("gh --version", fake.Response{Err: fmt.Errorf("gh --version: %w", exec.ErrNotFound)})
+			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+			code, out, _ := runApp(t, a, "doctor")
+
+			if code == 0 {
+				t.Fatal("exit code 0, want non-zero")
+			}
+			for _, want := range []string{
+				"personal (alice on github.com)",
+				"✗ gh installed",
+				tc.want,
+				"- logged in",
+				"- SSO acme",
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout missing %q:\n%s", want, out)
+				}
+			}
+			if strings.Contains(out, tc.notWant) {
+				t.Errorf("stdout should not mention %q on %s:\n%s", tc.notWant, tc.platform, out)
+			}
+			if got := sys.Commands(); len(got) != 1 {
+				t.Errorf("ran %v, want only gh --version", got)
+			}
+		})
 	}
 }
 
@@ -180,7 +216,7 @@ func TestDoctorReportsLoggedOutAccountAndUnauthorizedSSO(t *testing.T) {
 	}
 	for _, want := range []string{
 		"✗ logged in: alice is not logged in to github.com",
-		"run: gh auth login -h github.com -s repo,read:org,project,admin:public_key,admin:ssh_signing_key",
+		"run: gh auth login -h github.com -p ssh --skip-ssh-key -w -s repo,read:org,project,admin:public_key,admin:ssh_signing_key",
 		"✓ SSO acme: authorized",
 		"✗ SSO acme-oss: token not authorized for SAML SSO; sign in at https://github.com/orgs/acme-oss/sso",
 		"run: gh auth refresh -h github.com\n",
@@ -193,7 +229,7 @@ func TestDoctorReportsLoggedOutAccountAndUnauthorizedSSO(t *testing.T) {
 }
 
 func TestDoctorPrintsChecklistPerProfile(t *testing.T) {
-	sys, gh := healthyMachine(t)
+	sys, gh := setUpMachine(t)
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
 	code, out, errOut := runApp(t, a, "doctor")
@@ -206,6 +242,11 @@ func TestDoctorPrintsChecklistPerProfile(t *testing.T) {
   ✓ logged in: alice on github.com
   ✓ scopes: repo, read:org, project, admin:public_key, admin:ssh_signing_key
   ✓ SSO alice-labs: authorized
+  ✓ SSH key: ~/.ssh/id_ed25519_personal
+  ✓ SSH alias: Host github.com-personal
+  ✓ key on GitHub: authentication and signing
+  ✓ git rewrites: git@github.com:alice-labs/, git@github.com:alice/ via github.com-personal
+  ✓ commit signing: SSH key ~/.ssh/id_ed25519_personal.pub
 
 work (alice-acme on github.com)
   ✓ gh installed: gh version 2.103.3 (2026-10-20)
@@ -213,6 +254,11 @@ work (alice-acme on github.com)
   ✓ scopes: repo, read:org, project, admin:public_key, admin:ssh_signing_key
   ✓ SSO acme: authorized
   ✓ SSO acme-oss: authorized
+  ✓ SSH key: ~/.ssh/id_ed25519_work
+  ✓ SSH alias: Host github.com-work
+  ✓ key on GitHub: authentication and signing
+  ✓ git rewrites: git@github.com:acme/, git@github.com:acme-oss/, git@github.com:alice-acme/ via github.com-work
+  ✓ commit signing: SSH key ~/.ssh/id_ed25519_work.pub
 
 All checks passed.
 `
@@ -291,5 +337,57 @@ func TestDoctorReportsMissingScopesWithFixForActiveAndInactiveAccounts(t *testin
 	}
 	if work.ID != "scopes" || work.Status != "fail" || !slices.Equal(work.Fix, wantWork) {
 		t.Errorf("inactive account scopes check = %+v, want fail with fix %q", work, wantWork)
+	}
+}
+
+// On a machine where setup never ran, doctor reports each missing SSH and
+// git piece with `moonlink setup` as the fix, and skips the upload check
+// that needs the key.
+func TestDoctorReportsMissingSSHAndGitSetup(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+	before := snapshot(t, sys.Home())
+
+	code, r := doctorJSON(t, a)
+
+	if code == 0 || r.OK {
+		t.Fatalf("code=%d ok=%v, want failure", code, r.OK)
+	}
+	type row struct{ id, status, fix string }
+	var got []row
+	for _, c := range r.Profiles[1].Checks[5:] {
+		got = append(got, row{c.ID, c.Status, strings.Join(c.Fix, "; ")})
+	}
+	fix := "moonlink setup --profile work"
+	want := []row{
+		{"ssh_key", "fail", fix},
+		{"ssh_alias", "fail", fix},
+		{"ssh_upload", "skip", ""},
+		{"git_rewrites", "fail", fix},
+		{"commit_signing", "fail", fix},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("work's SSH and git checks =\n%v\nwant\n%v", got, want)
+	}
+	if after := snapshot(t, sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("doctor changed the home")
+	}
+}
+
+// A key uploaded only for authentication fails the upload check, naming the
+// missing use.
+func TestDoctorReportsAKeyMissingAsSigningKey(t *testing.T) {
+	sys, _ := setUpMachine(t)
+	gh := fake.NewGitHub() // a fresh account state: only the work key, for authentication
+	gh.SetOrgAccess("github.com", "tok-alice", "alice-labs", app.OrgAccessOK)
+	gh.SetOrgAccess("github.com", "tok-acme", "acme", app.OrgAccessOK)
+	gh.SetOrgAccess("github.com", "tok-acme", "acme-oss", app.OrgAccessOK)
+	gh.AddSSHKey("github.com", "tok-acme", app.SSHKey{Key: workPub, Type: app.SSHKeyAuthentication})
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, _ := runApp(t, a, "doctor")
+
+	if code == 0 || !strings.Contains(out, "✗ key on GitHub: not uploaded as a signing key\n      run: moonlink setup --profile work\n") {
+		t.Fatalf("exit %d, stdout:\n%s", code, out)
 	}
 }
