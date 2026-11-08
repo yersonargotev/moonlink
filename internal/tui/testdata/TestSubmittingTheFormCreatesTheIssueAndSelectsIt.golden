@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 3/5] ┃
+│ acme                     │┃   #18   Fix login                              acme/web  In Progress ┃
+│ ›● Roadmap #12           │┃   #2    Login audit log                        acme/api  Done        ┃
+│    Platform with a titl… │┃ › #100  Cache tokens                           acme/web  In Progress ┃
+│ alice                    │┃                                                                      ┃
+│    Reading list #4       │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Cache tokens                                                         │
+│                          ││ acme/web#100 · open · In Progress                                    │
+│                          ││ Project    acme/12 Roadmap                                           │
+│                          ││ Repo       acme/web                                                  │
+│                          ││ Assignees  alice                                                     │
+│                          ││ Branch     —                                                         │
+│                          ││ PRs        —                                                         │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Created acme/web#100 https://github.com/acme/web/issues/100                                         
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

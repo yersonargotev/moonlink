@@ -12,6 +12,8 @@
 // kind through board.Select, with a mine/all scope (`m`), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below, and `o` to open the highlighted item through app.System.
+//
+// `n` opens the new issue form (create.go) for the current project.
 package tui
 
 import (
@@ -97,6 +99,8 @@ type Model struct {
 	filter    textinput.Model // its value filters item tabs
 	filtering bool            // keys go to the filter
 	sel       [3]int          // highlighted row per tab
+
+	form *createForm // new issue form, while open (create.go)
 }
 
 // New builds the root model from the wired app, reading pinned projects
@@ -162,12 +166,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.board = &msg.board
 			}
 		}
+	case createdMsg:
+		return m.created(msg), nil
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
 			m.status = fmt.Sprintf("Could not open %s: %v", msg.url, msg.err)
 		}
 	case tea.KeyPressMsg:
+		if m.form != nil {
+			return m.updateCreate(msg)
+		}
 		if m.filtering {
 			return m.updateFilter(msg)
 		}
@@ -213,6 +222,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
+	case key.Matches(msg, m.keys.New):
+		return m.openCreate()
 	case key.Matches(msg, m.keys.Open):
 		if it, ok := m.highlighted(); ok {
 			return m, m.open(it.URL)
@@ -271,9 +282,12 @@ func (m Model) View() tea.View {
 		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
 			Render(m.viewSidebar(sidebarWidth - 4))
 		var main string
-		if tabs[m.tab].kind != "" {
+		switch {
+		case m.form != nil:
+			main = m.viewCreate(listWidth, bodyHeight)
+		case tabs[m.tab].kind != "":
 			main = m.viewItemTab(listWidth, bodyHeight)
-		} else {
+		default:
 			main = m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
 				Render(heading.Render(ansi.Truncate(m.title(), listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
 		}
