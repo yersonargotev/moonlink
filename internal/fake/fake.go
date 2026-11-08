@@ -51,6 +51,7 @@ type GitHub struct {
 	orgAccess map[orgKey]app.OrgAccess
 	projects  map[orgKey][]app.Project
 	errs      map[orgKey]error
+	boards    map[boardKey]app.Board
 }
 
 type orgKey struct{ host, token, org string }
@@ -61,6 +62,7 @@ func NewGitHub() *GitHub {
 		orgAccess: map[orgKey]app.OrgAccess{},
 		projects:  map[orgKey][]app.Project{},
 		errs:      map[orgKey]error{},
+		boards:    map[boardKey]app.Board{},
 	}
 }
 
@@ -109,6 +111,30 @@ func (g *GitHub) Projects(_ context.Context, auth app.Auth, owner string) ([]app
 		return nil, fmt.Errorf("fake: no owner %q on %s visible to this token", owner, auth.Host)
 	}
 	return slices.Clone(ps), nil
+}
+
+type boardKey struct {
+	host, token, owner string
+	number             int
+}
+
+// SetBoard scripts the board b (keyed by b.Project's owner and number) as
+// seen by token on host. Unscripted boards fail as not found.
+func (g *GitHub) SetBoard(host, token string, b app.Board) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.boards[boardKey{host, token, b.Project.Owner, b.Project.Number}] = b
+}
+
+func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	b, ok := g.boards[boardKey{auth.Host, auth.Token, owner, number}]
+	if !ok {
+		return app.Board{}, fmt.Errorf("fake: project %s/%d not found on %s for this token", owner, number, auth.Host)
+	}
+	b.Items = slices.Clone(b.Items)
+	return b, nil
 }
 
 // Command is one external command recorded by System.

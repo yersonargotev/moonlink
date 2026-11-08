@@ -1,0 +1,104 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/config"
+)
+
+func newIssueCmd(a *app.App) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "issue",
+		Short: "List and manage a project's issues",
+		Args:  cobra.NoArgs,
+	}
+	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the project's issues assigned to you (or all with --all)"))
+	return cmd
+}
+
+// newItemListCmd is `<kind> list --project <owner>/<n> [--all] [--json]`,
+// shared by the issue and pull request commands.
+func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
+	var ref string
+	var all, asJSON bool
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			b, err := board.Load(cmd.Context(), a, cfg, ref)
+			if err != nil {
+				return err
+			}
+			items := b.Select(board.Query{Kind: kind, All: all})
+			if asJSON {
+				return writeItemsJSON(cmd.OutOrStdout(), b, items)
+			}
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
+			for _, it := range items {
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Key(), it.Title, it.Status)
+			}
+			return tw.Flush()
+		},
+	}
+	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	cmd.Flags().BoolVar(&all, "all", false, "include items not assigned to you")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
+	_ = cmd.MarkFlagRequired("project")
+	return cmd
+}
+
+// listedItem is the stable `<kind> list --json` schema. Slices are never
+// null.
+type listedItem struct {
+	Key          string   `json:"key"`
+	Kind         string   `json:"kind"`
+	Repo         string   `json:"repo"`
+	Number       int      `json:"number"`
+	Title        string   `json:"title"`
+	State        string   `json:"state"`
+	Status       string   `json:"status"`
+	Project      string   `json:"project"`
+	Author       string   `json:"author"`
+	Assignees    []string `json:"assignees"`
+	Branches     []string `json:"branches"`
+	PullRequests []string `json:"pullRequests"`
+	URL          string   `json:"url"`
+}
+
+func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
+	list := make([]listedItem, 0, len(items))
+	for _, it := range items {
+		prs := make([]string, 0, len(it.PullRequests))
+		for _, p := range it.PullRequests {
+			prs = append(prs, p.Key())
+		}
+		list = append(list, listedItem{
+			Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
+			State: string(it.State), Status: it.Status, Project: b.Ref(), Author: it.Author,
+			Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs, URL: it.URL,
+		})
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(list)
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

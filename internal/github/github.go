@@ -137,3 +137,187 @@ func (c *Client) Projects(ctx context.Context, auth app.Auth, owner string) ([]a
 		vars["after"] = o.ProjectsV2.PageInfo.EndCursor
 	}
 }
+
+const boardQuery = `query($login: String!, $number: Int!, $after: String) {
+  repositoryOwner(login: $login) {
+    login
+    ... on ProjectV2Owner {
+      projectV2(number: $number) {
+        id number title url closed
+        status: field(name: "Status") {
+          ... on ProjectV2SingleSelectField { id options { id name } }
+        }
+        items(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id type isArchived
+            status: fieldValueByName(name: "Status") {
+              ... on ProjectV2ItemFieldSingleSelectValue { optionId name }
+            }
+            content {
+              __typename
+              ... on Issue {
+                id number title url state closedAt updatedAt
+                repository { nameWithOwner }
+                author { login }
+                assignees(first: 20) { nodes { login } }
+                comments { totalCount }
+                linkedBranches(first: 5) { nodes { ref { name } } }
+                closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+              }
+              ... on PullRequest {
+                id number title url state isDraft mergedAt closedAt updatedAt headRefName reviewDecision
+                repository { nameWithOwner }
+                author { login }
+                assignees(first: 20) { nodes { login } }
+                comments { totalCount }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
+
+type boardResponse struct {
+	RepositoryOwner *struct {
+		Login     string
+		ProjectV2 *struct {
+			ID     string
+			Number int
+			Title  string
+			URL    string
+			Closed bool
+			Status *struct {
+				ID      string
+				Options []app.StatusOption
+			}
+			Items struct {
+				PageInfo struct {
+					HasNextPage bool
+					EndCursor   string
+				}
+				Nodes []struct {
+					ID         string
+					IsArchived bool
+					Status     *struct{ OptionID, Name string }
+					Content    *boardContent
+				}
+			}
+		}
+	}
+}
+
+// boardContent is the union of the Issue and PullRequest fields queried.
+type boardContent struct {
+	Typename       string `json:"__typename"`
+	ID             string
+	Number         int
+	Title          string
+	URL            string
+	State          string
+	IsDraft        bool
+	MergedAt       time.Time
+	ClosedAt       time.Time
+	UpdatedAt      time.Time
+	HeadRefName    string
+	ReviewDecision string
+	Repository     struct{ NameWithOwner string }
+	Author         *struct{ Login string }
+	Assignees      struct{ Nodes []struct{ Login string } }
+	Comments       struct{ TotalCount int }
+	LinkedBranches struct {
+		Nodes []struct{ Ref *struct{ Name string } }
+	}
+	ClosedByPullRequestsReferences struct {
+		Nodes []struct {
+			Number     int
+			URL        string
+			Repository struct{ NameWithOwner string }
+		}
+	}
+}
+
+// Board pages through the project's items. Project fields repeat on every
+// page; the first page's are kept.
+func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return app.Board{}, err
+	}
+	var b app.Board
+	vars := map[string]any{"login": owner, "number": number, "after": nil}
+	for page := 0; ; page++ {
+		var resp boardResponse
+		if err := gql.DoWithContext(ctx, boardQuery, vars, &resp); err != nil {
+			return app.Board{}, err
+		}
+		o := resp.RepositoryOwner
+		if o == nil || o.ProjectV2 == nil {
+			return app.Board{}, fmt.Errorf("project %s/%d not found on %s", owner, number, auth.Host)
+		}
+		p := o.ProjectV2
+		if page == 0 {
+			b.Project = app.Project{ID: p.ID, Owner: o.Login, Number: p.Number, Title: p.Title, URL: p.URL, Closed: p.Closed}
+			if p.Status != nil {
+				b.Status = app.StatusField{ID: p.Status.ID, Options: p.Status.Options}
+			}
+		}
+		for _, n := range p.Items.Nodes {
+			if n.IsArchived || n.Content == nil {
+				continue
+			}
+			it, ok := toItem(n.Content)
+			if !ok {
+				continue
+			}
+			it.ID = n.ID
+			if n.Status != nil {
+				it.Status, it.StatusOptionID = n.Status.Name, n.Status.OptionID
+			}
+			b.Items = append(b.Items, it)
+		}
+		if !p.Items.PageInfo.HasNextPage {
+			return b, nil
+		}
+		vars["after"] = p.Items.PageInfo.EndCursor
+	}
+}
+
+// toItem converts issue or pull request content; anything else (draft
+// issues, redacted items) reports false.
+func toItem(ct *boardContent) (app.Item, bool) {
+	it := app.Item{
+		ContentID: ct.ID, Repo: ct.Repository.NameWithOwner, Number: ct.Number,
+		Title: ct.Title, URL: ct.URL, State: app.ItemState(strings.ToLower(ct.State)),
+		Comments: ct.Comments.TotalCount, ClosedAt: ct.ClosedAt, UpdatedAt: ct.UpdatedAt,
+	}
+	switch ct.Typename {
+	case "Issue":
+		it.Kind = app.KindIssue
+		for _, br := range ct.LinkedBranches.Nodes {
+			if br.Ref != nil {
+				it.Branches = append(it.Branches, br.Ref.Name)
+			}
+		}
+		for _, pr := range ct.ClosedByPullRequestsReferences.Nodes {
+			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repository.NameWithOwner, Number: pr.Number, URL: pr.URL})
+		}
+	case "PullRequest":
+		it.Kind = app.KindPullRequest
+		it.Draft, it.MergedAt, it.ReviewDecision = ct.IsDraft, ct.MergedAt, ct.ReviewDecision
+		if ct.HeadRefName != "" {
+			it.Branches = []string{ct.HeadRefName}
+		}
+	default:
+		return app.Item{}, false
+	}
+	if ct.Author != nil {
+		it.Author = ct.Author.Login
+	}
+	for _, a := range ct.Assignees.Nodes {
+		it.Assignees = append(it.Assignees, a.Login)
+	}
+	return it, true
+}

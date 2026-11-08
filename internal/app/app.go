@@ -23,6 +23,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"time"
 )
@@ -42,7 +43,87 @@ type GitHub interface {
 	// Projects lists every Project (v2) owned by owner, an organization or
 	// user login, that auth can read, including closed ones.
 	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
+	// Board fetches project owner/number with its Status field and every
+	// non-archived issue and pull request item, in project order. Draft
+	// issues and redacted items are left out.
+	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
 }
+
+// Board is a project with its Status field and its items: everything the
+// Issues, PRs, and Today views and the item mutations need.
+type Board struct {
+	Project Project
+	Status  StatusField // zero when the project has no "Status" single-select field
+	Items   []Item
+}
+
+// StatusField is a project's "Status" single-select field.
+type StatusField struct {
+	ID      string // field node ID (PVTSSF_...), needed by mutations
+	Options []StatusOption
+}
+
+// StatusOption is one choice of a StatusField. ID is a short option ID,
+// not a node ID.
+type StatusOption struct {
+	ID   string
+	Name string
+}
+
+// ItemKind tells issues and pull requests apart.
+type ItemKind string
+
+const (
+	KindIssue       ItemKind = "issue"
+	KindPullRequest ItemKind = "pull_request"
+)
+
+// ItemState is an item's lifecycle state on GitHub (not its project Status).
+type ItemState string
+
+const (
+	StateOpen   ItemState = "open"
+	StateClosed ItemState = "closed"
+	StateMerged ItemState = "merged" // pull requests only
+)
+
+// Item is an issue or pull request in a project. Repo and Number identify
+// its content; ID and ContentID are the node IDs mutations need.
+type Item struct {
+	ID             string // project item node ID (PVTI_...)
+	ContentID      string // issue or pull request node ID (I_... / PR_...)
+	Kind           ItemKind
+	Repo           string // "<owner>/<name>"
+	Number         int
+	Title          string
+	URL            string
+	State          ItemState
+	Draft          bool   // pull requests only
+	ReviewDecision string // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
+	Status         string // project Status option name; "" when unset
+	StatusOptionID string
+	Author         string
+	Assignees      []string
+	Comments       int
+	Branches       []string  // linked branches (issues) or the head branch (pull requests)
+	PullRequests   []PullRef // pull requests that close the issue
+	ClosedAt       time.Time // zero when open
+	MergedAt       time.Time // zero unless merged
+	UpdatedAt      time.Time
+}
+
+// Key is the item's "<owner>/<repo>#<number>".
+func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }
+
+// PullRef points at a pull request linked to an issue.
+type PullRef struct {
+	Repo   string
+	Number int
+	URL    string
+}
+
+// Key is the pull request's "<owner>/<repo>#<number>".
+func (p PullRef) Key() string { return fmt.Sprintf("%s#%d", p.Repo, p.Number) }
 
 // Project is a GitHub Project (v2), owned by an organization or a user.
 // Owner and Number identify it on its host.
