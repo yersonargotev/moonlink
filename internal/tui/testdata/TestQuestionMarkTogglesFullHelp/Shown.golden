@@ -1,7 +1,6 @@
  [ Issues ]  PRs    Today                                                                           
                                                                                                     
                                                                                                     
-                                                                                                    
          ╭────────────────────────────────────────────────────────────────────────────────╮         
          │ Keys                                                                           │         
          │                                                                                │         
@@ -9,6 +8,7 @@
          │ j/↓   down             esc clear filter       2 pull requests    ? toggle help │         
          │ enter select/detail    m   mine/all           3 today            q quit        │         
          │ tab   sidebar/list     o   open in browser                                     │         
+         │                        y   copy link                                           │         
          │                        s   change status                                       │         
          │                        n   new issue                                           │         
          │                        a   assign me                                           │         

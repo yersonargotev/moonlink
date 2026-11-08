@@ -86,7 +86,7 @@ scripts/moonlink-verify cli <label> -- <moonlink args...>
 
 Each call records `<label>.cmd`, `.stdout`, `.stderr`, and `.exit` in the evidence dir. It also echoes stdout and stderr, and exits with MoonLink's exit code. stdin is `/dev/null`.
 
-TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`, 120x40):
+TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`, 120x40, `set-clipboard on`). `tui start --ssh` launches it with `SSH_CONNECTION` set, so copying takes the OSC 52 path:
 
 ```sh
 scripts/moonlink-verify tui start
@@ -95,6 +95,7 @@ scripts/moonlink-verify tui keys Tab m                         # tmux key names:
 scripts/moonlink-verify tui click 40 4                         # left-click a cell (0-based col and row, as in a capture)
 scripts/moonlink-verify tui wheel down 40 10                   # turn the wheel (up or down) over a cell
 scripts/moonlink-verify tui capture <label>                    # <label>.txt plain, <label>.ansi with colors
+scripts/moonlink-verify tui clipboard                          # what the TUI last sent with OSC 52 (newest tmux buffer)
 scripts/moonlink-verify tui stop
 ```
 
@@ -150,7 +151,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `tui start|keys|click|wheel|wait|capture|stop`, `config clear`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop`, `config clear`, and `cleanup`.
 
 ## Maintenance
 

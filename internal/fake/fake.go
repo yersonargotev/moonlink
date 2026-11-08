@@ -533,6 +533,8 @@ type System struct {
 	commands  []Command
 	responses map[string]Response
 	opened    []string
+	copied    []string
+	copyErr   error
 }
 
 // NewSystem returns a System rooted at home, on platform "linux".
@@ -639,6 +641,32 @@ func (s *System) Opened() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.opened)
+}
+
+// CopyToClipboard records text, or fails with the error set by
+// FailClipboard.
+func (s *System) CopyToClipboard(text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.copyErr != nil {
+		return s.copyErr
+	}
+	s.copied = append(s.copied, text)
+	return nil
+}
+
+// FailClipboard makes CopyToClipboard fail with err (nil restores it).
+func (s *System) FailClipboard(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.copyErr = err
+}
+
+// Copied returns every text CopyToClipboard copied, in order.
+func (s *System) Copied() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.copied)
 }
 
 // Commands returns every command run so far, in order.

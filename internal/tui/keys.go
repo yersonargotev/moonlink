@@ -13,6 +13,7 @@ type keyMap struct {
 	Clear   key.Binding
 	Scope   key.Binding
 	Open    key.Binding
+	Copy    key.Binding
 	Refresh key.Binding
 	Status  key.Binding
 	New     key.Binding
@@ -35,6 +36,7 @@ func defaultKeyMap() keyMap {
 		Clear:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),
 		Scope:   key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "mine/all")),
 		Open:    key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open in browser")),
+		Copy:    key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy link")),
 		Refresh: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		Status:  key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "change status")),
 		New:     key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new issue")),
@@ -50,14 +52,14 @@ func defaultKeyMap() keyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Focus, k.Filter, k.Scope, k.Open, k.Help, k.Quit}
+	return []key.Binding{k.Filter, k.Scope, k.Open, k.Copy, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap. Each inner slice is one column.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Select, k.Focus},
-		{k.Filter, k.Clear, k.Scope, k.Open, k.Status, k.New, k.Assign, k.Comment},
+		{k.Filter, k.Clear, k.Scope, k.Open, k.Copy, k.Status, k.New, k.Assign, k.Comment},
 		{k.Issues, k.PRs, k.Today},
 		{k.Refresh, k.Help, k.Quit},
 	}

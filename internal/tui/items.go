@@ -111,6 +111,8 @@ func (m Model) viewList(width, height int, c listContent) string {
 	detail := muted.Render("No item selected")
 	if m.picker != nil {
 		detail = m.viewPicker(inner)
+	} else if m.copying != nil {
+		detail = m.viewCopyMenu(inner)
 	} else if m.composing {
 		detail = m.viewComposer(inner)
 	} else if r, ok := m.highlighted(); ok {
