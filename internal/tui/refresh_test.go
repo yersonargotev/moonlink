@@ -29,8 +29,7 @@ func TestStartsFromTheCachedSnapshotWhileRefreshing(t *testing.T) {
 
 	gh := fake.NewGitHub()
 	t.Cleanup(gh.HoldBoards())
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	press(tm, "\r")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Fix login")
 	quitAndGolden(t, tm)
 }
@@ -42,8 +41,7 @@ func TestCorruptCacheIsIgnored(t *testing.T) {
 	gh := boardsGitHub()
 	release := gh.HoldBoards()
 	t.Cleanup(release)
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	press(tm, "\r")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Loading…")
 	release()
 	waitText(t, tm, "Updated 09:00")
@@ -61,8 +59,7 @@ func TestCacheInAnOlderFormatIsIgnored(t *testing.T) {
 	gh := boardsGitHub()
 	release := gh.HoldBoards()
 	t.Cleanup(release)
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	press(tm, "\r")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Loading…")
 	tm.Type("q")
 	fm := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second))
@@ -80,8 +77,6 @@ func TestRefreshFailureKeepsStaleDataUntilTheNextSuccess(t *testing.T) {
 		gh := fake.NewGitHub() // knows no boards: every load fails
 		tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 		waitText(t, tm, "Refresh failed")
-		press(tm, "\r")
-		waitText(t, tm, "Fix login")
 		return tm, gh
 	}
 	t.Run("Failed", func(t *testing.T) {
@@ -136,8 +131,6 @@ func TestRefreshesAutomaticallyAtTheConfiguredInterval(t *testing.T) {
 			b.Items[0].Title = "Fix login on Safari"
 			gh.SetBoard("github.com", "tok-alice", b)
 			clock.WaitTimers(t, 1)
-			press(tm, "\r")
-			waitText(t, tm, "Fix login")
 			clock.Advance(tc.every - time.Second)
 			if n := clock.Timers(); n != 1 {
 				t.Fatalf("refresh timer fired a second early (%d pending)", n)
@@ -156,9 +149,8 @@ func TestRRefreshesAndConcurrentRequestsCoalesce(t *testing.T) {
 	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(pinnedSystem(t, pinnedConfig)), fake.WithGitHub(gh)))
-	waitText(t, tm, "Refreshing…")
-	press(tm, "\rrrr")
 	waitText(t, tm, "Loading…")
+	press(tm, "rrr")
 	release()
 	waitText(t, tm, "Updated 09:00")
 	if got := gh.BoardCalls(); got != 3 {

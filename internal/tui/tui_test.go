@@ -132,15 +132,6 @@ func roadmapBoard() app.Board {
 	}
 }
 
-// waitLoaded waits until the selected project's items are shown, which the
-// list heading signals with its scope and count, e.g. "[mine 2/4]".
-func waitLoaded(t *testing.T, tm *teatest.TestModel) {
-	t.Helper()
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
-		return bytes.Contains(b, []byte("[mine ")) || bytes.Contains(b, []byte("[all "))
-	}, teatest.WithDuration(2*time.Second))
-}
-
 // ctrlCAndGolden is quitAndGolden for states where q would be typed into
 // the filter.
 func ctrlCAndGolden(t *testing.T, tm *teatest.TestModel) {
@@ -234,9 +225,19 @@ func TestJKAndEnterSelectTheCurrentProject(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startPinned(t)
 			press(tm, tc.keys)
-			waitLoaded(t, tm)
 			quitAndGolden(t, tm)
 		})
+	}
+}
+
+// On start the first pinned project in sidebar order is selected, so its
+// work shows without a key press.
+func TestStartSelectsTheFirstPinnedProject(t *testing.T) {
+	tm := startPinned(t)
+	tm.Type("q")
+	view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
+	if !strings.Contains(view, "Issues · acme/12 Roadmap") || !strings.Contains(view, "● Roadmap #12") {
+		t.Errorf("acme/12 should be the current project:\n%s", view)
 	}
 }
 
@@ -249,7 +250,6 @@ func TestTabMovesFocusBetweenSidebarAndList(t *testing.T) {
 	t.Run("SidebarKeysIgnoredWhileListFocused", func(t *testing.T) {
 		tm := startPinned(t)
 		press(tm, "\tj\r\tj\r")
-		waitLoaded(t, tm)
 		quitAndGolden(t, tm)
 	})
 }
@@ -257,7 +257,6 @@ func TestTabMovesFocusBetweenSidebarAndList(t *testing.T) {
 func TestSelectingAProjectListsIssuesAssignedToMeWithDetail(t *testing.T) {
 	tm, _ := startBoards(t)
 	press(tm, "\r")
-	waitLoaded(t, tm)
 	quitAndGolden(t, tm)
 }
 
@@ -269,7 +268,6 @@ func TestMTogglesBetweenMineAndWholeProject(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
 			press(tm, "\r")
-			waitLoaded(t, tm)
 			press(tm, tc.keys)
 			quitAndGolden(t, tm)
 		})
@@ -286,7 +284,6 @@ func TestSlashFiltersLiveAndEscClears(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
 			press(tm, "\r\t")
-			waitLoaded(t, tm)
 			press(tm, tc.keys)
 			ctrlCAndGolden(t, tm)
 		})
@@ -302,7 +299,6 @@ func TestJKMoveTheHighlightAndTheDetailFollows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
 			press(tm, "\r\t")
-			waitLoaded(t, tm)
 			press(tm, tc.keys)
 			quitAndGolden(t, tm)
 		})
@@ -312,7 +308,6 @@ func TestJKMoveTheHighlightAndTheDetailFollows(t *testing.T) {
 func TestOOpensTheHighlightedItemThroughTheSystemPort(t *testing.T) {
 	tm, sys := startBoards(t)
 	press(tm, "\r\t")
-	waitLoaded(t, tm)
 	press(tm, "mjo")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("Opened")) },
 		teatest.WithDuration(2*time.Second))
@@ -327,8 +322,7 @@ func TestBoardLoadFailureIsShownInTheList(t *testing.T) {
 	sys := fake.NewSystem(t.TempDir())
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedConfig)
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
-	tm := startApp(t, fake.NewApp(t, fake.WithSystem(sys)))
-	press(tm, "\r")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys)))
 	waitText(t, tm, "Error: load") // in the list; the status line says "Refresh failed"
 	quitAndGolden(t, tm)
 }
@@ -350,7 +344,6 @@ func TestItemListJSONMatchesTheItemTabs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, sys := startBoards(t)
 			press(tm, "\r")
-			waitLoaded(t, tm)
 			press(tm, tc.keys)
 			tm.Type("q")
 			view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
@@ -404,8 +397,6 @@ func TestCtrlCQuits(t *testing.T) {
 func TestDefaultScopeAllStartsTheListsOnTheWholeProject(t *testing.T) {
 	sys := pinnedSystem(t, pinnedConfig+"default_scope: all\n")
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(boardsGitHub())))
-	waitText(t, tm, "Updated 09:00")
-	press(tm, "\r")
 	waitText(t, tm, "[all 4/4]")
 	press(tm, "m")
 	tm.Type("q")

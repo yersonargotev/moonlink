@@ -6,7 +6,8 @@
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
 // border. In the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●) and shows its board.
+// highlighted pin the current project (●) and shows its board. On start the
+// first pin in sidebar order is the current project.
 //
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
@@ -154,6 +155,8 @@ func New(a *app.App) Model {
 	m.snap = m.base
 	if len(m.pins) > 0 { // Init starts the refresh
 		m.refreshing, m.gen = true, 1
+		m.current = 0 // the first pin in sidebar order, so work shows at once
+		m.syncBoard()
 	}
 	return m
 }
