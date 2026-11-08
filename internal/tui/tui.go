@@ -6,11 +6,17 @@
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
 // border. In the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●), which the tabs show.
+// highlighted pin the current project (●) and loads its board.
+//
+// Item tabs (tabs with a kind; see items.go) list the board's items of that
+// kind through board.Select, with a mine/all scope (`m`), a live text filter
+// (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
+// below, and `o` to open the highlighted item through app.System.
 package tui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,11 +24,13 @@ import (
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
 )
 
@@ -34,13 +42,16 @@ const (
 	tabToday
 )
 
+// tabs describes each tab. A tab with a kind is an item tab: it lists the
+// current board's items of that kind.
 var tabs = []struct {
 	title string
 	empty string
+	kind  app.ItemKind
 }{
-	tabIssues: {"Issues", "No issues"},
-	tabPRs:    {"PRs", "No pull requests"},
-	tabToday:  {"Today", "Nothing for today"},
+	tabIssues: {"Issues", "No issues", app.KindIssue},
+	tabPRs:    {"PRs", "No pull requests", ""},
+	tabToday:  {"Today", "Nothing for today", ""},
 }
 
 type focus int
@@ -70,17 +81,30 @@ type Model struct {
 	focus  focus
 	width  int
 	height int
+	status string // last action's outcome, shown above the help line
 
+	cfg     config.Config
 	pins    []config.Pin // grouped by owner
 	cfgErr  error        // config present but unreadable or invalid
 	cursor  int          // highlighted pin
 	current int          // index in pins of the current project, or -1
+
+	board   *board.Board // current project's board, once loaded
+	loading bool
+	loadErr error
+
+	all       bool            // whole project instead of the profile user's items
+	filter    textinput.Model // its value filters item tabs
+	filtering bool            // keys go to the filter
+	sel       [3]int          // highlighted row per tab
 }
 
 // New builds the root model from the wired app, reading pinned projects
 // from the config. A missing config just means no pins.
 func New(a *app.App) Model {
 	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1}
+	m.filter = textinput.New()
+	m.filter.Prompt = "/ "
 	cfg, err := config.Load(a.System)
 	var notFound *config.NotFoundError
 	switch {
@@ -88,6 +112,7 @@ func New(a *app.App) Model {
 	case err != nil:
 		m.cfgErr = err
 	default:
+		m.cfg = cfg
 		m.pins = slices.Clone(cfg.Pinned)
 		slices.SortStableFunc(m.pins, func(x, y config.Pin) int {
 			return cmp.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
@@ -98,35 +123,132 @@ func New(a *app.App) Model {
 
 func (m Model) Init() tea.Cmd { return nil }
 
+// boardMsg delivers the board loaded for project ref.
+type boardMsg struct {
+	ref   string
+	board board.Board
+	err   error
+}
+
+// openedMsg reports the outcome of opening url in the browser.
+type openedMsg struct {
+	url string
+	err error
+}
+
+func (m Model) loadBoard(ref string) tea.Cmd {
+	a, cfg := m.app, m.cfg
+	return func() tea.Msg {
+		b, err := board.Load(context.Background(), a, cfg, ref)
+		return boardMsg{ref: ref, board: b, err: err}
+	}
+}
+
+func (m Model) open(url string) tea.Cmd {
+	sys := m.app.System
+	return func() tea.Msg { return openedMsg{url: url, err: sys.OpenBrowser(url)} }
+}
+
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.help.SetWidth(msg.Width)
+	case boardMsg:
+		if m.current >= 0 && m.pins[m.current].Ref() == msg.ref {
+			m.loading = false
+			m.board, m.loadErr = nil, msg.err
+			if msg.err == nil {
+				m.board = &msg.board
+			}
+		}
+	case openedMsg:
+		m.status = "Opened " + msg.url
+		if msg.err != nil {
+			m.status = fmt.Sprintf("Could not open %s: %v", msg.url, msg.err)
+		}
 	case tea.KeyPressMsg:
-		inSidebar := m.focus == focusSidebar
-		switch {
-		case key.Matches(msg, m.keys.Quit):
-			return m, tea.Quit
-		case key.Matches(msg, m.keys.Help):
-			m.help.ShowAll = !m.help.ShowAll
-		case key.Matches(msg, m.keys.Issues):
-			m.tab = tabIssues
-		case key.Matches(msg, m.keys.PRs):
-			m.tab = tabPRs
-		case key.Matches(msg, m.keys.Today):
-			m.tab = tabToday
-		case key.Matches(msg, m.keys.Focus):
-			m.focus = 1 - m.focus
-		case inSidebar && key.Matches(msg, m.keys.Up):
-			m.cursor = max(m.cursor-1, 0)
-		case inSidebar && key.Matches(msg, m.keys.Down):
-			m.cursor = max(min(m.cursor+1, len(m.pins)-1), 0)
-		case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
-			m.current = m.cursor
+		if m.filtering {
+			return m.updateFilter(msg)
+		}
+		return m.updateKey(msg)
+	}
+	return m, nil
+}
+
+func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	inSidebar := m.focus == focusSidebar
+	itemTab := tabs[m.tab].kind != ""
+	switch {
+	case key.Matches(msg, m.keys.Quit):
+		return m, tea.Quit
+	case key.Matches(msg, m.keys.Help):
+		m.help.ShowAll = !m.help.ShowAll
+	case key.Matches(msg, m.keys.Issues):
+		m.tab = tabIssues
+	case key.Matches(msg, m.keys.PRs):
+		m.tab = tabPRs
+	case key.Matches(msg, m.keys.Today):
+		m.tab = tabToday
+	case key.Matches(msg, m.keys.Focus):
+		m.focus = 1 - m.focus
+	case inSidebar && key.Matches(msg, m.keys.Up):
+		m.cursor = max(m.cursor-1, 0)
+	case inSidebar && key.Matches(msg, m.keys.Down):
+		m.cursor = max(min(m.cursor+1, len(m.pins)-1), 0)
+	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
+		m.current = m.cursor
+		m.board, m.loadErr, m.loading = nil, nil, true
+		m.sel = [3]int{}
+		return m, m.loadBoard(m.pins[m.current].Ref())
+	case !inSidebar && key.Matches(msg, m.keys.Up):
+		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
+	case !inSidebar && key.Matches(msg, m.keys.Down):
+		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.items())-1), 0)
+	case itemTab && key.Matches(msg, m.keys.Scope):
+		m.all = !m.all
+		m.sel[m.tab] = 0
+	case itemTab && key.Matches(msg, m.keys.Filter):
+		m.filtering = true
+		return m, m.filter.Focus()
+	case key.Matches(msg, m.keys.Clear):
+		m.clearFilter()
+	case key.Matches(msg, m.keys.Open):
+		if it, ok := m.highlighted(); ok {
+			return m, m.open(it.URL)
 		}
 	}
 	return m, nil
+}
+
+// updateFilter sends keys to the filter input: esc clears it, enter keeps
+// it and returns keys to the list, ctrl+c still quits.
+func (m Model) updateFilter(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.clearFilter()
+		return m, nil
+	case "enter":
+		m.filtering = false
+		m.filter.Blur()
+		return m, nil
+	}
+	before := m.filter.Value()
+	var cmd tea.Cmd
+	m.filter, cmd = m.filter.Update(msg)
+	if m.filter.Value() != before {
+		m.sel[m.tab] = 0
+	}
+	return m, cmd
+}
+
+func (m *Model) clearFilter() {
+	m.filtering = false
+	m.filter.Blur()
+	m.filter.SetValue("")
+	m.sel[m.tab] = 0
 }
 
 func (m Model) View() tea.View {
@@ -134,6 +256,9 @@ func (m Model) View() tea.View {
 	footer := m.help.View(m.keys)
 	if m.help.ShowAll {
 		footer = m.help.ShortHelpView([]key.Binding{m.keys.Help, m.keys.Quit})
+	}
+	if m.status != "" {
+		footer = ansi.Truncate(m.status, m.width, "…") + "\n" + footer
 	}
 	bodyHeight := max(m.height-lipgloss.Height(tabBar)-lipgloss.Height(footer), 3)
 
@@ -145,19 +270,29 @@ func (m Model) View() tea.View {
 		listWidth := max(m.width-sidebarWidth, 10)
 		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
 			Render(m.viewSidebar(sidebarWidth - 4))
-		title := tabs[m.tab].title
-		if m.current >= 0 {
-			p := m.pins[m.current]
-			title += " · " + p.Ref() + " " + p.Title
+		var main string
+		if tabs[m.tab].kind != "" {
+			main = m.viewItemTab(listWidth, bodyHeight)
+		} else {
+			main = m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
+				Render(heading.Render(ansi.Truncate(m.title(), listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
 		}
-		list := m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
-			Render(heading.Render(ansi.Truncate(title, listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
-		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, list)
+		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
 	v := tea.NewView(lipgloss.JoinVertical(lipgloss.Left, tabBar, body, footer))
 	v.AltScreen = true
 	return v
+}
+
+// title is the list heading: the tab and the current project.
+func (m Model) title() string {
+	title := tabs[m.tab].title
+	if m.current >= 0 {
+		p := m.pins[m.current]
+		title += " · " + p.Ref() + " " + p.Title
+	}
+	return title
 }
 
 func (m Model) paneFor(f focus) lipgloss.Style {

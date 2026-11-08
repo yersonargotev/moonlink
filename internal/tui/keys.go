@@ -9,6 +9,10 @@ type keyMap struct {
 	Down   key.Binding
 	Select key.Binding
 	Focus  key.Binding
+	Filter key.Binding
+	Clear  key.Binding
+	Scope  key.Binding
+	Open   key.Binding
 	Issues key.Binding
 	PRs    key.Binding
 	Today  key.Binding
@@ -22,6 +26,10 @@ func defaultKeyMap() keyMap {
 		Down:   key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/↓", "down")),
 		Select: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select")),
 		Focus:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "sidebar/list")),
+		Filter: key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
+		Clear:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),
+		Scope:  key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "mine/all")),
+		Open:   key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open in browser")),
 		Issues: key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "issues")),
 		PRs:    key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "pull requests")),
 		Today:  key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "today")),
@@ -31,12 +39,15 @@ func defaultKeyMap() keyMap {
 }
 
 // ShortHelp implements help.KeyMap.
-func (k keyMap) ShortHelp() []key.Binding { return []key.Binding{k.Focus, k.Help, k.Quit} }
+func (k keyMap) ShortHelp() []key.Binding {
+	return []key.Binding{k.Focus, k.Filter, k.Scope, k.Open, k.Help, k.Quit}
+}
 
 // FullHelp implements help.KeyMap. Each inner slice is one column.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Select, k.Focus},
+		{k.Filter, k.Clear, k.Scope, k.Open},
 		{k.Issues, k.PRs, k.Today},
 		{k.Help, k.Quit},
 	}
