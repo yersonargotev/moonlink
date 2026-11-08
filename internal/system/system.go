@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/browser"
+	"github.com/moonlink-cli/moonlink/internal/app"
 )
 
 // OS is the real machine.
@@ -26,6 +28,8 @@ type OS struct {
 // NewOS returns an OS whose file access is rooted at home, with the user
 // config directory at configDir.
 func NewOS(home, configDir string) *OS { return &OS{home: home, configDir: configDir} }
+
+func (o *OS) Platform() string { return runtime.GOOS }
 
 func (o *OS) Home() string { return o.home }
 
@@ -59,13 +63,29 @@ func (o *OS) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return os.Rename(f.Name(), name)
 }
 
+func (o *OS) MkdirAll(path string, perm fs.FileMode) error { return os.MkdirAll(path, perm) }
+
 func (o *OS) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return o.Exec(ctx, app.Command{Name: name, Args: args})
+}
+
+func (o *OS) Exec(ctx context.Context, c app.Command) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+	if len(c.Env) > 0 {
+		cmd.Env = append(os.Environ(), c.Env...)
+	}
+	if c.Interactive {
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return nil, fmt.Errorf("%s: %w", c, err)
+		}
+		return nil, nil
+	}
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return out, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		return out, fmt.Errorf("%s: %w: %s", c, err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
 }

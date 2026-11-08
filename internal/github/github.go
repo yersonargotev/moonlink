@@ -81,6 +81,38 @@ func (c *Client) OrgAccess(ctx context.Context, auth app.Auth, org string) (app.
 	return "", err
 }
 
+// SSHKeys reads the account's authentication and signing keys over REST.
+func (c *Client) SSHKeys(ctx context.Context, auth app.Auth) ([]app.SSHKey, error) {
+	rest, err := api.NewRESTClient(api.ClientOptions{
+		Host:      auth.Host,
+		AuthToken: auth.Token,
+		Timeout:   30 * time.Second,
+		Transport: c.transport,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var keys []app.SSHKey
+	for _, l := range []struct {
+		path string
+		typ  app.SSHKeyType
+	}{
+		{"user/keys?per_page=100", app.SSHKeyAuthentication},
+		{"user/ssh_signing_keys?per_page=100", app.SSHKeySigning},
+	} {
+		var resp []struct {
+			Key string `json:"key"`
+		}
+		if err := rest.DoWithContext(ctx, http.MethodGet, l.path, nil, &resp); err != nil {
+			return nil, err
+		}
+		for _, k := range resp {
+			keys = append(keys, app.SSHKey{Key: k.Key, Type: l.typ})
+		}
+	}
+	return keys, nil
+}
+
 const projectsQuery = `query($login: String!, $after: String) {
   repositoryOwner(login: $login) {
     login
