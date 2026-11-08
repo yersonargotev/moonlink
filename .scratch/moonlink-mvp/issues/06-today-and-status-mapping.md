@@ -4,10 +4,10 @@
 
 **Blocked by:** 04, 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Default mapping by case-insensitive name as described in the spec
-- [ ] Per-project override in config changes grouping (test with a custom status name)
-- [ ] "Since yesterday" uses the injected `Clock` (start of the previous local day)
-- [ ] Merged PRs appear in Done with a `merged` marker; closed issues with `done`
-- [ ] Each row shows key, title, project, and status marker; navigation, detail, and `o` work as in Issues
+- [x] Default mapping by case-insensitive name as described in the spec
+- [x] Per-project override in config changes grouping (test with a custom status name)
+- [x] "Since yesterday" uses the injected `Clock` (start of the previous local day)
+- [x] Merged PRs appear in Done with a `merged` marker; closed issues with `done`
+- [x] Each row shows key, title, project, and status marker; navigation, detail, and `o` work as in Issues
