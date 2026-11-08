@@ -188,7 +188,7 @@ func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 				Status: "In Progress", StatusOptionID: "47fc9ee4", Author: "bob", Assignees: []string{"alice", "carol"},
 				Comments: 3, Branches: []string{"18-fix-login"},
 				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}},
-				UpdatedAt: at("2026-01-04T10:00:00Z")},
+				UpdatedAt:    at("2026-01-04T10:00:00Z")},
 			{ID: "PVTI_4", ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
 				URL: "https://github.com/acme/web/pull/21", State: app.StateMerged, ReviewDecision: "APPROVED",
 				Author: "alice", Comments: 1, Branches: []string{"18-fix-login"},
