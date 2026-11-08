@@ -265,6 +265,90 @@ func TestBoardReportsMissingProject(t *testing.T) {
 	}
 }
 
+func TestIssueReadsTheIssueByRepoAndNumber(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repository":{"issue":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login",
+		"url":"https://github.com/acme/web/issues/18","state":"OPEN","closedAt":null,"updatedAt":"2026-01-04T10:00:00Z",
+		"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},
+		"assignees":{"nodes":[{"login":"alice"}]},"comments":{"totalCount":2},
+		"linkedBranches":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 18)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, _ := time.Parse(time.RFC3339, "2026-01-04T10:00:00Z")
+	want := app.Item{ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
+		URL: "https://github.com/acme/web/issues/18", State: app.StateOpen, Author: "bob",
+		Assignees: []string{"alice"}, Comments: 2, UpdatedAt: updated}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Issue =\n%+v\nwant\n%+v", got, want)
+	}
+	if v := rt.vars[0]; v["owner"] != "acme" || v["name"] != "web" || v["number"] != float64(18) {
+		t.Errorf("request variables = %v", v)
+	}
+}
+
+func TestIssueReportsMissingIssue(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":null}}}`}))
+
+	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
+
+	if err == nil || !strings.Contains(err.Error(), "acme/web#99") {
+		t.Fatalf("err = %v, want issue not found", err)
+	}
+}
+
+func TestAddAssigneeResolvesTheLoginThenAssigns(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"user":{"id":"U_alice"}}}`,
+		`{"data":{"addAssigneesToAssignable":{"assignable":{"assignees":{"nodes":[{"login":"bob"},{"login":"alice"}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.AddAssignee(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "alice")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"bob", "alice"}; !slices.Equal(got, want) {
+		t.Errorf("assignees = %v, want %v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["login"] != "alice" || rt.vars[1]["assignable"] != "I_1" ||
+		!reflect.DeepEqual(rt.vars[1]["users"], []any{"U_alice"}) {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestAddCommentPostsTheBodyAndReturnsTheCommentURL(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addComment":{"commentEdge":{"node":{"id":"IC_1",
+		"url":"https://github.com/acme/web/issues/18#issuecomment-9"}},"subject":{"id":"I_1"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.AddComment(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "On it\nsoon")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://github.com/acme/web/issues/18#issuecomment-9"; got != want {
+		t.Errorf("url = %q, want %q", got, want)
+	}
+	if v := rt.vars[0]; v["subject"] != "I_1" || v["body"] != "On it\nsoon" {
+		t.Errorf("request variables = %v", v)
+	}
+}
+
+func TestAddAssigneeReportsUnknownUser(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"user":null}}`}))
+
+	_, err := c.AddAssignee(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "nobody")
+
+	if err == nil || !strings.Contains(err.Error(), `no user "nobody"`) {
+		t.Fatalf("err = %v, want unknown user", err)
+	}
+}
+
 func TestSetItemStatusSendsTheFieldValueMutation(t *testing.T) {
 	rt := &pages{bodies: []string{`{"data":{"updateProjectV2ItemFieldValue":{"projectV2Item":{"id":"PVTI_1"}}}}`}}
 	c := github.New(github.WithTransport(rt))
@@ -291,5 +375,57 @@ func TestSetItemStatusReturnsGraphQLErrors(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "Resource not accessible") {
 		t.Fatalf("err = %v, want the GraphQL error", err)
+	}
+}
+
+func TestCreateIssueResolvesRepositoryAndAssigneesThenCreates(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"id":"R_1"},"u0":{"id":"U_1"}}}`,
+		`{"data":{"createIssue":{"issue":{"id":"I_9","number":31,"title":"Cache tokens","url":"https://github.com/acme/api/issues/31",
+			"state":"OPEN","repository":{"nameWithOwner":"acme/api"},"author":{"login":"alice"},"assignees":{"nodes":[{"login":"alice"}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.CreateIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"},
+		app.NewIssue{Repo: "acme/api", Title: "Cache tokens", Body: "b", Assignees: []string{"alice"}})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := app.Item{ContentID: "I_9", Kind: app.KindIssue, Repo: "acme/api", Number: 31, Title: "Cache tokens",
+		URL: "https://github.com/acme/api/issues/31", State: app.StateOpen, Author: "alice", Assignees: []string{"alice"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CreateIssue =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["owner"] != "acme" || rt.vars[0]["name"] != "api" || rt.vars[0]["u0"] != "alice" {
+		t.Fatalf("lookup variables = %v", rt.vars)
+	}
+	if v := rt.vars[1]; v["repo"] != "R_1" || v["title"] != "Cache tokens" || v["body"] != "b" ||
+		!reflect.DeepEqual(v["assignees"], []any{"U_1"}) {
+		t.Errorf("create variables = %v", v)
+	}
+}
+
+func TestCreateIssueReportsUnknownRepository(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":null}}`}))
+
+	_, err := c.CreateIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, app.NewIssue{Repo: "acme/nope", Title: "x"})
+
+	if err == nil || !strings.Contains(err.Error(), "acme/nope") {
+		t.Fatalf("err = %v, want repository not found", err)
+	}
+}
+
+func TestAddToProjectReturnsTheItemID(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_9"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	id, err := c.AddToProject(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "I_9")
+
+	if err != nil || id != "PVTI_9" {
+		t.Fatalf("AddToProject = %q, %v", id, err)
+	}
+	if want := []map[string]any{{"project": "PVT_1", "content": "I_9"}}; !reflect.DeepEqual(rt.vars, want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
 	}
 }

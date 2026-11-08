@@ -66,8 +66,8 @@ func LoadPinned(ctx context.Context, a *app.App, cfg config.Config) (boards []Bo
 // Query selects items for a view.
 type Query struct {
 	Kind app.ItemKind // "" selects issues and pull requests
-	All  bool   // the whole project instead of only the profile user's items
-	Text string // case-insensitive substring of the key, title, status, or an assignee
+	All  bool         // the whole project instead of only the profile user's items
+	Text string       // case-insensitive substring of the key, title, status, or an assignee
 }
 
 // Select returns the items matching q, in project order.

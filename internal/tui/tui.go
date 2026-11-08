@@ -13,6 +13,11 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below, `o` to open the highlighted item through app.System, and `s` to
 // change its project Status through a picker (see status.go).
+//
+// `n` opens the new issue form (create.go) for the current project.
+//
+// `a` assigns the profile user to the highlighted item and `c` writes a
+// comment on it (assign_comment.go); both go through internal/issue.
 package tui
 
 import (
@@ -23,6 +28,7 @@ import (
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -101,6 +107,12 @@ type Model struct {
 	sel       [3]int          // highlighted row per tab
 
 	picker *statusPicker // open Status picker; keys go to it
+	form   *createForm   // new issue form, while open (create.go)
+
+	composer  textarea.Model // comment being written (assign_comment.go)
+	composing bool           // keys go to the composer
+	commentOn app.Item       // item the composer comments on
+	sending   bool           // the comment is being posted
 }
 
 // New builds the root model from the wired app, reading pinned projects
@@ -109,6 +121,7 @@ func New(a *app.App) Model {
 	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1}
 	m.filter = textinput.New()
 	m.filter.Prompt = "/ "
+	m.composer = newComposer()
 	cfg, err := config.Load(a.System)
 	var notFound *config.NotFoundError
 	switch {
@@ -178,6 +191,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.todayLoading = false
 		t := todayBoards(msg)
 		m.today = &t
+	case createdMsg:
+		return m.created(msg), nil
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
@@ -185,9 +200,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case statusSetMsg:
 		m.statusSet(msg)
+	case assignedMsg:
+		m = m.assigned(msg)
+	case commentedMsg:
+		m = m.commented(msg)
+	case tea.PasteMsg:
+		if m.composing && !m.sending {
+			var cmd tea.Cmd
+			m.composer, cmd = m.composer.Update(msg)
+			return m, cmd
+		}
 	case tea.KeyPressMsg:
+		if m.composing {
+			return m.updateComposer(msg)
+		}
 		if m.picker != nil {
 			return m.updatePicker(msg)
+		}
+		if m.form != nil {
+			return m.updateCreate(msg)
 		}
 		if m.filtering {
 			return m.updateFilter(msg)
@@ -200,6 +231,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inSidebar := m.focus == focusSidebar
 	listTab := m.listTab()
+	itemTab := tabs[m.tab].kind != ""
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -238,6 +270,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
+	case key.Matches(msg, m.keys.New):
+		return m.openCreate()
 	case key.Matches(msg, m.keys.Open):
 		if r, ok := m.highlighted(); ok {
 			return m, m.open(r.Item.URL)
@@ -245,6 +279,15 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Status):
 		if r, ok := m.highlighted(); ok {
 			return m.openStatusPicker(r.Board, r.Item), nil
+		}
+	case itemTab && key.Matches(msg, m.keys.Assign):
+		if r, ok := m.highlighted(); ok {
+			m.status = "Assigning " + r.Item.Key() + "…"
+			return m, m.assign(r.Item)
+		}
+	case itemTab && key.Matches(msg, m.keys.Comment):
+		if r, ok := m.highlighted(); ok {
+			return m.openComposer(r.Item)
 		}
 	}
 	return m, nil
@@ -301,6 +344,8 @@ func (m Model) View() tea.View {
 			Render(m.viewSidebar(sidebarWidth - 4))
 		var main string
 		switch {
+		case m.form != nil:
+			main = m.viewCreate(listWidth, bodyHeight)
 		case m.tab == tabToday:
 			main = m.viewToday(listWidth, bodyHeight)
 		case tabs[m.tab].kind != "":

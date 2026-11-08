@@ -1,0 +1,241 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/today"
+)
+
+// createForm is the new issue form `n` opens over the main pane. Repo and
+// Status are choices moved with ←/→; Title and Body take text. tab and
+// shift+tab move between fields, ctrl+s submits through board.Create, esc
+// cancels.
+type createForm struct {
+	ref        string   // project the form creates in
+	repos      []string // board.Repos
+	repo       int
+	title      textinput.Model
+	body       textarea.Model
+	statuses   []string // "" (no status) then the Status options
+	status     int
+	field      formField
+	submitting bool
+	err        error // last validation or creation error
+}
+
+type formField int
+
+const (
+	fieldRepo formField = iota
+	fieldTitle
+	fieldBody
+	fieldStatus
+	fieldCount
+)
+
+// createdMsg is the outcome of submitting the form for project ref.
+type createdMsg struct {
+	ref  string
+	item app.Item
+	err  error
+}
+
+func newCreateForm(b *board.Board) *createForm {
+	f := &createForm{ref: b.Ref(), repos: b.Repos(), statuses: []string{""}}
+	for _, o := range b.Status.Options {
+		f.statuses = append(f.statuses, o.Name)
+	}
+	f.title = textinput.New()
+	f.title.Prompt = ""
+	f.body = textarea.New()
+	f.body.Prompt = ""
+	f.body.ShowLineNumbers = false
+	f.body.SetHeight(4)
+	return f
+}
+
+// focus focuses the text input of the current field, if any.
+func (f *createForm) focus() tea.Cmd {
+	f.title.Blur()
+	f.body.Blur()
+	switch f.field {
+	case fieldTitle:
+		return f.title.Focus()
+	case fieldBody:
+		return f.body.Focus()
+	}
+	return nil
+}
+
+func (m Model) openCreate() (tea.Model, tea.Cmd) {
+	if m.board == nil {
+		m.status = "Select a project first"
+		return m, nil
+	}
+	m.form = newCreateForm(m.board)
+	return m, nil
+}
+
+func (m Model) updateCreate(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	f := m.form
+	if f.submitting {
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+		return m, nil
+	}
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.form = nil
+		return m, nil
+	case "ctrl+s":
+		f.submitting, f.err = true, nil
+		return m, m.create(board.NewIssue{
+			Title: f.title.Value(), Body: f.body.Value(), Status: f.statuses[f.status], Repo: f.repoName(),
+		})
+	case "tab":
+		f.field = (f.field + 1) % fieldCount
+		return m, f.focus()
+	case "shift+tab":
+		f.field = (f.field + fieldCount - 1) % fieldCount
+		return m, f.focus()
+	}
+	var cmd tea.Cmd
+	switch f.field {
+	case fieldRepo:
+		f.repo = choose(msg, f.repo, len(f.repos))
+	case fieldStatus:
+		f.status = choose(msg, f.status, len(f.statuses))
+	case fieldTitle:
+		if msg.String() == "enter" {
+			f.field = fieldBody
+			return m, f.focus()
+		}
+		f.title, cmd = f.title.Update(msg)
+	case fieldBody:
+		f.body, cmd = f.body.Update(msg)
+	}
+	return m, cmd
+}
+
+// choose moves a choice index with ←/→ (or h/l), wrapping around.
+func choose(msg tea.KeyPressMsg, i, n int) int {
+	if n == 0 {
+		return 0
+	}
+	switch msg.String() {
+	case "right", "l":
+		return (i + 1) % n
+	case "left", "h":
+		return (i + n - 1) % n
+	}
+	return i
+}
+
+func (f *createForm) repoName() string {
+	if len(f.repos) == 0 {
+		return ""
+	}
+	return f.repos[f.repo]
+}
+
+func (m Model) create(n board.NewIssue) tea.Cmd {
+	a, b := m.app, *m.board
+	return func() tea.Msg {
+		it, err := board.Create(context.Background(), a, b, n)
+		return createdMsg{ref: b.Ref(), item: it, err: err}
+	}
+}
+
+// created applies a submission's outcome: a validation or creation error
+// stays in the form; otherwise the form closes, an issue that made it into
+// the project joins the list and is highlighted, and m.status reports what
+// happened (including a partial failure with the issue URL).
+func (m Model) created(msg createdMsg) Model {
+	var partial *board.PartialError
+	if msg.err != nil && !errors.As(msg.err, &partial) {
+		if m.form != nil && m.form.ref == msg.ref {
+			m.form.submitting, m.form.err = false, msg.err
+		}
+		return m
+	}
+	m.form = nil
+	if msg.err != nil {
+		m.status = msg.err.Error()
+	} else {
+		m.status = "Created " + msg.item.Key() + " " + msg.item.URL
+	}
+	if msg.item.ID == "" || m.board == nil || m.board.Ref() != msg.ref {
+		return m
+	}
+	b := *m.board
+	b.Items = append(slices.Clone(b.Items), msg.item)
+	m.board = &b
+	m.tab, m.focus = tabIssues, focusList
+	m.clearFilter()
+	if !board.Mine(msg.item, b.Profile.User) {
+		m.all = true
+	}
+	m.sel[m.tab] = slices.IndexFunc(m.rows(), func(r today.Row) bool { return r.Item.ID == msg.item.ID })
+	return m
+}
+
+// viewCreate renders the form in the main pane.
+func (m Model) viewCreate(width, height int) string {
+	f := m.form
+	inner := width - 4
+	label := func(fl formField, name string) string {
+		mark := "  "
+		if f.field == fl {
+			mark = "› "
+		}
+		return mark + muted.Render(pad(name, 8))
+	}
+	choice := func(fl formField, v string) string {
+		if f.field == fl {
+			return "‹ " + v + " ›"
+		}
+		return v
+	}
+	status := f.statuses[f.status]
+	if status == "" {
+		status = "No status"
+	}
+	f.title.SetWidth(inner - 12)
+	f.body.SetWidth(inner - 10)
+	bodyLines := strings.Split(f.body.View(), "\n")
+	lines := []string{
+		heading.Render(ansi.Truncate("New issue · "+f.ref, inner, "…")),
+		"",
+		label(fieldRepo, "Repo") + choice(fieldRepo, f.repoName()),
+		label(fieldTitle, "Title") + f.title.View(),
+		label(fieldBody, "Body") + bodyLines[0],
+	}
+	for _, l := range bodyLines[1:] {
+		lines = append(lines, strings.Repeat(" ", 10)+l)
+	}
+	lines = append(lines, label(fieldStatus, "Status")+choice(fieldStatus, status), "")
+	switch {
+	case f.submitting:
+		lines = append(lines, muted.Render("Creating…"))
+	case f.err != nil:
+		lines = append(lines, strings.Split(ansi.Wrap("Error: "+f.err.Error(), inner, ""), "\n")...)
+	}
+	lines = append(lines, muted.Render("tab next field · ←/→ choose · ctrl+s create · esc cancel"))
+	for i, l := range lines {
+		lines[i] = ansi.Truncate(l, inner, "…")
+	}
+	return focusedPane.Width(width).Height(height).Render(strings.Join(lines, "\n"))
+}

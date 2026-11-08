@@ -354,6 +354,109 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	return it, true
 }
 
+const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      __typename id number title url state closedAt updatedAt
+      repository { nameWithOwner }
+      author { login }
+      assignees(first: 20) { nodes { login } }
+      comments { totalCount }
+      linkedBranches(first: 5) { nodes { ref { name } } }
+      closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+    }
+  }
+}`
+
+// Issue reads one issue with the fields a Board item carries.
+func (c *Client) Issue(ctx context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return app.Item{}, err
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	var resp struct {
+		Repository *struct{ Issue *boardContent }
+	}
+	err = gql.DoWithContext(ctx, issueQuery, map[string]any{"owner": owner, "name": name, "number": number}, &resp)
+	var gqlErr *api.GraphQLError
+	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository")
+	if notFound || err == nil && (resp.Repository == nil || resp.Repository.Issue == nil) {
+		return app.Item{}, fmt.Errorf("issue %s#%d not found on %s", repo, number, auth.Host)
+	}
+	if err != nil {
+		return app.Item{}, err
+	}
+	it, _ := toItem(resp.Repository.Issue)
+	return it, nil
+}
+
+const userIDQuery = `query($login: String!) { user(login: $login) { id } }`
+
+const addAssigneeMutation = `mutation($assignable: ID!, $users: [ID!]!) {
+  addAssigneesToAssignable(input: {assignableId: $assignable, assigneeIds: $users}) {
+    assignable {
+      ... on Issue { assignees(first: 20) { nodes { login } } }
+      ... on PullRequest { assignees(first: 20) { nodes { login } } }
+    }
+  }
+}`
+
+// AddAssignee resolves login to a user node ID, then assigns it.
+func (c *Client) AddAssignee(ctx context.Context, auth app.Auth, assignableID, login string) ([]string, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return nil, err
+	}
+	var user struct{ User *struct{ ID string } }
+	err = gql.DoWithContext(ctx, userIDQuery, map[string]any{"login": login}, &user)
+	var gqlErr *api.GraphQLError
+	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "user")
+	if notFound || err == nil && user.User == nil {
+		return nil, fmt.Errorf("no user %q on %s", login, auth.Host)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		AddAssigneesToAssignable struct {
+			Assignable struct {
+				Assignees struct{ Nodes []struct{ Login string } }
+			}
+		}
+	}
+	vars := map[string]any{"assignable": assignableID, "users": []string{user.User.ID}}
+	if err := gql.DoWithContext(ctx, addAssigneeMutation, vars, &resp); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range resp.AddAssigneesToAssignable.Assignable.Assignees.Nodes {
+		out = append(out, n.Login)
+	}
+	return out, nil
+}
+
+const addCommentMutation = `mutation($subject: ID!, $body: String!) {
+  addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id url } } }
+}`
+
+// AddComment posts body on the issue or pull request.
+func (c *Client) AddComment(ctx context.Context, auth app.Auth, subjectID, body string) (string, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return "", err
+	}
+	var resp struct {
+		AddComment struct {
+			CommentEdge struct{ Node struct{ URL string } }
+		}
+	}
+	if err := gql.DoWithContext(ctx, addCommentMutation, map[string]any{"subject": subjectID, "body": body}, &resp); err != nil {
+		return "", err
+	}
+	return resp.AddComment.CommentEdge.Node.URL, nil
+}
+
 const setItemStatusMutation = `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
   updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
     value: {singleSelectOptionId: $option}}) { projectV2Item { id } }

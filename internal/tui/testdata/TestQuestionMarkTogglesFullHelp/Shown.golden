@@ -4,7 +4,6 @@
                                                                                                     
                                                                                                     
                                                                                                     
-                                                                                                    
          ╭───────────────────────────────────────────────────────────────────────────────╮          
          │ Keys                                                                          │          
          │                                                                               │          
@@ -13,9 +12,10 @@
          │ enter select          m   mine/all           3 today                          │          
          │ tab   sidebar/list    o   open in browser                                     │          
          │                       s   change status                                       │          
+         │                       n   new issue                                           │          
+         │                       a   assign me                                           │          
+         │                       c   comment                                             │          
          ╰───────────────────────────────────────────────────────────────────────────────╯          
-                                                                                                    
-                                                                                                    
                                                                                                     
                                                                                                     
                                                                                                     
