@@ -399,3 +399,17 @@ func TestCtrlCQuits(t *testing.T) {
 	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
 }
+
+// default_scope: all starts the lists on the whole project; m still toggles.
+func TestDefaultScopeAllStartsTheListsOnTheWholeProject(t *testing.T) {
+	sys := pinnedSystem(t, pinnedConfig+"default_scope: all\n")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(boardsGitHub())))
+	waitText(t, tm, "Updated 09:00")
+	press(tm, "\r")
+	waitText(t, tm, "[all 4/4]")
+	press(tm, "m")
+	tm.Type("q")
+	if view := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content; !strings.Contains(view, "[mine 2/4]") {
+		t.Errorf("m should toggle to mine:\n%s", view)
+	}
+}

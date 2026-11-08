@@ -29,7 +29,7 @@ func newTodayCmd(a *app.App) *cobra.Command {
 				return err
 			}
 			snap, failed := board.Refresh(cmd.Context(), a, cfg, board.Snapshot{})
-			s := today.Build(cfg, snap.Boards, a.Clock.Now(), board.Query{All: all})
+			s := today.Build(cfg, snap.Boards, a.Clock.Now(), board.Query{All: allScope(cmd, cfg, all)})
 			if asJSON {
 				err = writeTodayJSON(cmd.OutOrStdout(), s)
 			} else {
@@ -49,7 +49,7 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "include items not assigned to you")
+	addAllFlag(cmd, &all)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the summary as JSON")
 	return cmd
 }

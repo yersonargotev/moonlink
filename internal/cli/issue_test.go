@@ -124,6 +124,58 @@ func TestIssueListAllShowsEveryIssueInProjectOrder(t *testing.T) {
 	}
 }
 
+// default_scope: all makes the list commands and today show the whole
+// project; an explicit --all=false still narrows them to the user's items.
+func TestDefaultScopeAllIsHonoredAndAllFlagOverridesIt(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", todayConfig("default_scope: all\n"))
+	gh.SetBoard("github.com", "tok-acme", roadmapBoard())
+	gh.SetBoard("github.com", "tok-alice", sideBoard())
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+	count := func(args ...string) int {
+		t.Helper()
+		code, out, errOut := runApp(t, a, append(args, "--json")...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d, stderr %q", args, code, errOut)
+		}
+		var items []listedItem
+		if err := json.Unmarshal([]byte(out), &items); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return len(items)
+	}
+
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{[]string{"issue", "list", "--project", "acme/12"}, 4},
+		{[]string{"issue", "list", "--project", "acme/12", "--all=false"}, 2},
+		{[]string{"pr", "list", "--project", "acme/12"}, 5},
+		{[]string{"pr", "list", "--project", "acme/12", "--all=false"}, 3},
+	} {
+		if got := count(tc.args...); got != tc.want {
+			t.Errorf("%v listed %d items, want %d", tc.args, got, tc.want)
+		}
+	}
+	all, mine := runToday(t, a), runToday(t, a, "--all=false")
+	if all.Groups[1].Count != 1 || mine.Groups[1].Count != 0 {
+		t.Errorf("today up next: default %d items, --all=false %d; want 1 and 0", all.Groups[1].Count, mine.Groups[1].Count)
+	}
+}
+
+func TestInvalidDefaultScopeIsAConfigError(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig+"default_scope: everyone\n")
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, _, errOut := runApp(t, a, "today")
+
+	if code == 0 || !strings.Contains(errOut, "default_scope") || !strings.Contains(errOut, "mine, all") {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+}
+
 func TestIssueListTableShowsKeyTitleRepoStatus(t *testing.T) {
 	sys, gh := healthyMachine(t)
 	gh.SetBoard("github.com", "tok-acme", roadmapBoard())

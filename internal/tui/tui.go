@@ -15,7 +15,8 @@
 // or the last failure; a failed project keeps its stale board.
 //
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
-// kind through board.Select, with a mine/all scope (`m`), a live text filter
+// kind through board.Select, with a mine/all scope (`m`; starting from the
+// config's default_scope), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below, `o` to open the highlighted item through app.System, and `s` to
 // change its project Status through a picker (see status.go).
@@ -145,6 +146,7 @@ func New(a *app.App) Model {
 	default:
 		m.cfg = cfg
 		m.pins = cfg.PinsByOwner()
+		m.all = cfg.AllByDefault()
 	}
 	m.base = board.LoadCache(a.System)
 	m.snap = m.base

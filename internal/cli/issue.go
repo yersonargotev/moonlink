@@ -129,7 +129,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			if err != nil {
 				return err
 			}
-			items := b.Select(board.Query{Kind: kind, All: all})
+			items := b.Select(board.Query{Kind: kind, All: allScope(cmd, cfg, all)})
 			if asJSON {
 				return writeItemsJSON(cmd.OutOrStdout(), b, items)
 			}
@@ -149,7 +149,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
-	cmd.Flags().BoolVar(&all, "all", false, "include items not assigned to you")
+	addAllFlag(cmd, &all)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
 	_ = cmd.MarkFlagRequired("project")
 	return cmd
@@ -208,4 +208,18 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// addAllFlag adds --all, which overrides the config's default_scope either
+// way (--all or --all=false).
+func addAllFlag(cmd *cobra.Command, all *bool) {
+	cmd.Flags().BoolVar(all, "all", false, "include items not assigned to you (default from the config's default_scope; --all=false shows only yours)")
+}
+
+// allScope is --all when given, else the config's default scope.
+func allScope(cmd *cobra.Command, cfg config.Config, all bool) bool {
+	if cmd.Flags().Changed("all") {
+		return all
+	}
+	return cfg.AllByDefault()
 }
