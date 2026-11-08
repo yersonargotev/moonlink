@@ -16,11 +16,9 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -116,10 +114,7 @@ func New(a *app.App) Model {
 		m.cfgErr = err
 	default:
 		m.cfg = cfg
-		m.pins = slices.Clone(cfg.Pinned)
-		slices.SortStableFunc(m.pins, func(x, y config.Pin) int {
-			return cmp.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
-		})
+		m.pins = cfg.PinsByOwner()
 	}
 	return m
 }

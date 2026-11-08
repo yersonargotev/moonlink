@@ -1,7 +1,7 @@
 // Package config loads MoonLink's YAML config from
 // <user config dir>/moonlink/config.yaml through the app.System port.
 //
-// Later tickets add fields (status mapping, refresh interval, default scope)
+// Later tickets add fields (refresh interval, default scope)
 // to Config; unknown keys are rejected so typos surface early.
 //
 // MoonLink writes the file only through AddPin and RemovePin, which edit the
@@ -30,6 +30,39 @@ const DefaultHost = "github.com"
 type Config struct {
 	Profiles []Profile `yaml:"profiles"`
 	Pinned   []Pin     `yaml:"pinned,omitempty"`
+	// StatusMapping overrides, per project ref ("<owner>/<number>"), the
+	// Today group of Status option names (case-insensitive), e.g.
+	//
+	//	status_mapping:
+	//	  acme/12:
+	//	    Cooking: in_progress
+	StatusMapping map[string]map[string]app.StatusGroup `yaml:"status_mapping,omitempty"`
+}
+
+// StatusOverride is the group the config maps status to in project ref,
+// if any. Refs and status names compare case-insensitively.
+func (c Config) StatusOverride(ref, status string) (app.StatusGroup, bool) {
+	for r, m := range c.StatusMapping {
+		if !strings.EqualFold(r, ref) {
+			continue
+		}
+		for name, g := range m {
+			if strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(status)) {
+				return g, true
+			}
+		}
+	}
+	return "", false
+}
+
+// PinsByOwner are the pins grouped by owner (case-insensitive), keeping
+// config order within an owner: the sidebar and Today order.
+func (c Config) PinsByOwner() []Pin {
+	pins := slices.Clone(c.Pinned)
+	slices.SortStableFunc(pins, func(x, y Pin) int {
+		return strings.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
+	})
+	return pins
 }
 
 // Pin is a pinned project, shown in the TUI sidebar. Title is recorded at
@@ -150,6 +183,13 @@ func (c *Config) normalize() error {
 	for i, p := range c.Pinned {
 		if p.Owner == "" || p.Number <= 0 {
 			return fmt.Errorf("pinned %d: owner and a positive number are required", i+1)
+		}
+	}
+	for ref, m := range c.StatusMapping {
+		for name, g := range m {
+			if !slices.Contains(app.StatusGroups, g) {
+				return fmt.Errorf("status_mapping %s: %q maps to %q; want one of: in_progress, up_next, done", ref, name, g)
+			}
 		}
 	}
 	return nil

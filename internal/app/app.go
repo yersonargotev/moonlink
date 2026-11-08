@@ -155,6 +155,18 @@ func (i Item) ReviewLabel() string {
 	return ""
 }
 
+// StatusGroup is the Today group a project Status option maps to.
+type StatusGroup string
+
+const (
+	GroupInProgress StatusGroup = "in_progress"
+	GroupUpNext     StatusGroup = "up_next"
+	GroupDone       StatusGroup = "done"
+)
+
+// StatusGroups are the groups in display order.
+var StatusGroups = []StatusGroup{GroupInProgress, GroupUpNext, GroupDone}
+
 // PullRef points at a pull request linked to an issue.
 type PullRef struct {
 	Repo   string

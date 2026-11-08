@@ -1,0 +1,113 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/today"
+)
+
+// newTodayCmd is `today [--all] [--json]`: the Today summary across pinned
+// projects. A project that fails to load is reported as a warning on
+// stderr and exits 1 after printing the rest, like `project list`.
+func newTodayCmd(a *app.App) *cobra.Command {
+	var all, asJSON bool
+	cmd := &cobra.Command{
+		Use:   "today",
+		Short: "Show your in-progress, up-next, and done-since-yesterday items across pinned projects",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			boards, errs := board.LoadPinned(cmd.Context(), a, cfg)
+			s := today.Build(cfg, boards, a.Clock.Now(), board.Query{All: all})
+			if asJSON {
+				err = writeTodayJSON(cmd.OutOrStdout(), s)
+			} else {
+				err = writeTodayTable(cmd.OutOrStdout(), s)
+			}
+			if err != nil {
+				return err
+			}
+			for _, e := range errs {
+				fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", e)
+			}
+			if len(errs) > 0 {
+				return exitCode(1)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&all, "all", false, "include items not assigned to you")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the summary as JSON")
+	return cmd
+}
+
+func writeTodayTable(w io.Writer, s today.Summary) error {
+	for i, g := range s.Groups {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintf(w, "%s (%d)\n", g.Title, len(g.Rows))
+		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		for _, r := range g.Rows {
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", r.Item.Key(), r.Item.Title, r.Board.Ref(), orDash(r.Marker))
+		}
+		if err := tw.Flush(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// todaySummary is the stable `today --json` schema: since, then the three
+// groups in order (in_progress, up_next, done), each always present.
+type todaySummary struct {
+	Since  time.Time    `json:"since"`
+	Groups []todayGroup `json:"groups"`
+}
+
+type todayGroup struct {
+	ID    string      `json:"id"`
+	Title string      `json:"title"`
+	Count int         `json:"count"`
+	Items []todayItem `json:"items"`
+}
+
+type todayItem struct {
+	Key     string `json:"key"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Project string `json:"project"`
+	State   string `json:"state"`
+	Status  string `json:"status"`
+	Marker  string `json:"marker"` // "merged", "done", or the Status name
+	URL     string `json:"url"`
+}
+
+func writeTodayJSON(w io.Writer, s today.Summary) error {
+	out := todaySummary{Since: s.Since, Groups: make([]todayGroup, 0, len(s.Groups))}
+	for _, g := range s.Groups {
+		items := make([]todayItem, 0, len(g.Rows))
+		for _, r := range g.Rows {
+			items = append(items, todayItem{
+				Key: r.Item.Key(), Kind: string(r.Item.Kind), Title: r.Item.Title, Project: r.Board.Ref(),
+				State: r.Item.StateLabel(), Status: r.Item.Status, Marker: r.Marker, URL: r.Item.URL,
+			})
+		}
+		out.Groups = append(out.Groups, todayGroup{ID: string(g.ID), Title: g.Title, Count: len(items), Items: items})
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
+}
