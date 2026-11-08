@@ -3,8 +3,8 @@
 //
 // Doctor only reads: it runs `gh --version`, `gh auth status --json hosts`,
 // and `gh auth token -u <user> --hostname <host>`, plus read-only GitHub API
-// calls. Failed checks carry the exact commands that fix them. Setup
-// (ticket 12) reuses these checks to decide what to change.
+// calls. Failed checks carry the exact commands that fix them. Setup shares
+// RefreshCommands and ends with a doctor Run.
 package doctor
 
 import (
