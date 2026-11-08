@@ -95,11 +95,20 @@ func (m *Model) statusSet(msg statusSetMsg) {
 }
 
 // applyStatus shows item itemID of project ref with opt in every loaded
-// board of that project.
+// board of that project: the current board and Today's, which regroups.
 func (m *Model) applyStatus(ref, itemID string, opt app.StatusOption) {
 	if m.board != nil && m.board.Ref() == ref {
 		b := m.board.WithStatus(itemID, opt)
 		m.board = &b
+	}
+	if m.today != nil {
+		t := todayBoards{boards: slices.Clone(m.today.boards), errs: m.today.errs}
+		for i, b := range t.boards {
+			if b.Ref() == ref {
+				t.boards[i] = b.WithStatus(itemID, opt)
+			}
+		}
+		m.today = &t
 	}
 }
 

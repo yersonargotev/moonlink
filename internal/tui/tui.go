@@ -92,6 +92,9 @@ type Model struct {
 	loading bool
 	loadErr error
 
+	today        *todayBoards // every pinned board, loaded on first visit to Today
+	todayLoading bool
+
 	all       bool            // whole project instead of the profile user's items
 	filter    textinput.Model // its value filters item tabs
 	filtering bool            // keys go to the filter
@@ -128,6 +131,9 @@ type boardMsg struct {
 	err   error
 }
 
+// todayMsg delivers every pinned board and the pins that failed to load.
+type todayMsg todayBoards
+
 // openedMsg reports the outcome of opening url in the browser.
 type openedMsg struct {
 	url string
@@ -139,6 +145,14 @@ func (m Model) loadBoard(ref string) tea.Cmd {
 	return func() tea.Msg {
 		b, err := board.Load(context.Background(), a, cfg, ref)
 		return boardMsg{ref: ref, board: b, err: err}
+	}
+}
+
+func (m Model) loadToday() tea.Cmd {
+	a, cfg := m.app, m.cfg
+	return func() tea.Msg {
+		boards, errs := board.LoadPinned(context.Background(), a, cfg)
+		return todayMsg{boards: boards, errs: errs}
 	}
 }
 
@@ -160,6 +174,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.board = &msg.board
 			}
 		}
+	case todayMsg:
+		m.todayLoading = false
+		t := todayBoards(msg)
+		m.today = &t
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
@@ -181,7 +199,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inSidebar := m.focus == focusSidebar
-	itemTab := tabs[m.tab].kind != ""
+	listTab := m.listTab()
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -193,6 +211,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.tab = tabPRs
 	case key.Matches(msg, m.keys.Today):
 		m.tab = tabToday
+		if m.today == nil && !m.todayLoading {
+			m.todayLoading = true
+			return m, m.loadToday()
+		}
 	case key.Matches(msg, m.keys.Focus):
 		m.focus = 1 - m.focus
 	case inSidebar && key.Matches(msg, m.keys.Up):
@@ -207,22 +229,22 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):
-		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.items())-1), 0)
-	case itemTab && key.Matches(msg, m.keys.Scope):
+		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.rows())-1), 0)
+	case listTab && key.Matches(msg, m.keys.Scope):
 		m.all = !m.all
 		m.sel[m.tab] = 0
-	case itemTab && key.Matches(msg, m.keys.Filter):
+	case listTab && key.Matches(msg, m.keys.Filter):
 		m.filtering = true
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
 	case key.Matches(msg, m.keys.Open):
-		if it, ok := m.highlighted(); ok {
-			return m, m.open(it.URL)
+		if r, ok := m.highlighted(); ok {
+			return m, m.open(r.Item.URL)
 		}
 	case key.Matches(msg, m.keys.Status):
-		if it, ok := m.highlighted(); ok {
-			return m.openStatusPicker(*m.board, it), nil
+		if r, ok := m.highlighted(); ok {
+			return m.openStatusPicker(r.Board, r.Item), nil
 		}
 	}
 	return m, nil
@@ -278,9 +300,12 @@ func (m Model) View() tea.View {
 		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
 			Render(m.viewSidebar(sidebarWidth - 4))
 		var main string
-		if tabs[m.tab].kind != "" {
+		switch {
+		case m.tab == tabToday:
+			main = m.viewToday(listWidth, bodyHeight)
+		case tabs[m.tab].kind != "":
 			main = m.viewItemTab(listWidth, bodyHeight)
-		} else {
+		default:
 			main = m.paneFor(focusList).Width(listWidth).Height(bodyHeight).
 				Render(heading.Render(ansi.Truncate(m.title(), listWidth-4, "…")) + "\n" + muted.Render(tabs[m.tab].empty))
 		}
