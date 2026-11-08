@@ -15,6 +15,9 @@
 // change its project Status through a picker (see status.go).
 //
 // `n` opens the new issue form (create.go) for the current project.
+//
+// `a` assigns the profile user to the highlighted item and `c` writes a
+// comment on it (assign_comment.go); both go through internal/issue.
 package tui
 
 import (
@@ -27,6 +30,7 @@ import (
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -103,6 +107,11 @@ type Model struct {
 
 	picker *statusPicker // open Status picker; keys go to it
 	form   *createForm   // new issue form, while open (create.go)
+
+	composer  textarea.Model // comment being written (assign_comment.go)
+	composing bool           // keys go to the composer
+	commentOn app.Item       // item the composer comments on
+	sending   bool           // the comment is being posted
 }
 
 // New builds the root model from the wired app, reading pinned projects
@@ -111,6 +120,7 @@ func New(a *app.App) Model {
 	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1}
 	m.filter = textinput.New()
 	m.filter.Prompt = "/ "
+	m.composer = newComposer()
 	cfg, err := config.Load(a.System)
 	var notFound *config.NotFoundError
 	switch {
@@ -177,7 +187,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case statusSetMsg:
 		m.statusSet(msg)
+	case assignedMsg:
+		m = m.assigned(msg)
+	case commentedMsg:
+		m = m.commented(msg)
+	case tea.PasteMsg:
+		if m.composing && !m.sending {
+			var cmd tea.Cmd
+			m.composer, cmd = m.composer.Update(msg)
+			return m, cmd
+		}
 	case tea.KeyPressMsg:
+		if m.composing {
+			return m.updateComposer(msg)
+		}
 		if m.picker != nil {
 			return m.updatePicker(msg)
 		}
@@ -238,6 +261,15 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Status):
 		if it, ok := m.highlighted(); ok {
 			return m.openStatusPicker(*m.board, it), nil
+		}
+	case itemTab && key.Matches(msg, m.keys.Assign):
+		if it, ok := m.highlighted(); ok {
+			m.status = "Assigning " + it.Key() + "…"
+			return m, m.assign(it)
+		}
+	case itemTab && key.Matches(msg, m.keys.Comment):
+		if it, ok := m.highlighted(); ok {
+			return m.openComposer(it)
 		}
 	}
 	return m, nil

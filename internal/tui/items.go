@@ -78,6 +78,8 @@ func (m Model) viewItemTab(width, height int) string {
 	detail := muted.Render("No item selected")
 	if m.picker != nil {
 		detail = m.viewPicker(inner)
+	} else if m.composing {
+		detail = m.viewComposer(inner)
 	} else if it, ok := m.highlighted(); ok {
 		detail = m.viewDetail(it, inner)
 	}
@@ -152,9 +154,17 @@ func pad(s string, w int) string {
 	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
 }
 
-// viewDetail describes it: title, key, state and status, project, repo,
-// assignees, and linked branches and pull requests. A pull request adds its
-// review decision and shows its author in place of linked pull requests.
+// plural is "1 comment", "2 comments".
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// viewDetail describes it: title, key, state, review, status and comment
+// count, project, repo, assignees, and linked branches and pull requests. A
+// pull request shows its author in place of linked pull requests.
 func (m Model) viewDetail(it app.Item, width int) string {
 	status := it.Status
 	if status == "" {
@@ -177,7 +187,7 @@ func (m Model) viewDetail(it app.Item, width int) string {
 	}
 	lines := []string{
 		heading.Render(it.Title),
-		strings.Join(append(summary, status), " · "),
+		strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "),
 		field("Project", []string{m.board.Ref() + " " + m.board.Project.Title}),
 		field("Repo", []string{it.Repo}),
 		field("Assignees", it.Assignees),

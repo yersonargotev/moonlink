@@ -51,6 +51,16 @@ type GitHub interface {
 	// non-archived issue and pull request item, in project order. Draft
 	// issues and redacted items are left out.
 	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
+	// Issue fetches issue repo#number ("<owner>/<name>") with the same
+	// fields as a Board item. Project fields (ID, Status) are left empty.
+	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// AddAssignee assigns login to the issue or pull request with node ID
+	// assignableID and returns its assignees afterwards. Assigning someone
+	// already assigned is not an error.
+	AddAssignee(ctx context.Context, auth Auth, assignableID, login string) ([]string, error)
+	// AddComment posts body as a comment on the issue or pull request with
+	// node ID subjectID and returns the new comment's URL.
+	AddComment(ctx context.Context, auth Auth, subjectID, body string) (string, error)
 	// SetItemStatus sets a project item's Status single-select field to
 	// one of its options (updateProjectV2ItemFieldValue).
 	SetItemStatus(ctx context.Context, auth Auth, c StatusChange) error

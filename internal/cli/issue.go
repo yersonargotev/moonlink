@@ -21,6 +21,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the project's issues assigned to you (or all with --all)"))
+	cmd.AddCommand(newIssueAssignCmd(a), newIssueCommentCmd(a))
 	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
 	return cmd
 }
