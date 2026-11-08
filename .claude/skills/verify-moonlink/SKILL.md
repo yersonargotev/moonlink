@@ -1,0 +1,151 @@
+---
+name: verify-moonlink
+description: "Build MoonLink and drive the real binary against a real GitHub sandbox project: CLI --json commands, the TUI in a private tmux server, and a project Status round-trip, with an isolated HOME and captured evidence. Use to prove a MoonLink CLI or TUI change works end to end, not just in tests."
+---
+
+# Verify MoonLink
+
+MoonLink is a Go CLI and Bubble Tea TUI (`moonlink`) over GitHub Projects (v2). The tests use fakes and never touch the network. This skill proves the real binary against a real GitHub sandbox: build it, give it a disposable HOME and config that pin one sandbox project, run CLI commands, drive the TUI in tmux, and capture evidence.
+
+Everything goes through one helper, `scripts/moonlink-verify` (paths below are relative to this skill directory). Run `scripts/moonlink-verify help` for its usage.
+
+## Prerequisites
+
+The sandbox belongs to whoever runs the skill. Nothing here is tied to one user or organization. Before you start, check these four things:
+
+- `go`, `gh`, and `tmux` are on `PATH`.
+- `gh auth status` lists the sandbox login on the host. MoonLink needs the `repo`, `read:org`, and `project` scopes to read and change Projects. Do not run `gh auth switch`, `gh auth login`, or `gh auth refresh` for verification. MoonLink reads each profile's token with `gh auth token -u <user>`, so the active account does not matter.
+- A sandbox Project (v2) exists. It is owned by that login or one of its organizations, has a `Status` single-select field, and holds at least one issue you may change and then restore.
+- These environment variables are exported:
+
+| Variable | Meaning | Example |
+| --- | --- | --- |
+| `MOONLINK_VERIFY_USER` | gh login that can read and write the sandbox | `octocat` |
+| `MOONLINK_VERIFY_PROJECT` | sandbox project as `<owner>/<number>` | `octocat/2` |
+| `MOONLINK_VERIFY_HOST` | optional, defaults to `github.com` | |
+| `MOONLINK_VERIFY_ITEM` | issue the Status journeys may change, as `<owner>/<repo>#<n>` | `octocat/sandbox#3` |
+| `MOONLINK_VERIFY_STATUS` | a Status option to set temporarily, different from the item's current one; avoid `Done` if project workflows close issues | `In Progress` |
+| `MOONLINK_VERIFY_ROOT` | optional state root, defaults to `$TMPDIR/moonlink-verify` | |
+
+If any of these is missing, ask the user for it. Do not guess a project; a mutation lands in whatever you name.
+
+Safety rules:
+
+- The only live mutation the journeys make is a Status change on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, which they restore. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
+- Never run the binary without the helper: a bare `moonlink` reads the user's real config and cache.
+- Leave `GH_CONFIG_DIR` and the user's dotfiles alone. The helper reads gh's config dir from your environment and passes it through unchanged.
+
+## Launch
+
+MoonLink has no server. A launch builds the binary once per run, then each drive starts its own process.
+
+```sh
+scripts/moonlink-verify setup          # prints: export MOONLINK_VERIFY_RUN_ID=<id>
+export MOONLINK_VERIFY_RUN_ID=<id>     # every later command needs it
+```
+
+`setup` does the following:
+
+- Builds `./cmd/moonlink` from this checkout into `$ROOT/runs/<id>/bin/moonlink`.
+- Creates a disposable HOME at `$ROOT/runs/<id>/home`.
+- Writes `config.yaml` there: one profile named `sandbox` (host, user, `organizations: [<project owner>]`) and one pin for the sandbox project, with its title read through gh.
+- On macOS, links `home/Library/Keychains` to your real keychain directory so `gh auth token` resolves. Nothing is copied or changed.
+- Writes the run's `env` file.
+
+The config goes to `home/Library/Application Support/moonlink/` on macOS and to `home/.config/moonlink/` on Linux, because Go's `os.UserConfigDir` ignores XDG on macOS. The cache lives under the same disposable HOME.
+
+Ready means `scripts/moonlink-verify doctor` prints only `ok` lines. Two runs can run side by side, because each run has its own HOME, binary, and tmux socket.
+
+## Doctor
+
+```sh
+scripts/moonlink-verify doctor
+```
+
+This check is read-only. It confirms these six things, in order:
+
+1. The binary runs and reports the repo revision it was built from.
+2. HOME is the disposable one.
+3. The config exists.
+4. gh returns a working token for the sandbox user. The active account is never touched.
+5. The sandbox project is readable.
+6. `moonlink project list` loads with the run's config.
+
+Run it first, and again whenever anything looks off. Any `FAIL` means the run is not worth driving.
+
+`moonlink doctor`, the product's own command, is a feature under test, not this check. In a disposable HOME it reports missing SSH keys and git setup by design (see [features/doctor.md](features/doctor.md)).
+
+## Drive
+
+CLI:
+
+```sh
+scripts/moonlink-verify cli <label> -- <moonlink args...>
+# e.g. scripts/moonlink-verify cli today-json -- today --all --json
+```
+
+Each call records `<label>.cmd`, `.stdout`, `.stderr`, and `.exit` in the evidence dir. It also echoes stdout and stderr, and exits with MoonLink's exit code. stdin is `/dev/null`.
+
+TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`, 120x40):
+
+```sh
+scripts/moonlink-verify tui start
+scripts/moonlink-verify tui wait 'Updated [0-9]{2}:[0-9]{2}' 45   # first refresh finished
+scripts/moonlink-verify tui keys Tab m                         # tmux key names: Tab Enter Escape j k 1 2 3 s q
+scripts/moonlink-verify tui capture <label>                    # <label>.txt plain, <label>.ansi with colors
+scripts/moonlink-verify tui stop
+```
+
+`tui wait` polls the screen for an extended regex. It fails, and prints the screen, if the pattern never appears or the TUI exits. To watch the TUI live, run `tmux -L moonlink-verify-$MOONLINK_VERIFY_RUN_ID attach -t moonlink`.
+
+Second views of GitHub state, read through gh as the sandbox user:
+
+```sh
+scripts/moonlink-verify gh-status "$MOONLINK_VERIFY_ITEM"   # prints the Status, logs to gh-status.log
+scripts/moonlink-verify snapshot "$MOONLINK_VERIFY_ITEM"    # record the original Status before a TUI change
+```
+
+`cli ... issue status` takes the snapshot automatically.
+
+The recipes live in [features/README.md](features/README.md). Start there.
+
+## Evidence
+
+Evidence goes to `$ROOT/evidence/<id>/`, outside the run dir, so cleanup keeps it. Override the location with `MOONLINK_VERIFY_EVIDENCE` at setup. The evidence dir also holds:
+
+- `config.yaml`, the config the run used.
+- `tui-keys.log`, every key sent to the TUI.
+- `gh-status.log`, the second-view reads.
+- `original-statuses.tsv` and `restored-statuses.tsv`.
+
+Proof standards:
+
+- Drive the real user path: the built binary, real flags, keys typed into the TUI. Never call internal functions or use the test fakes.
+- Capture the action and the resulting state, for example the picker screen and then the list after the change, not only the final screen.
+- Verify side effects on GitHub through a second view (`gh-status`), not only through MoonLink's own output.
+- No mocks: this run exists to cover what the fakes cannot.
+- Report the feature ID and entry point for every artifact. A path you could not reach is reported with the command you tried and the precondition it lacked. It is never reported as verified through some other path.
+
+## Cleanup
+
+```sh
+scripts/moonlink-verify cleanup
+```
+
+`cleanup` does the following, in order:
+
+1. Kills the run's own tmux server, and nothing else.
+2. Restores every snapshotted Status through `moonlink issue status`.
+3. Verifies each restored Status through gh and prints `ok` or `FAIL` for each item.
+4. Deletes `$ROOT/runs/<id>`, unless a restore failed.
+5. Lists the evidence it kept.
+
+Run it after every attempt, failed ones included. A `FAIL` line means an item's Status is still wrong, and the run dir is kept: fix it with `scripts/moonlink-verify cli fix -- issue status <item> <status> --project $MOONLINK_VERIFY_PROJECT`, then rerun `cleanup`. An item that had no Status cannot be cleared through MoonLink; clear it in the project's web UI.
+
+## Helpers
+
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME).
+
+## Maintenance
+
+Use `/maintain-verification-skill` to keep `features/` honest as MoonLink's CLI and TUI change.

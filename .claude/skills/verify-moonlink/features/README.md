@@ -1,0 +1,45 @@
+# MoonLink verification map
+
+This directory is the maintained source for verifying MoonLink's user-facing behavior against real GitHub. Read this index before driving the app, then use the matching feature file as the recipe. Commands are relative to the `verify-moonlink` skill directory.
+
+## Baseline preconditions
+
+- The prerequisites in `../SKILL.md` hold, and `MOONLINK_VERIFY_USER`, `MOONLINK_VERIFY_PROJECT`, `MOONLINK_VERIFY_ITEM`, and `MOONLINK_VERIFY_STATUS` are exported.
+- `scripts/moonlink-verify setup` ran, and its `MOONLINK_VERIFY_RUN_ID` is exported.
+- `scripts/moonlink-verify doctor` prints only `ok` lines and the expected repo revision.
+- The sandbox project has at least one open issue with a Status. Whether any item is assigned to the sandbox user decides what the default "mine" scope shows. Recipes say which scope they need.
+- Never drive a TUI or binary that this run did not start.
+
+## Driving conventions
+
+- Start every recipe from a fresh TUI (`tui start`) or a plain CLI call, unless its preconditions say otherwise.
+- Prefer stable screen text (`Issues · <owner>/<n>`, `[all 3/3]`, `Set status · `, `Updated hh:mm`) over row or column positions.
+- Treat every command as literal. Keep quoted names and flags unchanged.
+- Run terminal actions through `scripts/moonlink-verify cli <label> -- <args>` and TUI actions through `scripts/moonlink-verify tui ...`.
+- Restore every Status you change, and confirm it with `gh-status`. `cleanup` restores snapshotted items as a safety net, not as the plan.
+
+## Proof and skip reporting
+
+- CLI proof is the `<label>.cmd`, `.stdout`, `.stderr`, and `.exit` files the `cli` command writes.
+- TUI proof is a `tui capture` before and after each action, plus `tui-keys.log`.
+- Mutation proof includes a second view through `scripts/moonlink-verify gh-status`.
+- Record the feature ID and entry point with every artifact.
+- Report an unreachable path with the attempted command and the unmet precondition.
+- Do not report a skipped entry point as verified through a different path.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph that describes the user-visible behavior. It then has exactly four H2 sections, in this order:
+
+1. `Sub-features` lists short IDs, with one line for each behavior.
+2. `How to get to it (user POV)` lists every user entry point.
+3. `Driving it with moonlink-verify` starts with `Preconditions:`, then has labeled bullets that pair each user action with an exact command and an observable result.
+4. `Gotchas` lists traps that can waste or invalidate a verification run.
+
+## Features
+
+- [Today summary](./today.md) covers `today` as a table and as JSON, in the mine and all scopes.
+- [Issue list](./issue-list.md) covers `issue list` and `pr list` as tables and JSON, in the mine and all scopes.
+- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope, detail focus, and quitting.
+- [Change status](./status.md) covers the `issue status` CLI round-trip and the TUI `s` picker round-trip, both checked through gh.
+- [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.
