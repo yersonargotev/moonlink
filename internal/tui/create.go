@@ -13,6 +13,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
 // createForm is the new issue form `n` opens over the main pane. Repo and
@@ -194,7 +195,7 @@ func (m Model) created(msg createdMsg) Model {
 	if !board.Mine(msg.item, b.Profile.User) {
 		m.all = true
 	}
-	m.sel[m.tab] = slices.IndexFunc(m.items(), func(it app.Item) bool { return it.ID == msg.item.ID })
+	m.sel[m.tab] = slices.IndexFunc(m.rows(), func(r today.Row) bool { return r.Item.ID == msg.item.ID })
 	return m
 }
 

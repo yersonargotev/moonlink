@@ -1,0 +1,24 @@
+   Issues    PRs  [ Today ]                                                                         
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
+┃ Projects                 ┃│ Today · since Sun Jan 4                                   [mine 4/5] │
+┃ acme                     ┃│ Error: load alice/4 (profile work): fake: project alice/4 not found… │
+┃ ›  Roadmap #12           ┃│ In progress (1)                                                      │
+┃ alice                    ┃│ › acme/web#18  Fix login                        acme/12  In Progress │
+┃    Reading list #4       ┃│ Up next (1)                                                          │
+┃                          ┃│   acme/api#5   Rate limit search                acme/12  Todo        │
+┃                          ┃│ Done since yesterday (2)                                             │
+┃                          ┃│   acme/api#2   Login audit log                  acme/12  done        │
+┃                          ┃│   acme/api#19  Cache search results             acme/12  merged      │
+┃                          ┃│                                                                      │
+┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
+┃                          ┃╭──────────────────────────────────────────────────────────────────────╮
+┃                          ┃│ Fix login                                                            │
+┃                          ┃│ acme/web#18 · open · In Progress · 0 comments                        │
+┃                          ┃│ Project    acme/12 Roadmap                                           │
+┃                          ┃│ Repo       acme/web                                                  │
+┃                          ┃│ Assignees  alice                                                     │
+┃                          ┃│ Branch     —                                                         │
+┃                          ┃│ PRs        —                                                         │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
+Refresh failed: load alice/4 (profile work): fake: project alice/4 not found on github.com for this…
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

@@ -9,6 +9,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
 // detailHeight is the height of the detail pane under an item list,
@@ -17,48 +18,98 @@ const detailHeight = 9
 
 var selectedRow = lipgloss.NewStyle().Reverse(true)
 
-// items are the rows of the current item tab: the board's items of the
-// tab's kind in the current scope, matching the filter.
-func (m Model) items() []app.Item {
+// listTab reports whether the current tab lists items: an item tab or
+// Today. List tabs share the scope, the filter, j/k, detail, o, and s.
+func (m Model) listTab() bool { return tabs[m.tab].kind != "" || m.tab == tabToday }
+
+// query is the current scope and filter.
+func (m Model) query() board.Query { return board.Query{All: m.all, Text: m.filter.Value()} }
+
+// rows are the current list tab's rows: on an item tab, the board's items
+// of the tab's kind in the current scope, matching the filter; on Today,
+// the summary's rows, group after group.
+func (m Model) rows() []today.Row {
+	if m.tab == tabToday {
+		return m.summary(m.query()).Rows()
+	}
 	kind := tabs[m.tab].kind
 	if m.board == nil || kind == "" {
 		return nil
 	}
-	return m.board.Select(board.Query{Kind: kind, All: m.all, Text: m.filter.Value()})
+	q := m.query()
+	q.Kind = kind
+	items := m.board.Select(q)
+	rows := make([]today.Row, len(items))
+	for i, it := range items {
+		rows[i] = today.Row{Board: *m.board, Item: it}
+	}
+	return rows
 }
 
-// highlighted is the item under the list highlight, if any.
-func (m Model) highlighted() (app.Item, bool) {
-	rows := m.items()
+// highlighted is the row under the list highlight, if any.
+func (m Model) highlighted() (today.Row, bool) {
+	rows := m.rows()
 	if len(rows) == 0 {
-		return app.Item{}, false
+		return today.Row{}, false
 	}
 	return rows[min(m.sel[m.tab], len(rows)-1)], true
 }
 
-// viewItemTab renders an item tab: the list pane over the detail pane.
-func (m Model) viewItemTab(width, height int) string {
+// tag is the list heading's "[<scope> <shown>/<total>]".
+func (m Model) tag(shown, total int) string {
+	scope := "mine"
+	if m.all {
+		scope = "all"
+	}
+	return fmt.Sprintf("[%s %d/%d]", scope, shown, total)
+}
+
+// headLine renders head left and tag right in width cells.
+func headLine(head, tag string, width int) string {
+	if tag != "" {
+		head = ansi.Truncate(head, width-len(tag)-1, "…")
+		head += strings.Repeat(" ", max(width-ansi.StringWidth(head)-len(tag), 1)) + tag
+	}
+	return heading.Render(ansi.Truncate(head, width, "…"))
+}
+
+// viewList renders a list tab: the list pane (lines, then body scrolled
+// so that body line selLine stays in view) over the detail pane.
+func (m Model) viewList(width, height int, lines, body []string, selLine int) string {
 	listHeight := max(height-detailHeight, 4)
 	inner := width - 4
-	rows := m.items()
-
-	head := m.title()
-	if m.board != nil {
-		scope := "mine"
-		if m.all {
-			scope = "all"
-		}
-		total := len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true}))
-		tag := fmt.Sprintf("[%s %d/%d]", scope, len(rows), total)
-		head = ansi.Truncate(head, inner-len(tag)-1, "…")
-		head += strings.Repeat(" ", max(inner-ansi.StringWidth(head)-len(tag), 1)) + tag
-	}
-	lines := []string{heading.Render(ansi.Truncate(head, inner, "…"))}
 	if m.filtering || m.filter.Value() != "" {
 		m.filter.SetWidth(inner - 3)
-		lines = append(lines, m.filter.View())
+		lines = append(lines[:1:1], append([]string{m.filter.View()}, lines[1:]...)...)
 	}
+	visible := max(listHeight-2-len(lines), 1)
+	start := max(selLine-visible+1, 0)
+	lines = append(lines, body[min(start, len(body)):min(start+visible, len(body))]...)
+	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
 
+	detail := muted.Render("No item selected")
+	if m.picker != nil {
+		detail = m.viewPicker(inner)
+	} else if m.composing {
+		detail = m.viewComposer(inner)
+	} else if r, ok := m.highlighted(); ok {
+		detail = m.viewDetail(r.Board, r.Item, inner)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, list,
+		pane.Width(width).Height(detailHeight).Render(detail))
+}
+
+// viewItemTab renders an item tab: the list pane over the detail pane.
+func (m Model) viewItemTab(width, height int) string {
+	inner := width - 4
+	rows := m.rows()
+	tag := ""
+	if m.board != nil {
+		tag = m.tag(len(rows), len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true})))
+	}
+	lines := []string{headLine(m.title(), tag, inner)}
+	var body []string
+	sel := 0
 	switch {
 	case m.loading:
 		lines = append(lines, muted.Render("Loading…"))
@@ -67,24 +118,14 @@ func (m Model) viewItemTab(width, height int) string {
 	case len(rows) == 0:
 		lines = append(lines, muted.Render(tabs[m.tab].empty))
 	default:
-		visible := max(listHeight-2-len(lines), 1)
-		sel := min(m.sel[m.tab], len(rows)-1)
-		start := max(sel-visible+1, 0)
-		end := min(start+visible, len(rows))
-		lines = append(lines, itemRows(rows[start:end], sel-start, inner)...)
+		items := make([]app.Item, len(rows))
+		for i, r := range rows {
+			items[i] = r.Item
+		}
+		sel = min(m.sel[m.tab], len(rows)-1)
+		body = itemRows(items, sel, inner)
 	}
-	list := m.paneFor(focusList).Width(width).Height(listHeight).Render(strings.Join(lines, "\n"))
-
-	detail := muted.Render("No item selected")
-	if m.picker != nil {
-		detail = m.viewPicker(inner)
-	} else if m.composing {
-		detail = m.viewComposer(inner)
-	} else if it, ok := m.highlighted(); ok {
-		detail = m.viewDetail(it, inner)
-	}
-	return lipgloss.JoinVertical(lipgloss.Left, list,
-		pane.Width(width).Height(detailHeight).Render(detail))
+	return m.viewList(width, height, lines, body, sel)
 }
 
 // stateStyles style pull request state labels so merged, open, draft, and
@@ -93,6 +134,7 @@ var stateStyles = map[string]lipgloss.Style{
 	"open":   lipgloss.NewStyle().Foreground(lipgloss.Green),
 	"draft":  lipgloss.NewStyle().Faint(true).Italic(true),
 	"merged": lipgloss.NewStyle().Foreground(lipgloss.Magenta),
+	"done":   lipgloss.NewStyle().Foreground(lipgloss.Magenta),
 	"closed": lipgloss.NewStyle().Foreground(lipgloss.Red),
 }
 
@@ -165,7 +207,7 @@ func plural(n int, noun string) string {
 // viewDetail describes it: title, key, state, review, status and comment
 // count, project, repo, assignees, and linked branches and pull requests. A
 // pull request shows its author in place of linked pull requests.
-func (m Model) viewDetail(it app.Item, width int) string {
+func (m Model) viewDetail(b board.Board, it app.Item, width int) string {
 	status := it.Status
 	if status == "" {
 		status = "No status"
@@ -188,7 +230,7 @@ func (m Model) viewDetail(it app.Item, width int) string {
 	lines := []string{
 		heading.Render(it.Title),
 		strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "),
-		field("Project", []string{m.board.Ref() + " " + m.board.Project.Title}),
+		field("Project", []string{b.Ref() + " " + b.Project.Title}),
 		field("Repo", []string{it.Repo}),
 		field("Assignees", it.Assignees),
 		field("Branch", it.Branches),

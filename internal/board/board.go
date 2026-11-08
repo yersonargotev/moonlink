@@ -55,9 +55,9 @@ func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board
 
 // Query selects items for a view.
 type Query struct {
-	Kind app.ItemKind
-	All  bool   // the whole project instead of only the profile user's items
-	Text string // case-insensitive substring of the key, title, status, or an assignee
+	Kind app.ItemKind // "" selects issues and pull requests
+	All  bool         // the whole project instead of only the profile user's items
+	Text string       // case-insensitive substring of the key, title, status, or an assignee
 }
 
 // Select returns the items matching q, in project order.
@@ -65,7 +65,7 @@ func (b Board) Select(q Query) []app.Item {
 	text := strings.ToLower(strings.TrimSpace(q.Text))
 	var out []app.Item
 	for _, it := range b.Items {
-		if it.Kind == q.Kind && (q.All || Mine(it, b.Profile.User)) && matches(it, text) {
+		if (q.Kind == "" || it.Kind == q.Kind) && (q.All || Mine(it, b.Profile.User)) && matches(it, text) {
 			out = append(out, it)
 		}
 	}

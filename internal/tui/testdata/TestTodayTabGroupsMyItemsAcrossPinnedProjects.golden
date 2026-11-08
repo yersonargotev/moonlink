@@ -1,0 +1,24 @@
+   Issues    PRs  [ Today ]                                                                         
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
+┃ Projects                 ┃│ Today · since Sun Jan 4                                   [mine 5/6] │
+┃ acme                     ┃│ In progress (2)                                                      │
+┃ ›  Roadmap #12           ┃│ › acme/web#18    Fix login                      acme/12  In Progress │
+┃ alice                    ┃│   alice/notes#7  Read DDIA                      alice/4  Cooking     │
+┃    Reading list #4       ┃│ Up next (1)                                                          │
+┃                          ┃│   acme/api#5     Rate limit search              acme/12  Todo        │
+┃                          ┃│ Done since yesterday (2)                                             │
+┃                          ┃│   acme/api#2     Login audit log                acme/12  done        │
+┃                          ┃│   acme/api#19    Cache search results           acme/12  merged      │
+┃                          ┃│                                                                      │
+┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
+┃                          ┃╭──────────────────────────────────────────────────────────────────────╮
+┃                          ┃│ Fix login                                                            │
+┃                          ┃│ acme/web#18 · open · In Progress · 0 comments                        │
+┃                          ┃│ Project    acme/12 Roadmap                                           │
+┃                          ┃│ Repo       acme/web                                                  │
+┃                          ┃│ Assignees  alice                                                     │
+┃                          ┃│ Branch     —                                                         │
+┃                          ┃│ PRs        —                                                         │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+tab sidebar/list • / filter • m mine/all • o open in browser • ? toggle help • q quit               

@@ -27,11 +27,9 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -146,10 +144,7 @@ func New(a *app.App) Model {
 		m.cfgErr = err
 	default:
 		m.cfg = cfg
-		m.pins = slices.Clone(cfg.Pinned)
-		slices.SortStableFunc(m.pins, func(x, y config.Pin) int {
-			return cmp.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
-		})
+		m.pins = cfg.PinsByOwner()
 	}
 	m.base = board.LoadCache(a.System)
 	m.snap = m.base
@@ -304,6 +299,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	inSidebar := m.focus == focusSidebar
+	listTab := m.listTab()
 	itemTab := tabs[m.tab].kind != ""
 	switch {
 	case key.Matches(msg, m.keys.Quit):
@@ -331,11 +327,11 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):
-		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.items())-1), 0)
-	case itemTab && key.Matches(msg, m.keys.Scope):
+		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.rows())-1), 0)
+	case listTab && key.Matches(msg, m.keys.Scope):
 		m.all = !m.all
 		m.sel[m.tab] = 0
-	case itemTab && key.Matches(msg, m.keys.Filter):
+	case listTab && key.Matches(msg, m.keys.Filter):
 		m.filtering = true
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
@@ -343,21 +339,21 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.New):
 		return m.openCreate()
 	case key.Matches(msg, m.keys.Open):
-		if it, ok := m.highlighted(); ok {
-			return m, m.open(it.URL)
+		if r, ok := m.highlighted(); ok {
+			return m, m.open(r.Item.URL)
 		}
 	case key.Matches(msg, m.keys.Status):
-		if it, ok := m.highlighted(); ok {
-			return m.openStatusPicker(*m.board, it), nil
+		if r, ok := m.highlighted(); ok {
+			return m.openStatusPicker(r.Board, r.Item), nil
 		}
 	case itemTab && key.Matches(msg, m.keys.Assign):
-		if it, ok := m.highlighted(); ok {
-			m.status = "Assigning " + it.Key() + "…"
-			return m, m.assign(it)
+		if r, ok := m.highlighted(); ok {
+			m.status = "Assigning " + r.Item.Key() + "…"
+			return m, m.assign(r.Item)
 		}
 	case itemTab && key.Matches(msg, m.keys.Comment):
-		if it, ok := m.highlighted(); ok {
-			return m.openComposer(it)
+		if r, ok := m.highlighted(); ok {
+			return m.openComposer(r.Item)
 		}
 	}
 	return m, nil
@@ -416,6 +412,8 @@ func (m Model) View() tea.View {
 		switch {
 		case m.form != nil:
 			main = m.viewCreate(listWidth, bodyHeight)
+		case m.tab == tabToday:
+			main = m.viewToday(listWidth, bodyHeight)
 		case tabs[m.tab].kind != "":
 			main = m.viewItemTab(listWidth, bodyHeight)
 		default:
