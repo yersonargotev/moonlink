@@ -43,7 +43,7 @@ const allScopes = "admin:public_key, admin:ssh_signing_key, gist, project, read:
 func healthyMachine(t *testing.T) (*fake.System, *fake.GitHub) {
 	t.Helper()
 	sys := fake.NewSystem(t.TempDir())
-	sys.WriteFile(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig)
 	sys.Respond("gh --version", fake.Response{Stdout: []byte("gh version 2.103.3 (2026-10-20)\n")})
 	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(allScopes, allScopes))})
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})

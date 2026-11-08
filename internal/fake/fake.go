@@ -6,6 +6,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,12 +49,20 @@ func (c *Clock) Advance(d time.Duration) {
 type GitHub struct {
 	mu        sync.Mutex
 	orgAccess map[orgKey]app.OrgAccess
+	projects  map[orgKey][]app.Project
+	errs      map[orgKey]error
 }
 
 type orgKey struct{ host, token, org string }
 
 // NewGitHub returns an empty in-memory GitHub.
-func NewGitHub() *GitHub { return &GitHub{orgAccess: map[orgKey]app.OrgAccess{}} }
+func NewGitHub() *GitHub {
+	return &GitHub{
+		orgAccess: map[orgKey]app.OrgAccess{},
+		projects:  map[orgKey][]app.Project{},
+		errs:      map[orgKey]error{},
+	}
+}
 
 // SetOrgAccess scripts OrgAccess for token on host. Unscripted combinations
 // report app.OrgAccessNotFound.
@@ -70,6 +79,36 @@ func (g *GitHub) OrgAccess(_ context.Context, auth app.Auth, org string) (app.Or
 		return a, nil
 	}
 	return app.OrgAccessNotFound, nil
+}
+
+// SetProjects scripts the projects owner (an org or user login) has, as
+// seen by token on host. Calling it with no projects makes owner visible but
+// empty. Projects for unscripted combinations fail as not found.
+func (g *GitHub) SetProjects(host, token, owner string, projects ...app.Project) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.projects[orgKey{host, token, owner}] = slices.Clone(projects)
+}
+
+// FailProjects makes Projects for owner, as seen by token on host, return err.
+func (g *GitHub) FailProjects(host, token, owner string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.errs[orgKey{host, token, owner}] = err
+}
+
+func (g *GitHub) Projects(_ context.Context, auth app.Auth, owner string) ([]app.Project, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	k := orgKey{auth.Host, auth.Token, owner}
+	if err, ok := g.errs[k]; ok {
+		return nil, err
+	}
+	ps, ok := g.projects[k]
+	if !ok {
+		return nil, fmt.Errorf("fake: no owner %q on %s visible to this token", owner, auth.Host)
+	}
+	return slices.Clone(ps), nil
 }
 
 // Command is one external command recorded by System.
@@ -109,14 +148,24 @@ func (s *System) ConfigDir() string { return filepath.Join(s.home, ".config") }
 // ReadFile reads from the real temp directory the System is rooted at.
 func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
 
-// WriteFile creates name (and its parent directories) with data. It is a
-// test helper for seeding files, not part of the app.System port.
-func (s *System) WriteFile(t testing.TB, name, data string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		t.Fatal(err)
+// WriteFile writes into the real temp directory the System is rooted at,
+// creating parent directories. Writes outside the home fail, so a test can
+// never touch the real machine.
+func (s *System) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("fake: write outside home: %s", name)
 	}
-	if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(name, data, perm)
+}
+
+// Seed creates name (and its parent directories) with data. It is a test
+// helper for arranging files, not part of the app.System port.
+func (s *System) Seed(t testing.TB, name, data string) {
+	t.Helper()
+	if err := s.WriteFile(name, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
