@@ -12,9 +12,8 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
-// detailHeight is the height of the detail pane under an item list,
-// borders included.
-const detailHeight = 9
+// statusFloor is the narrowest the Status column shrinks to.
+const statusFloor = 8
 
 var selectedRow = lipgloss.NewStyle().Reverse(true)
 
@@ -82,10 +81,6 @@ type listContent struct {
 	selLine     int
 }
 
-// listHeight is the list pane's height, borders included, in a body of
-// height rows; the detail pane takes the rest.
-func listHeight(height int) int { return max(height-detailHeight, 4) }
-
 // window returns c's top lines (the filter inserted under the heading
 // while it is in use) and the first body line shown, in a list pane of
 // height listHeight and inner width.
@@ -119,7 +114,7 @@ func (m Model) viewList(width, height int, c listContent) string {
 		detail = m.detailView()
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
-		m.paneFor(focusDetail).Width(width).Height(detailHeight).Render(detail))
+		m.paneFor(focusDetail).Width(width).Height(m.detailHeight()).Render(clipLines(detail, m.detailHeight()-2)))
 }
 
 // listContent is the current list tab's content at inner width.
@@ -182,33 +177,61 @@ var stateStyles = map[string]lipgloss.Style{
 	"closed": lipgloss.NewStyle().Foreground(lipgloss.Red),
 }
 
+// styleState styles cell, value padded to its column, by stateStyles,
+// leaving the padding unstyled; a value without a style is returned as is.
+func styleState(cell, value string) string {
+	style, ok := stateStyles[value]
+	if !ok {
+		return cell
+	}
+	trimmed := strings.TrimRight(cell, " ")
+	return style.Render(trimmed) + cell[len(trimmed):]
+}
+
 // itemRows lays rows out in columns: number, title, repo, then (pull
 // requests only) state and review, then status. The title takes the space
-// the other columns leave. The highlighted row is plain reverse video.
+// the other columns leave; fitColumns hides Repo, then Review, then State
+// to keep it usable, and Status shrinks to 8 cells but is never hidden.
+// Repo is hidden too when every row shares it. The highlighted row is
+// plain reverse video.
 func itemRows(rows []app.Item, sel, width int) []string {
-	type column struct {
-		w      int
+	type itemColumn struct {
+		column
+		cap    int // widest the column grows
+		floor  int // narrowest it shrinks to; 0 when it does not shrink
 		value  func(app.Item) string
 		styled bool // values are styled by stateStyles
 	}
-	cols := []column{{w: 20, value: func(it app.Item) string { return it.Repo }}}
-	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
-		cols = append(cols, column{w: 6, value: app.Item.StateLabel, styled: true}, column{w: 8, value: app.Item.ReviewLabel})
+	repos := make([]string, len(rows))
+	for i, it := range rows {
+		repos[i] = it.Repo
 	}
-	cols = append(cols, column{w: 14, value: func(it app.Item) string { return it.Status }})
+	var cols []itemColumn
+	if !allSame(repos) {
+		cols = append(cols, itemColumn{column: column{drop: 1}, cap: 20, value: func(it app.Item) string { return it.Repo }})
+	}
+	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
+		cols = append(cols, itemColumn{column: column{drop: 3}, cap: 6, value: app.Item.StateLabel, styled: true},
+			itemColumn{column: column{drop: 2}, cap: 8, value: app.Item.ReviewLabel})
+	}
+	cols = append(cols, itemColumn{cap: 14, floor: statusFloor, value: func(it app.Item) string { return it.Status }})
 
-	numW, fixed := 0, 2
-	widths := make([]int, len(cols))
+	numW := 0
 	for _, it := range rows {
-		numW = max(numW, len(fmt.Sprintf("#%d", it.Number)))
-		for c, col := range cols {
-			widths[c] = max(widths[c], min(ansi.StringWidth(col.value(it)), col.w))
+		numW = max(numW, ansi.StringWidth(fmt.Sprintf("#%d", it.Number)))
+		for c := range cols {
+			cols[c].w = max(cols[c].w, min(ansi.StringWidth(cols[c].value(it)), cols[c].cap))
 		}
 	}
-	for _, w := range widths {
-		fixed += w + 2
+	fit := make([]column, len(cols))
+	for c := range cols {
+		cols[c].min = cols[c].w
+		if cols[c].floor > 0 {
+			cols[c].min = min(cols[c].floor, cols[c].w)
+		}
+		fit[c] = cols[c].column
 	}
-	titleW := max(width-fixed-numW-2, 8)
+	widths, titleW := fitColumns(width-2-numW-2, fit)
 
 	out := make([]string, 0, len(rows))
 	for i, it := range rows {
@@ -218,10 +241,12 @@ func itemRows(rows []app.Item, sel, width int) []string {
 		}
 		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + pad(it.Title, titleW)
 		for c, col := range cols {
+			if widths[c] < 0 {
+				continue
+			}
 			v := pad(col.value(it), widths[c])
-			if style, ok := stateStyles[col.value(it)]; ok && col.styled && i != sel {
-				trimmed := strings.TrimRight(v, " ")
-				v = style.Render(trimmed) + v[len(trimmed):]
+			if col.styled && i != sel {
+				v = styleState(v, col.value(it))
 			}
 			line += "  " + v
 		}
@@ -232,6 +257,13 @@ func itemRows(rows []app.Item, sel, width int) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// clipLines keeps s's first n lines, so a pane's content cannot grow the
+// pane past its height.
+func clipLines(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	return strings.Join(lines[:min(len(lines), max(n, 0))], "\n")
 }
 
 // pad truncates or pads s to exactly w cells.
@@ -251,8 +283,8 @@ func plural(n int, noun string) string {
 // viewDetail describes it: title, key, state, review, status and comment
 // count, project, repo, assignees, and linked branches and pull requests. A
 // pull request shows its author in place of linked pull requests. Every
-// line is wrapped to width, a field's value under its value column (or
-// under its label when the pane is too narrow for one).
+// line is wrapped to width, a field's value under its value column. The
+// smallest layout (see minWidth) leaves the value column at least 17 cells.
 func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	const labelW = 11
 	wrap := func(s string, w int) []string { return strings.Split(ansi.Wrap(s, max(w, 1), ""), "\n") }
@@ -264,9 +296,6 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		v := strings.Join(values, ", ")
 		if v == "" {
 			v = "—"
-		}
-		if width-labelW < 8 { // too narrow for a value column: the value goes under the label
-			return append([]string{muted.Render(name)}, wrap(v, width)...)
 		}
 		lines := wrap(v, width-labelW)
 		for i := range lines {
@@ -304,7 +333,9 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 func (m *Model) syncDetail() {
 	inner := m.listWidth() - 4
 	m.detail.SetWidth(inner)
-	m.detail.SetHeight(detailHeight - 2)
+	dh := m.detailHeight()
+	m.detail.SetHeight(dh - 2)
+	m.composer.SetHeight(composerHeight(dh))
 	var lines []string
 	of := ""
 	if r, ok := m.highlighted(); ok && m.listTab() {

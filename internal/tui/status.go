@@ -101,7 +101,7 @@ func (m Model) viewPicker(width int) string {
 	p := m.picker
 	lines := []string{heading.Render(ansi.Truncate("Set status · "+p.item.Key()+" "+p.item.Title, width, "…"))}
 	opts := p.board.Status.Options
-	visible := detailHeight - 3
+	visible := m.detailHeight() - 3
 	start := max(p.cursor-visible+1, 0)
 	for i := start; i < min(start+visible, len(opts)); i++ {
 		o := opts[i]

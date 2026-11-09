@@ -62,26 +62,39 @@ func (m Model) todayContent(inner int) listContent {
 
 // todayRows lays rows out in columns: key, title, project, and marker
 // (styled like pull request states). sel is the highlighted row's index.
+// The key and title are always shown; fitColumns hides the project, then
+// the marker, to keep the title usable. The project is hidden too when
+// every row shares it.
 func todayRows(rows []today.Row, sel, width int) []string {
 	keyW, projW, markW := 0, 0, 0
-	for _, r := range rows {
-		keyW = max(keyW, min(len(r.Item.Key()), 24))
-		projW = max(projW, min(len(r.Board.Ref()), 16))
+	projects := make([]string, len(rows))
+	for i, r := range rows {
+		keyW = max(keyW, min(ansi.StringWidth(r.Item.Key()), 24))
+		projW = max(projW, min(ansi.StringWidth(r.Board.Ref()), 16))
 		markW = max(markW, min(ansi.StringWidth(r.Marker), 14))
+		projects[i] = r.Board.Ref()
 	}
-	titleW := max(width-2-keyW-projW-markW-6, 8)
+	if allSame(projects) {
+		projW = 0
+	}
+	widths, titleW := fitColumns(width-2-keyW-2, []column{{w: projW, min: projW, drop: 1}, {w: markW, min: markW, drop: 2}})
 	out := make([]string, 0, len(rows))
 	for i, r := range rows {
 		mark := "  "
 		if i == sel {
 			mark = "› "
 		}
-		marker := pad(r.Marker, markW)
-		if style, ok := stateStyles[r.Marker]; ok && i != sel {
-			trimmed := strings.TrimRight(marker, " ")
-			marker = style.Render(trimmed) + marker[len(trimmed):]
+		line := mark + pad(r.Item.Key(), keyW) + "  " + pad(r.Item.Title, titleW)
+		if widths[0] >= 0 {
+			line += "  " + pad(r.Board.Ref(), widths[0])
 		}
-		line := mark + pad(r.Item.Key(), keyW) + "  " + pad(r.Item.Title, titleW) + "  " + pad(r.Board.Ref(), projW) + "  " + marker
+		if widths[1] >= 0 {
+			marker := pad(r.Marker, widths[1])
+			if i != sel {
+				marker = styleState(marker, r.Marker)
+			}
+			line += "  " + marker
+		}
 		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
 		if i == sel {
 			line = selectedRow.Render(line)

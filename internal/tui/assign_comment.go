@@ -16,9 +16,9 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
-// composerHeight is the textarea's height inside the detail pane, leaving
-// room for its heading and hint lines.
-const composerHeight = detailHeight - 4
+// composerHeight is the textarea's height inside a detail pane of height
+// h, leaving room for the borders and the heading and hint lines.
+func composerHeight(h int) int { return max(h-4, 1) }
 
 // assignedMsg reports the outcome of assigning the profile user to key,
 // an item of project ref.
@@ -41,7 +41,6 @@ func newComposer() textarea.Model {
 	ta := textarea.New()
 	ta.ShowLineNumbers = false
 	ta.Placeholder = "Write a comment…"
-	ta.SetHeight(composerHeight)
 	return ta
 }
 

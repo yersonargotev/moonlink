@@ -201,7 +201,7 @@ func (m Model) viewCopyMenu(width int) string {
 		lines = append(lines, ansi.Truncate(line, width, "…"))
 	}
 	if len(prs) > 0 {
-		room := max(detailHeight-2-len(lines), 1)
+		room := max(m.detailHeight()-2-len(lines), 1)
 		wrapped := strings.Split(ansi.Wrap("PRs  "+strings.Join(prs, "  "), width, ""), "\n")
 		if len(wrapped) > room {
 			wrapped = wrapped[:room]

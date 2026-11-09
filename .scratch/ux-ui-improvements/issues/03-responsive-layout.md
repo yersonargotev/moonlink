@@ -4,11 +4,11 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Title keeps a usable width at 80x24 on every tab
-- [ ] Sidebar collapses below ~100 columns
-- [ ] "Too small" message below ~60x16
+- [x] Title keeps a usable width at 80x24 on every tab
+- [x] Sidebar collapses below ~100 columns
+- [x] "Too small" message below ~60x16
 
 ## Comments
 

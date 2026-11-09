@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                       
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Issues · acme/12 Roadmap                                          [mine 2/2] ┃
+┃ › #18  Fix login redirect after the s…  acme/storefront-che…  Waiting on de… ┃
+┃   #5   Rate limit search                acme/api              In Progress    ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Fix login redirect after the session expires                                 │
+│ acme/storefront-checkout-web#18 · open · Waiting on design review · 0        │
+│ comments                                                                     │
+│ Project    acme/12 Roadmap                                                   │
+│ Repo       acme/storefront-checkout-web                                      │
+│ Assignees  alice                                                             │
+│ ↓ 2 more                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                   
+/ filter • m mine/all • o open in browser • y copy link • ? toggle help • q quit
