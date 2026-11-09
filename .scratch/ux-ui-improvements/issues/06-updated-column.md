@@ -4,10 +4,10 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Age shown per row on item tabs
-- [ ] Hidden before the title when narrow
+- [x] Age shown per row on item tabs
+- [x] Hidden before the title when narrow
 
 ## Comments
 
