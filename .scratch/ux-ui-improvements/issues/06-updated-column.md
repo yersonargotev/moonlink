@@ -4,10 +4,10 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Age shown per row on item tabs
-- [ ] Hidden before the title when narrow
+- [x] Age shown per row on item tabs
+- [x] Hidden before the title when narrow
 
 ## Comments
 
@@ -39,7 +39,7 @@
 - [ ] At widths where the row no longer fits a 20-cell title, Updated disappears before Repo, and the order Updated → Repo → Review → State holds as the width shrinks.
 - [ ] The selected row's age is not muted. Other rows' ages are.
 - [ ] teatest coverage through `tui.New(fake.NewApp(t, fake.WithClock(...)))` with fixture items of several ages, plus goldens at the widths issue 03 uses (100x24, 80x24) and one wide enough to show Updated.
-- [ ] Live proof with `verify-moonlink`: capture the Issues and PRs tabs wide (Updated shown) and at 80x24 (Updated hidden). Check that the ages match the sandbox items' GitHub update times. Update the `verify-moonlink` TUI feature file per the maintain-verification-skill instructions.
+- [ ] Live proof with `verify-moonlink`: capture the Issues and PRs tabs wide (Updated shown) and at a width where the row cannot keep a 20-cell title (Updated hidden). Whether 80x24 hides it depends on the rows: one repo and no PR columns leave only Status and Updated, which keep a 20-cell title down to the 60-column minimum. On such a sandbox, focus the sidebar to narrow the list (Updated shows at 76x24 and hides at 70x24). Check that the ages match the sandbox items' GitHub update times. Update the `verify-moonlink` TUI feature file per the maintain-verification-skill instructions.
 
 **Out of scope:**
 - An Updated column on the Today tab or in the CLI text output (`issue list` and the like).

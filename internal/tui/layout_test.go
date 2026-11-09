@@ -13,9 +13,11 @@ import (
 )
 
 // cappedBoards are acme/12 and alice/4 for alice, with repos and Status
-// values past their column caps (Repo 20, Status 14).
+// values past their column caps (Repo 20, Status 14), updated from minutes
+// to over a year before fake.Epoch.
 func cappedBoards() []app.Board {
 	mine := []string{"alice"}
+	ago := func(d time.Duration) time.Time { return fake.Epoch.Add(-d) }
 	long := "Waiting on design review"
 	return []app.Board{{
 		Project: app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap"},
@@ -24,22 +26,22 @@ func cappedBoards() []app.Board {
 		Items: []app.Item{
 			{ID: "PVTI_1", Kind: app.KindIssue, Repo: "acme/storefront-checkout-web", Number: 18,
 				Title: "Fix login redirect after the session expires", State: app.StateOpen,
-				Status: long, StatusOptionID: "o3", Assignees: mine},
+				Status: long, StatusOptionID: "o3", Assignees: mine, UpdatedAt: ago(5 * time.Minute)},
 			{ID: "PVTI_2", Kind: app.KindIssue, Repo: "acme/api", Number: 5, Title: "Rate limit search",
-				State: app.StateOpen, Status: "In Progress", StatusOptionID: "o2", Assignees: mine},
+				State: app.StateOpen, Status: "In Progress", StatusOptionID: "o2", Assignees: mine, UpdatedAt: ago(3 * time.Hour)},
 			{ID: "PVTI_3", Kind: app.KindPullRequest, Repo: "acme/storefront-checkout-web", Number: 21,
 				Title: "Fix login redirect loop on Safari", State: app.StateOpen, ReviewDecision: "CHANGES_REQUESTED",
-				Status: long, StatusOptionID: "o3", Author: "alice"},
+				Status: long, StatusOptionID: "o3", Author: "alice", UpdatedAt: ago(50 * time.Hour)},
 			{ID: "PVTI_4", Kind: app.KindPullRequest, Repo: "acme/api", Number: 19, Title: "Cache search results",
 				State: app.StateOpen, Draft: true, ReviewDecision: "APPROVED", Status: "In Progress", StatusOptionID: "o2",
-				Author: "alice"},
+				Author: "alice", UpdatedAt: ago(3 * 7 * 24 * time.Hour)},
 		},
 	}, {
 		Project: app.Project{ID: "PVT_4", Owner: "alice", Number: 4, Title: "Reading list"},
 		Status:  app.StatusField{ID: "PVTSSF_4", Options: []app.StatusOption{{ID: "c1", Name: "Cooking"}}},
 		Items: []app.Item{
 			{ID: "PVTI_41", Kind: app.KindIssue, Repo: "alice/notes", Number: 7, Title: "Read Designing Data-Intensive Applications",
-				State: app.StateOpen, Status: "Cooking", StatusOptionID: "c1", Assignees: mine},
+				State: app.StateOpen, Status: "Cooking", StatusOptionID: "c1", Assignees: mine, UpdatedAt: ago(400 * 24 * time.Hour)},
 		},
 	}}
 }
@@ -53,7 +55,7 @@ func startCapped(t *testing.T, keys string, w, h int) *teatest.TestModel {
 	for _, b := range cappedBoards() {
 		gh.SetBoard("github.com", "tok-alice", b)
 	}
-	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh), fake.WithClock(fake.NewClock(fake.Epoch))))
 	waitText(t, tm, "Updated 09:00")
 	press(tm, keys)
 	tm.Send(tea.WindowSizeMsg{Width: w, Height: h})
@@ -71,6 +73,17 @@ func TestLayoutAtEachSize(t *testing.T) {
 				quitAndGolden(t, tm)
 			})
 		}
+	}
+}
+
+// A terminal wide enough shows each item's age as the last column on the
+// Issues and PRs tabs; Today rows do not get it.
+func TestUpdatedColumnWhenWide(t *testing.T) {
+	for _, tab := range []struct{ name, key string }{{"Issues", "1"}, {"PRs", "2"}, {"Today", "3"}} {
+		t.Run(tab.name, func(t *testing.T) {
+			tm := startCapped(t, "\t"+tab.key, 140, 24)
+			quitAndGolden(t, tm)
+		})
 	}
 }
 
