@@ -87,13 +87,14 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		}, nil
 	case m.focus == focusSidebar:
 		keys = []key.Binding{hint(k.Select, "select project")}
+		copyLink := hint(k.Copy, "copy project link")
 		if m.cursor.repo != "" {
-			keys[0] = hint(k.Select, "narrow to repo")
+			keys[0], copyLink = hint(k.Select, "narrow to repo"), hint(k.Copy, "copy repo link")
 		}
 		if fold, ok := m.sidebarFoldKey(); ok {
 			keys = append(keys, fold)
 		}
-		return append(keys, hint(k.Copy, "copy project link"), k.Link, k.New), tail
+		return append(keys, copyLink, k.Link, k.New), tail
 	}
 	if m.focus == focusDetail {
 		keys = append(keys, hint(k.Clear, "back"), key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))

@@ -294,6 +294,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 		m.refreshErr = fmt.Errorf("save cache: %w", msg.saveErr)
 	}
 	m.rebuild()
+	m.revalidateNarrowing()
 }
 
 func (m Model) open(url string) tea.Cmd {

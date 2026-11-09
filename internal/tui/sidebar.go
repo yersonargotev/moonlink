@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -22,7 +23,10 @@ import (
 // it current (●), expands it, and clears the narrowing; on a project
 // repository it makes that project current narrowed to the repository
 // (also ●), so every list shows only that repository's items (Model.query)
-// and the list heading reads "<project> › <repo>".
+// and the list heading reads "<project> › <repo>". The narrowing outlives
+// refreshes until its repository has no items left (revalidateNarrowing);
+// `n` proposes it as the new issue's repository, and `y` on a project
+// repository copies the repository's URL.
 
 // node is a selectable sidebar entry: a pinned project, or one of its
 // project repositories when repo is set.
@@ -92,6 +96,20 @@ func (m *Model) selectNode(n node) {
 	}
 	m.sel = [3]int{}
 	m.syncBoard()
+}
+
+// revalidateNarrowing runs after a refresh: the narrowing is kept while
+// its project repository still has items in the current board, and
+// otherwise dropped, back to the whole project. A cursor on a project
+// repository that is no longer in the tree moves to its project.
+func (m *Model) revalidateNarrowing() {
+	if m.narrow != "" && m.board != nil &&
+		!slices.ContainsFunc(m.board.ProjectRepos(), func(r board.ProjectRepo) bool { return strings.EqualFold(r.Repo, m.narrow) }) {
+		m.narrow, m.sel = "", [3]int{}
+	}
+	if m.cursor.repo != "" && !slices.Contains(m.nodes(), m.cursor) {
+		m.cursor.repo = ""
+	}
 }
 
 // fold handles l/→ (expand) and h/← (collapse, or climb from a project
