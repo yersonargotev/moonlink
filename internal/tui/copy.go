@@ -17,7 +17,8 @@ import (
 // item, shown in place of the detail pane: the item's URL (`y` again, so
 // `yy` is the fast path), its item reference, its repo, its project, and
 // (issues) up to nine linked pull requests. Options without a value are
-// left out. In the sidebar, `y` copies the highlighted project's URL at once.
+// left out. In the sidebar, `y` copies the highlighted project's URL (or
+// the highlighted project repository's) at once.
 //
 // The value goes to the OS clipboard through app.System when the session is
 // local; over SSH, or when that fails, it goes to the terminal as OSC 52
@@ -91,7 +92,8 @@ func (m Model) openCopyMenu() Model {
 	return m
 }
 
-// copyProject copies the URL of the project under the sidebar cursor.
+// copyProject copies the URL of the project under the sidebar cursor, or
+// of the project repository under it (taken from one of its items' URLs).
 func (m Model) copyProject() (Model, tea.Cmd) {
 	if len(m.pins) == 0 {
 		return m, nil
@@ -100,6 +102,15 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 	b, ok := m.snap.Board(ref)
 	if !ok || b.Project.URL == "" {
 		m.showOutcome("Project " + ref + " is not loaded yet")
+		return m, nil
+	}
+	if repo := m.cursor.repo; repo != "" {
+		for _, it := range b.Items {
+			if u := repoURL(it); u != "" && strings.EqualFold(it.Repo, repo) {
+				return m, m.copy(u)
+			}
+		}
+		m.showOutcome("No URL known for " + repo)
 		return m, nil
 	}
 	return m, m.copy(b.Project.URL)

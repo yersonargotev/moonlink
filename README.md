@@ -64,16 +64,16 @@ The bottom line shows the keys that act where the focus is; `?` lists them all.
 | `tab` | Move focus between the sidebar and the list |
 | `j`/`k` or `↓`/`↑` | Move the cursor or highlight |
 | `→`/`l`, `←`/`h` | Sidebar: expand or collapse the highlighted project; on a project repository, `←`/`h` moves up to its project |
-| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and Today then show only that repository's items, and the heading reads `<project> › <repo>`). List: focus the detail pane |
+| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items). List: focus the detail pane |
 | `1` `2` `3` | Issues, PRs, Today |
 | `m` | Switch between `mine` and `all` |
 | `/` | Filter the list; `esc` clears the filter |
 | `o` | Open the highlighted item in the browser |
-| `y` | Copy a link: then `y` URL, `#` item reference (`owner/repo#n`), `r` repo, `p` project, `1`–`9` a linked pull request. In the sidebar, copies the project's URL |
+| `y` | Copy a link: then `y` URL, `#` item reference (`owner/repo#n`), `r` repo, `p` project, `1`–`9` a linked pull request. In the sidebar, copies the project's URL, or on a project repository the repository's URL |
 | `s` | Change the item's project Status |
 | `a` | Assign yourself |
 | `c` | Comment |
-| `n` | New issue in the current project |
+| `n` | New issue in the current project (the repository starts at the narrowed project repository, if any) |
 | `L` | Link or unlink a repository: type to filter, `enter` links it, or asks to unlink one already linked |
 | `r` | Refresh now |
 | `?` | Show all keys |
