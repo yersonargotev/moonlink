@@ -21,4 +21,4 @@
 ┃                          ┃│                                                                      │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 ✗ Refresh failed: load acme/12 (profile work): fake: project acme/12 not found on github.com for th…
-/ filter • m mine/all • o open in browser • y copy link • ? toggle help • q quit                    
+enter select project • y copy project link • L link repos • n new issue • ? more • q quit           

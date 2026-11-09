@@ -57,6 +57,8 @@ Lists start in the `mine` scope: issues assigned to you and pull requests you au
 
 ### Keys
 
+The bottom line shows the keys that act where the focus is; `?` lists them all.
+
 | Key | Action |
 |---|---|
 | `tab` | Move focus between the sidebar and the list |
