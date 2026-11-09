@@ -174,6 +174,18 @@ type listedItem struct {
 	Draft          bool     `json:"draft"`          // pull requests only
 	ReviewDecision string   `json:"reviewDecision"` // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
 	URL            string   `json:"url"`
+	// Parent is the parent issue's item reference, possibly in another
+	// repository or outside the project; null when there is none.
+	Parent *string `json:"parent"`
+	// SubIssues is the sub-issue progress as GitHub reports it, counting
+	// sub-issues outside the project; null for pull requests and issues
+	// without sub-issues.
+	SubIssues *listedProgress `json:"subIssues"`
+}
+
+type listedProgress struct {
+	Completed int `json:"completed"`
+	Total     int `json:"total"`
 }
 
 func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
@@ -189,12 +201,20 @@ func toListed(b board.Board, it app.Item) listedItem {
 	for _, p := range it.PullRequests {
 		prs = append(prs, p.Key())
 	}
-	return listedItem{
+	l := listedItem{
 		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
 		State: string(it.State), Status: it.Status, Project: b.Ref(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
 	}
+	if it.Parent != nil {
+		key := it.Parent.Key()
+		l.Parent = &key
+	}
+	if p := it.SubIssues; p.Total > 0 {
+		l.SubIssues = &listedProgress{Completed: p.Completed, Total: p.Total}
+	}
+	return l
 }
 
 func orDash(s string) string {

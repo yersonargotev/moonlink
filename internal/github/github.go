@@ -240,6 +240,8 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
                 comments { totalCount }
                 linkedBranches(first: 5) { nodes { ref { name } } }
                 closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+                parent { number repository { nameWithOwner } }
+                subIssuesSummary { total completed }
               }
               ... on PullRequest {
                 id number title url state isDraft mergedAt closedAt updatedAt headRefName reviewDecision
@@ -316,6 +318,11 @@ type boardContent struct {
 			Repository struct{ NameWithOwner string }
 		}
 	}
+	Parent *struct {
+		Number     int
+		Repository struct{ NameWithOwner string }
+	}
+	SubIssuesSummary struct{ Total, Completed int }
 }
 
 // Board pages through the project's items. Project fields repeat on every
@@ -387,6 +394,10 @@ func toItem(ct *boardContent) (app.Item, bool) {
 		for _, pr := range ct.ClosedByPullRequestsReferences.Nodes {
 			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repository.NameWithOwner, Number: pr.Number, URL: pr.URL})
 		}
+		if p := ct.Parent; p != nil {
+			it.Parent = &app.IssueRef{Repo: p.Repository.NameWithOwner, Number: p.Number}
+		}
+		it.SubIssues = app.SubIssueProgress{Completed: ct.SubIssuesSummary.Completed, Total: ct.SubIssuesSummary.Total}
 	case "PullRequest":
 		it.Kind = app.KindPullRequest
 		it.Draft, it.MergedAt, it.ReviewDecision = ct.IsDraft, ct.MergedAt, ct.ReviewDecision
@@ -415,6 +426,8 @@ const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
       comments { totalCount }
       linkedBranches(first: 5) { nodes { ref { name } } }
       closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+      parent { number repository { nameWithOwner } }
+      subIssuesSummary { total completed }
     }
   }
 }`

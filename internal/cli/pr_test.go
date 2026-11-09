@@ -43,10 +43,11 @@ func TestPRListAllShowsEveryPullRequestInProjectOrder(t *testing.T) {
 }
 
 // Issues and pull requests share one JSON schema: every key is always
-// present and no value is null, so scripts can rely on it.
+// present and no value is null except parent and subIssues, which are null
+// when there is none, so scripts can rely on it.
 func TestItemListJSONHasAStableSchema(t *testing.T) {
 	want := []string{"key", "kind", "repo", "number", "title", "state", "status", "project", "author",
-		"assignees", "branches", "pullRequests", "draft", "reviewDecision", "url"}
+		"assignees", "branches", "pullRequests", "draft", "reviewDecision", "url", "parent", "subIssues"}
 	for _, cmd := range []string{"issue", "pr"} {
 		t.Run(cmd, func(t *testing.T) {
 			sys, gh := healthyMachine(t)
@@ -63,7 +64,8 @@ func TestItemListJSONHasAStableSchema(t *testing.T) {
 					t.Errorf("key %q is not on every item:\n%s", k, out)
 				}
 			}
-			if strings.Contains(out, "null") {
+			nullable := strings.NewReplacer(`"parent": null`, "", `"subIssues": null`, "")
+			if strings.Contains(nullable.Replace(out), "null") {
 				t.Errorf("output has a null:\n%s", out)
 			}
 		})

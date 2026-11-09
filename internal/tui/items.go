@@ -315,8 +315,9 @@ func plural(n int, noun string) string {
 }
 
 // viewDetail describes it: title, key, state, review, status and comment
-// count, project, repo, assignees, and linked branches and pull requests. A
-// pull request shows its author in place of linked pull requests. Every
+// count, project, repo, parent issue and sub-issue progress (when it has
+// them), assignees, and linked branches and pull requests. A pull request
+// shows its author in place of linked pull requests. Every
 // line is wrapped to width, a field's value under its value column. The
 // smallest layout (see minWidth) leaves the value column at least 17 cells.
 func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
@@ -353,6 +354,16 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	lines = append(lines, wrap(strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "), width)...)
 	lines = append(lines, field("Project", []string{b.Ref() + " " + b.Project.Title})...)
 	lines = append(lines, field("Repo", []string{it.Repo})...)
+	if p := it.Parent; p != nil {
+		name := m.text(p.Key())
+		if parent, err := b.Item(p.Key()); err == nil { // the parent is an item of the project
+			name += " " + m.text(parent.Title)
+		}
+		lines = append(lines, field("Parent", []string{name})...)
+	}
+	if it.SubIssues.Total > 0 {
+		lines = append(lines, field("Sub-issues", []string{it.SubIssues.String()})...)
+	}
 	lines = append(lines, field("Assignees", it.Assignees)...)
 	lines = append(lines, field("Branch", it.Branches)...)
 	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs

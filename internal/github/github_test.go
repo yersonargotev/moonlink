@@ -467,6 +467,45 @@ func TestBoardReadsLinkedRepositoriesSorted(t *testing.T) {
 	}
 }
 
+func TestBoardReadsParentIssueAndSubIssueProgress(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repositoryOwner":{"login":"acme","projectV2":{
+		"id":"PVT_1","number":12,"title":"Roadmap","url":"u","closed":false,"status":null,
+		"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+			{"id":"PVTI_1","isArchived":false,"status":null,"content":{"__typename":"Issue","id":"I_1","number":5,"title":"Child",
+				"url":"u","state":"OPEN","repository":{"nameWithOwner":"acme/api"},"assignees":{"nodes":[]},"comments":{"totalCount":0},
+				"parent":{"number":18,"repository":{"nameWithOwner":"acme/web"}},
+				"subIssuesSummary":{"total":3,"completed":1}}},
+			{"id":"PVTI_2","isArchived":false,"status":null,"content":{"__typename":"Issue","id":"I_2","number":6,"title":"Leaf",
+				"url":"u","state":"OPEN","repository":{"nameWithOwner":"acme/api"},"assignees":{"nodes":[]},"comments":{"totalCount":0},
+				"parent":null,"subIssuesSummary":{"total":0,"completed":0}}},
+			{"id":"PVTI_3","isArchived":false,"status":null,"content":{"__typename":"PullRequest","id":"PR_1","number":7,"title":"PR",
+				"url":"u","state":"OPEN","repository":{"nameWithOwner":"acme/api"},"assignees":{"nodes":[]},"comments":{"totalCount":0}}}
+		]}}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	type rel struct {
+		Parent    *app.IssueRef
+		SubIssues app.SubIssueProgress
+	}
+	var got []rel
+	for _, it := range b.Items {
+		got = append(got, rel{it.Parent, it.SubIssues})
+	}
+	want := []rel{
+		{&app.IssueRef{Repo: "acme/web", Number: 18}, app.SubIssueProgress{Completed: 1, Total: 3}},
+		{nil, app.SubIssueProgress{}},
+		{nil, app.SubIssueProgress{}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parent and sub-issues = %+v, want %+v", got, want)
+	}
+}
+
 func TestRepositoriesFollowsPagesAndKeepsOwnedUnarchivedRepos(t *testing.T) {
 	rt := &pages{bodies: []string{
 		`{"data":{"repositoryOwner":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},
