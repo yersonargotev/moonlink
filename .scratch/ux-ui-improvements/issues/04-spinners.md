@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Spinner shows while each runs and stops on success or failure
+- [x] Spinner shows while each runs and stops on success or failure
 
 ## Comments
 

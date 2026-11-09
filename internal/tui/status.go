@@ -78,7 +78,8 @@ func (m Model) updatePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // confirms or reverts.
 func (m Model) setStatus(b board.Board, it app.Item, opt app.StatusOption) (Model, tea.Cmd) {
 	id := m.addEdit(b.Ref(), func(b board.Board) board.Board { return b.WithStatus(it.ID, opt) })
-	m.status = "Setting " + it.Key() + " to " + opt.Name + "…"
+	m.settingStatus++
+	m.showInFlight("Setting " + it.Key() + " to " + opt.Name)
 	a := m.app
 	return m, func() tea.Msg {
 		err := board.SetStatus(context.Background(), a, b, it, opt)
@@ -87,6 +88,7 @@ func (m Model) setStatus(b board.Board, it app.Item, opt app.StatusOption) (Mode
 }
 
 func (m *Model) statusSet(msg statusSetMsg) {
+	m.settingStatus--
 	m.settleEdit(msg.edit, msg.err == nil) // a failure drops the edit, reverting it
 	if msg.err != nil {
 		m.status = "Error: " + msg.err.Error()

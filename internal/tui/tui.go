@@ -16,7 +16,8 @@
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
 // config.RefreshInterval via app.Clock). A request while a refresh runs is
-// coalesced into it. The status line shows "Refreshing…", "Updated hh:mm",
+// coalesced into it. The status line shows "Refreshing" (with the spinner;
+// see spinner.go), "Updated hh:mm",
 // or the last failure; a failed project keeps its stale board.
 //
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
@@ -108,14 +109,20 @@ var (
 
 // Model is the root TUI model.
 type Model struct {
-	app    *app.App
-	keys   keyMap
-	help   help.Model
-	tab    tab
-	focus  focus
-	width  int
-	height int
-	status string // last action's outcome, shown above the help line
+	app      *app.App
+	keys     keyMap
+	help     help.Model
+	tab      tab
+	focus    focus
+	width    int
+	height   int
+	status   string // last action's outcome, shown above the help line
+	inFlight string // status text of work in flight, which shows the glyph (spinner.go)
+
+	frame         int  // spinner frame (spinner.go)
+	spinning      bool // a spinner tick is pending
+	assigning     int  // assigns in flight
+	settingStatus int  // Status changes in flight
 
 	cfg     config.Config
 	pins    []config.Pin // grouped by owner
@@ -180,7 +187,8 @@ func New(a *app.App) Model {
 	m.snap = m.base
 	if len(m.pins) > 0 { // Init starts the refresh
 		m.refreshing, m.gen = true, 1
-		m.current = 0 // the first pin in sidebar order, so work shows at once
+		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
+		m.current = 0     // the first pin in sidebar order, so work shows at once
 		m.syncBoard()
 	}
 	m.syncDetail()
@@ -191,7 +199,7 @@ func (m Model) Init() tea.Cmd {
 	if !m.refreshing {
 		return nil
 	}
-	return tea.Batch(m.refresh(), m.tick())
+	return tea.Batch(m.refresh(), m.tick(), m.spinTick())
 }
 
 // refreshMsg delivers a refreshed snapshot.
@@ -288,6 +296,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	m = next.(Model)
 	m.syncDetail()
+	if spinCmd := m.spinIfBusy(); spinCmd != nil {
+		cmd = tea.Batch(cmd, spinCmd)
+	}
 	return m, cmd
 }
 
@@ -306,6 +317,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyRefresh(msg)
 	case tickMsg:
 		return m, tea.Batch(m.startRefresh(), m.tick())
+	case spinMsg:
+		return m.spun()
 	case createdMsg:
 		return m.created(msg), nil
 	case openedMsg:
@@ -427,7 +440,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case key.Matches(msg, m.keys.Assign):
 		if r, ok := m.highlighted(); ok {
-			m.status = "Assigning " + r.Item.Key() + "…"
+			m.assigning++
+			m.showInFlight("Assigning " + r.Item.Key())
 			return m, m.assign(r)
 		}
 	case key.Matches(msg, m.keys.Comment):
@@ -536,17 +550,18 @@ func (m Model) statusLine() string {
 	var state string
 	switch {
 	case m.refreshing:
-		state = "Refreshing…"
+		state = m.glyph() + "Refreshing"
 	case m.refreshErr != nil:
 		state = "Refresh failed: " + m.refreshErr.Error()
 	case !m.updated.IsZero():
 		state = "Updated " + m.updated.Format("15:04")
 	}
-	if m.status == "" || state == "" {
-		return m.status + state
+	status := m.statusText()
+	if status == "" || state == "" {
+		return status + state
 	}
 	state = ansi.Truncate(state, m.width/2, "…")
-	left := ansi.Truncate(m.status, max(m.width-ansi.StringWidth(state)-1, 0), "…")
+	left := ansi.Truncate(status, max(m.width-ansi.StringWidth(state)-1, 0), "…")
 	return left + strings.Repeat(" ", max(m.width-ansi.StringWidth(left)-ansi.StringWidth(state), 1)) + state
 }
 

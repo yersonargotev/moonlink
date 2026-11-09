@@ -31,7 +31,7 @@ If any of these is missing, ask the user for it. Do not guess a project; a mutat
 
 Safety rules:
 
-- The only live mutation the journeys make is a Status change on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, which they restore. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
+- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
 - Never run the binary without the helper: a bare `moonlink` reads the user's real config and cache.
 - Leave `GH_CONFIG_DIR` and the user's dotfiles alone. The helper reads gh's config dir from your environment and passes it through unchanged.
 

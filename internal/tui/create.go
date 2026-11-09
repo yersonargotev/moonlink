@@ -236,7 +236,7 @@ func (m Model) viewCreate(width, height int) string {
 	lines = append(lines, label(fieldStatus, "Status")+choice(fieldStatus, status), "")
 	switch {
 	case f.submitting:
-		lines = append(lines, muted.Render("Creating…"))
+		lines = append(lines, m.glyph()+muted.Render("Creating"))
 	case f.err != nil:
 		lines = append(lines, strings.Split(ansi.Wrap("Error: "+f.err.Error(), inner, ""), "\n")...)
 	}
