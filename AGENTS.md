@@ -6,7 +6,7 @@ Terminal UI and CLI for viewing and managing GitHub Projects (v2), issues, and p
 
 ### Issue tracker
 
-Issues and specs live as local markdown under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in `yersonargotev/moonlink` (via `gh`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

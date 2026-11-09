@@ -21,8 +21,8 @@ type spinMsg struct{}
 
 // busy reports whether any work the spinner shows is running.
 func (m Model) busy() bool {
-	return m.refreshing || m.sending || m.assigning > 0 || m.settingStatus > 0 ||
-		(m.form != nil && m.form.submitting)
+	return m.refreshing || m.sending || m.assigning > 0 || m.settingStatus > 0 || m.relinking > 0 ||
+		(m.form != nil && m.form.submitting) || (m.linking != nil && m.linking.loading)
 }
 
 // spinIfBusy schedules a tick when work runs and none is pending.

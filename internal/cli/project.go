@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/display"
 	"github.com/moonlink-cli/moonlink/internal/project"
@@ -15,11 +16,98 @@ import (
 func newProjectCmd(a *app.App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "project",
-		Short: "Discover, pin, and unpin Projects (v2)",
+		Short: "Discover, pin, and unpin Projects (v2), and link repositories to them",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newProjectListCmd(a), newProjectPinCmd(a), newProjectUnpinCmd(a))
+	cmd.AddCommand(newProjectListCmd(a), newProjectPinCmd(a), newProjectUnpinCmd(a),
+		newProjectLinkCmd(a, true), newProjectLinkCmd(a, false), newProjectReposCmd(a))
 	return cmd
+}
+
+// newProjectLinkCmd is `project link` or, when link is false, `project unlink`.
+func newProjectLinkCmd(a *app.App, link bool) *cobra.Command {
+	use, short, done, already := "link", "Link a repository to a project", "Linked %s to %s\n", "%s is already linked to %s\n"
+	if !link {
+		use, short, done, already = "unlink", "Unlink a repository from a project", "Unlinked %s from %s\n", "%s is not linked to %s\n"
+	}
+	return &cobra.Command{
+		Use:   use + " <owner>/<number> <owner>/<repo>",
+		Short: short,
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			repo, err := board.ParseRepo(args[1])
+			if err != nil {
+				return err
+			}
+			b, err := loadBoard(cmd, a, args[0])
+			if err != nil {
+				return err
+			}
+			relink := board.Link
+			if !link {
+				relink = board.Unlink
+			}
+			changed, err := relink(cmd.Context(), a, b, repo)
+			if err != nil {
+				return err
+			}
+			msg := done
+			if !changed {
+				msg = already
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), msg, display.Clean(repo), display.Clean(b.Ref()))
+			return err
+		},
+	}
+}
+
+// linkedRepo is the stable `project repos --json` schema.
+type linkedRepo struct {
+	Repo string `json:"repo"`
+	URL  string `json:"url"`
+}
+
+func newProjectReposCmd(a *app.App) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "repos <owner>/<number>",
+		Short: "List the repositories linked to a project",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			b, err := loadBoard(cmd, a, args[0])
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if asJSON {
+				list := make([]linkedRepo, 0, len(b.Linked))
+				for _, r := range b.Linked {
+					list = append(list, linkedRepo{r, "https://" + b.Profile.Host + "/" + r})
+				}
+				return writeJSON(out, list)
+			}
+			if len(b.Linked) == 0 {
+				_, err = fmt.Fprintf(out, "No repositories linked to %s\n", display.Clean(b.Ref()))
+				return err
+			}
+			for _, r := range b.Linked {
+				if _, err := fmt.Fprintln(out, display.Clean(r)); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print repositories as JSON")
+	return cmd
+}
+
+func loadBoard(cmd *cobra.Command, a *app.App, ref string) (board.Board, error) {
+	cfg, err := config.Load(a.System)
+	if err != nil {
+		return board.Board{}, err
+	}
+	return board.Load(cmd.Context(), a, cfg, ref)
 }
 
 func newProjectPinCmd(a *app.App) *cobra.Command {

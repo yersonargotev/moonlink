@@ -18,17 +18,22 @@ type IssueDraft struct {
 	Repo, Title, Body, Status string
 }
 
-// Repos lists the repositories of the project's items, sorted. They are the
-// repositories an issue can be created in.
+// Repos lists the project's linked repositories and the repositories of its
+// items, sorted. They are the repositories an issue can be created in.
 func (b Board) Repos() []string {
-	var repos []string
+	repos := slices.Clone(b.Linked)
 	for _, it := range b.Items {
 		if !slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, it.Repo) }) {
 			repos = append(repos, it.Repo)
 		}
 	}
-	slices.SortFunc(repos, func(x, y string) int { return cmp.Compare(strings.ToLower(x), strings.ToLower(y)) })
+	sortRepos(repos)
 	return repos
+}
+
+// sortRepos sorts "<owner>/<name>" case-insensitively.
+func sortRepos(repos []string) {
+	slices.SortFunc(repos, func(x, y string) int { return cmp.Compare(strings.ToLower(x), strings.ToLower(y)) })
 }
 
 // PartialError reports an issue that was created but not fully set up: not
@@ -89,7 +94,7 @@ func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, e
 func (b Board) repo(name string) (string, error) {
 	repos := b.Repos()
 	if len(repos) == 0 {
-		return "", fmt.Errorf("%s has no items, so no repository to create an issue in", b.Ref())
+		return "", fmt.Errorf("%s has no linked repositories or items, so no repository to create an issue in; link one with `moonlink project link`", b.Ref())
 	}
 	var found []string
 	for _, r := range repos {

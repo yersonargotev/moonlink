@@ -449,3 +449,85 @@ func TestAddToProjectReturnsTheItemID(t *testing.T) {
 		t.Errorf("variables = %v, want %v", rt.vars, want)
 	}
 }
+
+func TestBoardReadsLinkedRepositoriesSorted(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repositoryOwner":{"login":"acme","projectV2":{
+		"id":"PVT_1","number":12,"title":"Roadmap","url":"u","closed":false,"status":null,
+		"repositories":{"nodes":[{"nameWithOwner":"acme/web"},{"nameWithOwner":"acme/API"}]},
+		"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"acme/API", "acme/web"}; !slices.Equal(b.Linked, want) {
+		t.Errorf("Linked = %v, want %v", b.Linked, want)
+	}
+}
+
+func TestRepositoriesFollowsPagesAndKeepsOwnedUnarchivedRepos(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repositoryOwner":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},
+			"nodes":[{"nameWithOwner":"alice/web","isArchived":false},{"nameWithOwner":"bob/shared","isArchived":false}]}}}}`,
+		`{"data":{"repositoryOwner":{"repositories":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},
+			"nodes":[{"nameWithOwner":"alice/old","isArchived":true},{"nameWithOwner":"Alice/api","isArchived":false}]}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Repositories(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "alice")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Alice/api", "alice/web"}; !slices.Equal(got, want) {
+		t.Errorf("Repositories = %v, want %v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[1]["after"] != "C1" {
+		t.Errorf("variables = %v, want the second page after C1", rt.vars)
+	}
+}
+
+func TestRepositoriesReportsUnknownOwner(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repositoryOwner":null}}`}))
+
+	_, err := c.Repositories(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "nope")
+
+	if err == nil || !strings.Contains(err.Error(), "nope") {
+		t.Fatalf("err = %v, want unknown owner", err)
+	}
+}
+
+func TestLinkAndUnlinkRepoResolveTheRepositoryThenMutate(t *testing.T) {
+	for name, call := range map[string]func(*github.Client) error{
+		"link": func(c *github.Client) error {
+			return c.LinkRepo(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "acme/web")
+		},
+		"unlink": func(c *github.Client) error {
+			return c.UnlinkRepo(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "acme/web")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := &pages{bodies: []string{`{"data":{"repository":{"id":"R_1"}}}`, `{"data":{}}`}}
+
+			if err := call(github.New(github.WithTransport(rt))); err != nil {
+				t.Fatal(err)
+			}
+			want := []map[string]any{{"owner": "acme", "name": "web"}, {"project": "PVT_1", "repo": "R_1"}}
+			if !reflect.DeepEqual(rt.vars, want) {
+				t.Errorf("variables = %v, want %v", rt.vars, want)
+			}
+		})
+	}
+}
+
+func TestLinkRepoReportsUnknownRepository(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":null}}`}))
+
+	err := c.LinkRepo(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "PVT_1", "acme/nope")
+
+	if err == nil || !strings.Contains(err.Error(), "acme/nope") {
+		t.Fatalf("err = %v, want repository not found", err)
+	}
+}

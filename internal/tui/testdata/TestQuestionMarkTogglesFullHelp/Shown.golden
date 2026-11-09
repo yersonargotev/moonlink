@@ -11,6 +11,7 @@
        │ enter select/detail       y   copy link                                           │        
        │ tab   sidebar/list        s   change status                                       │        
        │                           n   new issue                                           │        
+       │                           L   link repos                                          │        
        │                           a   assign me                                           │        
        │                           c   comment                                             │        
        │                                                                                   │        
@@ -18,7 +19,6 @@
        │ the wheel moves through the pane under the pointer.                               │        
        │ Shift-drag (Option-drag in some macOS terminals) selects text.                    │        
        ╰───────────────────────────────────────────────────────────────────────────────────╯        
-                                                                                                    
                                                                                                     
                                                                                                     
 ? toggle help • q quit                                                                              
