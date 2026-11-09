@@ -2,12 +2,12 @@
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
 ┃ Projects                 ┃│ Issues · acme/12 Roadmap                                  [mine 2/4] │
 ┃ acme                     ┃│ › #18  Fix login                               acme/web  In Progress │
-┃ ›● Roadmap #12           ┃│   #2   Login audit log                         acme/api  Done        │
-┃    Platform with a titl… ┃│                                                                      │
+┃ ›●▾ Roadmap #12          ┃│   #2   Login audit log                         acme/api  Done        │
+┃       api              4 ┃│                                                                      │
+┃       web              5 ┃│                                                                      │
+┃     Platform with a tit… ┃│                                                                      │
 ┃ alice                    ┃│                                                                      │
-┃    Reading list #4       ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
+┃     Reading list #4      ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
@@ -21,4 +21,4 @@
 ┃                          ┃│ PRs        acme/web#21                                               │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 ⣾ Refreshing                                                                                        
-enter select project • y copy project link • L link repos • n new issue • ? more • q quit           
+enter select project • ←/h collapse • y copy project link • L link repos • n new … • ? more • q quit

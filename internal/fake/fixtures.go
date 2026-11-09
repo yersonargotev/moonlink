@@ -1,6 +1,7 @@
 package fake
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
@@ -46,6 +47,72 @@ func RoadmapBoard(user string) app.Board {
 				URL: "https://github.com/acme/web/pull/23", State: app.StateOpen, ReviewDecision: "CHANGES_REQUESTED", Author: "bob"},
 		},
 	}
+}
+
+// SubIssuesBoard is project acme/12 as seen by user, with sub-issues across
+// repositories: acme/web#18 is the parent of acme/api#5 (a cross-repository
+// sub-issue), of acme/web#19, and of acme/web#99, which is not in the
+// project, so its progress counts 1 of 3 closed; acme/web#19 is in turn the
+// parent of acme/web#20 (three levels); acme/web#30's parent acme/design#1
+// is outside the project. Every item is assigned to user, and the pull
+// request acme/web#21 has neither a parent nor sub-issues.
+func SubIssuesBoard(user string) app.Board {
+	mine := []string{user}
+	issue := func(id, repo string, n int, title string, state app.ItemState) app.Item {
+		return app.Item{ID: "PVTI_" + id, ContentID: "I_" + id, Kind: app.KindIssue, Repo: repo, Number: n, Title: title,
+			URL: "https://github.com/" + repo + "/issues/" + strconv.Itoa(n), State: state, Author: "bob", Assignees: mine}
+	}
+	epic := issue("18", "acme/web", 18, "Login revamp", app.StateOpen)
+	epic.SubIssues = app.SubIssueProgress{Completed: 1, Total: 3}
+	limit := issue("5", "acme/api", 5, "Rate limit login", app.StateOpen)
+	limit.Parent = &app.IssueRef{Repo: "acme/web", Number: 18}
+	form := issue("19", "acme/web", 19, "Login form", app.StateClosed)
+	form.Parent, form.SubIssues = &app.IssueRef{Repo: "acme/web", Number: 18}, app.SubIssueProgress{Completed: 1, Total: 1}
+	validation := issue("20", "acme/web", 20, "Validate the login form", app.StateClosed)
+	validation.Parent = &app.IssueRef{Repo: "acme/web", Number: 19}
+	dark := issue("30", "acme/web", 30, "Dark mode", app.StateOpen)
+	dark.Parent = &app.IssueRef{Repo: "acme/design", Number: 1}
+	return app.Board{
+		Project: app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/acme/projects/12"},
+		Items: []app.Item{epic, limit, form, validation, dark,
+			{ID: "PVTI_21", ContentID: "PR_21", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Login form",
+				URL: "https://github.com/acme/web/pull/21", State: app.StateOpen, Author: user, Assignees: mine}},
+	}
+}
+
+// SubIssueTreeBoard is SubIssuesBoard with two more breakdowns: acme/web#50,
+// assigned to someone else, is the parent of acme/web#51, assigned to user
+// (so the mine scope hides the parent); and acme/api#60 heads a chain of
+// sub-issues eight levels deep (GitHub's limit), acme/api#61 to #67, each
+// the only sub-issue of the one before, with titles too long for a narrow
+// list. acme/web#51 and acme/api#60 are In Progress, so Today lists a
+// sub-issue and a root.
+func SubIssueTreeBoard(user string) app.Board {
+	b := SubIssuesBoard(user)
+	issue := func(repo string, n int, title string, assignee string) app.Item {
+		id := strconv.Itoa(n)
+		return app.Item{ID: "PVTI_" + id, ContentID: "I_" + id, Kind: app.KindIssue, Repo: repo, Number: n, Title: title,
+			URL: "https://github.com/" + repo + "/issues/" + id, State: app.StateOpen, Author: "bob", Assignees: []string{assignee}}
+	}
+	timeout := issue("acme/web", 50, "Session timeout", "bob")
+	timeout.SubIssues = app.SubIssueProgress{Total: 1}
+	warn := issue("acme/web", 51, "Warn before the session times out", user)
+	warn.Parent = &app.IssueRef{Repo: "acme/web", Number: 50}
+	warn.Status = "In Progress"
+	b.Items = append(b.Items, timeout, warn)
+	for level := 1; level <= 8; level++ {
+		it := issue("acme/api", 59+level, "Level "+strconv.Itoa(level)+" of a breakdown nested as deep as GitHub allows", user)
+		if level > 1 {
+			it.Parent = &app.IssueRef{Repo: "acme/api", Number: 58 + level}
+		} else {
+			it.Status = "In Progress"
+		}
+		if level < 8 {
+			it.SubIssues = app.SubIssueProgress{Total: 1}
+		}
+		b.Items = append(b.Items, it)
+	}
+	return b
 }
 
 // WorstCaseTitle is an item title that tries to break the screen: a tab,

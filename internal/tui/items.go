@@ -22,28 +22,52 @@ var selectedRow = lipgloss.NewStyle().Reverse(true)
 // Today. List tabs share the scope, the filter, j/k, detail, o, and s.
 func (m Model) listTab() bool { return tabs[m.tab].kind != "" || m.tab == tabToday }
 
-// query is the current scope and filter.
-func (m Model) query() board.Query { return board.Query{All: m.all, Text: m.filter.Value()} }
+// query is the current narrowing, scope, and filter.
+func (m Model) query() board.Query {
+	return board.Query{All: m.all, Text: m.filter.Value(), Repo: m.narrow}
+}
+
+// itemQuery is query for the current item tab's kind.
+func (m Model) itemQuery() board.Query {
+	q := m.query()
+	q.Kind = tabs[m.tab].kind
+	return q
+}
 
 // rows are the current list tab's rows: on an item tab, the board's items
-// of the tab's kind in the current scope, matching the filter; on Today,
-// the summary's rows, group after group.
+// of the tab's kind in the current scope, matching the filter, in tree
+// order on the Issues tab (see tree.go); on Today, the summary's rows,
+// group after group.
 func (m Model) rows() []today.Row {
 	if m.tab == tabToday {
 		return m.summary(m.query()).Rows()
 	}
-	kind := tabs[m.tab].kind
-	if m.board == nil || kind == "" {
-		return nil
-	}
-	q := m.query()
-	q.Kind = kind
-	items := m.board.Select(q)
-	rows := make([]today.Row, len(items))
-	for i, it := range items {
-		rows[i] = today.Row{Board: *m.board, Item: it}
+	lrows := m.listRows()
+	rows := make([]today.Row, len(lrows))
+	for i, r := range lrows {
+		rows[i] = r.Row
 	}
 	return rows
+}
+
+// listRows are an item tab's rows with their place in the tree: on the
+// Issues tab the tree, less what collapsed parents hide or, while a filter
+// is in use, the matches and their ancestors (see tree.go); on the PRs tab
+// the items, flat.
+func (m Model) listRows() []listRow {
+	q := m.itemQuery()
+	if m.board == nil || q.Kind == "" {
+		return nil
+	}
+	if m.tab == tabIssues {
+		return m.tree(*m.board, q)
+	}
+	items := m.board.Select(q)
+	out := make([]listRow, len(items))
+	for i, it := range items {
+		out[i] = listRow{Row: today.Row{Board: *m.board, Item: it}, up: -1}
+	}
+	return out
 }
 
 // highlighted is the row under the list highlight, if any.
@@ -71,6 +95,23 @@ func headLine(head, tag string, width int) string {
 		head += strings.Repeat(" ", max(width-ansi.StringWidth(head)-len(tag), 1)) + tag
 	}
 	return heading.Render(ansi.Truncate(head, width, "…"))
+}
+
+// listHead is a list tab's heading line: headLine of head followed by the
+// narrowing (" › <repo>"), which is kept whole while head is truncated.
+// When not even a few cells of head fit, head is dropped and the narrowing
+// alone is truncated.
+func (m Model) listHead(head, tag string, width int) string {
+	const minHead = 8
+	n := m.narrowing()
+	if n == "" {
+		return headLine(head, tag, width)
+	}
+	room := width - ansi.StringWidth(n) - len(tag) - 1
+	if room < minHead {
+		return headLine(strings.TrimPrefix(n, " "), tag, width)
+	}
+	return headLine(ansi.Truncate(head, room, "…")+n, tag, width)
 }
 
 // listContent is what a list tab's list pane shows: lines on top, then
@@ -129,7 +170,7 @@ func (m Model) listContent(inner int) listContent {
 // emptyLines explain an empty list tab: when the mine scope hides every
 // one of total items, how to show them; otherwise the tab's empty text.
 func (m Model) emptyLines(total, width int) []string {
-	if m.all || m.filter.Value() != "" || total == 0 {
+	if m.all || m.filtered() || total == 0 {
 		return []string{muted.Render(tabs[m.tab].empty)}
 	}
 	hint := fmt.Sprintf("None of the %d %s are yours. Press m to show all.", total, tabs[m.tab].noun)
@@ -141,13 +182,16 @@ func (m Model) emptyLines(total, width int) []string {
 
 // itemTabContent is an item tab's list: heading, then one row per item.
 func (m Model) itemTabContent(inner int) listContent {
-	rows := m.rows()
+	rows := m.listRows()
 	tag, total := "", 0
 	if m.board != nil {
-		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true}))
-		tag = m.tag(len(rows), total)
+		q := m.itemQuery()
+		shown := len(m.board.Select(q)) // folding hides rows, not items: they still count
+		q.All, q.Text = true, ""
+		total = len(m.board.Select(q))
+		tag = m.tag(shown, total)
 	}
-	c := listContent{lines: []string{headLine(m.title(), tag, inner)}}
+	c := listContent{lines: []string{m.listHead(m.title(), tag, inner)}}
 	switch {
 	case m.loading:
 		c.lines = append(c.lines, m.glyph()+muted.Render("Loading"))
@@ -163,7 +207,7 @@ func (m Model) itemTabContent(inner int) listContent {
 			c.rowOf[i] = i
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
-		c.body = itemRows(items, c.selLine, inner, m.app.Clock.Now())
+		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now())
 	}
 	return c
 }
@@ -195,8 +239,9 @@ func styleState(cell, value string) string {
 // other columns leave; fitColumns hides Updated, then Repo, then Review,
 // then State to keep it usable, and Status shrinks to 8 cells but is never
 // hidden. Repo is hidden too when every row shares it. The highlighted row
-// is plain reverse video.
-func itemRows(rows []app.Item, sel, width int, now time.Time) []string {
+// is plain reverse video. decos, when not nil, decorate each row's title
+// (see decorate in tree.go).
+func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time) []string {
 	type itemColumn struct {
 		column
 		cap   int // widest the column grows
@@ -249,7 +294,11 @@ func itemRows(rows []app.Item, sel, width int, now time.Time) []string {
 		if i == sel {
 			mark = "› "
 		}
-		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + pad(it.Title, titleW)
+		title := pad(it.Title, titleW)
+		if decos != nil {
+			title = decorate(it.Title, decos[i], titleW, i != sel)
+		}
+		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + title
 		for c, col := range cols {
 			if widths[c] < 0 {
 				continue
@@ -266,8 +315,11 @@ func itemRows(rows []app.Item, sel, width int, now time.Time) []string {
 			line += "  " + v
 		}
 		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
-		if i == sel {
+		switch {
+		case i == sel:
 			line = selectedRow.Render(line)
+		case decos != nil && decos[i].faint:
+			line = muted.Render(ansi.Strip(line))
 		}
 		out = append(out, line)
 	}
@@ -296,8 +348,9 @@ func plural(n int, noun string) string {
 }
 
 // viewDetail describes it: title, key, state, review, status and comment
-// count, project, repo, assignees, and linked branches and pull requests. A
-// pull request shows its author in place of linked pull requests. Every
+// count, project, repo, parent issue and sub-issue progress (when it has
+// them), assignees, and linked branches and pull requests. A pull request
+// shows its author in place of linked pull requests. Every
 // line is wrapped to width, a field's value under its value column. The
 // smallest layout (see minWidth) leaves the value column at least 17 cells.
 func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
@@ -334,6 +387,16 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	lines = append(lines, wrap(strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "), width)...)
 	lines = append(lines, field("Project", []string{b.Ref() + " " + b.Project.Title})...)
 	lines = append(lines, field("Repo", []string{it.Repo})...)
+	if p := it.Parent; p != nil {
+		name := m.text(p.Key())
+		if parent, err := b.Item(p.Key()); err == nil { // the parent is an item of the project
+			name += " " + m.text(parent.Title)
+		}
+		lines = append(lines, field("Parent", []string{name})...)
+	}
+	if it.SubIssues.Total > 0 {
+		lines = append(lines, field("Sub-issues", []string{it.SubIssues.String()})...)
+	}
 	lines = append(lines, field("Assignees", it.Assignees)...)
 	lines = append(lines, field("Branch", it.Branches)...)
 	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs

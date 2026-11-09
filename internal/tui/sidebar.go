@@ -1,0 +1,256 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/moonlink-cli/moonlink/internal/board"
+)
+
+// The sidebar is a tree: owner headings (not selectable), the pinned
+// projects under them, and under an expanded project its project
+// repositories (board.ProjectRepos of its board in the snapshot), each with
+// its item count. A project with at most one project repository has no
+// children and no fold marker. Only the current project starts expanded.
+//
+// j/k move the cursor (›) over projects and project repositories; l/→
+// expands the highlighted project and h/← collapses it, or on a project
+// repository climbs to its project. enter (or a click) on a project makes
+// it current (●), expands it, and clears the narrowing; on a project
+// repository it makes that project current narrowed to the repository
+// (also ●), so Issues and PRs show only that repository's items
+// (Model.query), as do the project's rows in Today (other projects' rows
+// stay whole), and the list heading reads "<project> › <repo>". The
+// narrowing outlives refreshes until its repository has no items left or
+// is the project's only one (revalidateNarrowing);
+// `n` proposes it as the new issue's repository, and `y` on a project
+// repository copies the repository's URL.
+
+// node is a selectable sidebar entry: a pinned project, or one of its
+// project repositories when repo is set. count is a project's number of
+// project repositories in the tree (0 when it has no children), or a
+// project repository's number of items; it is not part of a node's
+// identity (see is).
+type node struct {
+	pin   int    // index in Model.pins
+	repo  string // "" for the project itself
+	count int
+}
+
+// is reports whether n and o are the same entry.
+func (n node) is(o node) bool { return n.pin == o.pin && sameRepo(n.repo, o.repo) }
+
+// sameRepo reports whether a and b name the same repository: GitHub
+// compares "<owner>/<name>" case-insensitively.
+func sameRepo(a, b string) bool { return strings.EqualFold(a, b) }
+
+// projectRepos are the children of pin i in the tree: its project
+// repositories, or none when it has at most one or no board yet.
+func (m Model) projectRepos(i int) []board.ProjectRepo {
+	b, ok := m.snap.Board(m.pins[i].Ref())
+	if !ok {
+		return nil
+	}
+	if repos := b.ProjectRepos(); len(repos) > 1 {
+		return repos
+	}
+	return nil
+}
+
+// nodes are the sidebar's selectable entries in display order.
+func (m Model) nodes() []node {
+	var out []node
+	for i, p := range m.pins {
+		repos := m.projectRepos(i)
+		out = append(out, node{pin: i, count: len(repos)})
+		if m.expanded[p.Ref()] {
+			for _, r := range repos {
+				out = append(out, node{pin: i, repo: r.Repo, count: r.Items})
+			}
+		}
+	}
+	return out
+}
+
+// cursorIndex is the cursor's index in nodes: its node, else (a repository
+// that is gone or folded away) its project.
+func (m Model) cursorIndex(nodes []node) int {
+	if i := slices.IndexFunc(nodes, m.cursor.is); i >= 0 {
+		return i
+	}
+	if i := slices.IndexFunc(nodes, node{pin: m.cursor.pin}.is); i >= 0 {
+		return i
+	}
+	return 0
+}
+
+// moveCursor moves the sidebar cursor by step nodes, stopping at the ends.
+func (m *Model) moveCursor(step int) {
+	nodes := m.nodes()
+	if len(nodes) == 0 {
+		return
+	}
+	m.cursor = nodes[max(min(m.cursorIndex(nodes)+step, len(nodes)-1), 0)]
+}
+
+// selectNode makes n's project current, narrowed to n's repository if it
+// has one; selecting a project also expands it.
+func (m *Model) selectNode(n node) {
+	m.cursor, m.current, m.narrow = n, n.pin, n.repo
+	if n.repo == "" {
+		m.expanded[m.pins[n.pin].Ref()] = true
+	}
+	m.sel = [3]int{}
+	m.syncBoard()
+}
+
+// revalidateNarrowing runs after a refresh: the narrowing is kept while
+// its repository is still one of the current project's project
+// repositories in the tree, and otherwise dropped, back to the whole
+// project. So it is dropped too when the project has at most one project
+// repository left, where narrowing would show the whole project anyway. A
+// cursor on a project repository that is no longer in the tree moves to
+// its project.
+func (m *Model) revalidateNarrowing() {
+	if m.narrow != "" && m.board != nil &&
+		!slices.ContainsFunc(m.projectRepos(m.current), func(r board.ProjectRepo) bool { return sameRepo(r.Repo, m.narrow) }) {
+		m.narrow, m.sel = "", [3]int{}
+	}
+	if m.cursor.repo != "" && !slices.ContainsFunc(m.nodes(), m.cursor.is) {
+		m.cursor.repo = ""
+	}
+}
+
+// foldMove is what a fold key does where it acts; help, when set, replaces
+// the key's own description in the footer.
+type foldMove struct {
+	help string
+	do   func(*Model)
+}
+
+// foldBinding is the footer's fold key for decide, a pane's fold
+// decision: l/→ where it acts, else h/← where it acts, else none. The
+// keys themselves run the same decision, so the footer cannot drift from
+// what they do.
+func (m Model) foldBinding(decide func(expand bool) (foldMove, bool)) (key.Binding, bool) {
+	for _, expand := range []bool{true, false} {
+		f, ok := decide(expand)
+		if !ok {
+			continue
+		}
+		k := m.keys.Collapse
+		if expand {
+			k = m.keys.Expand
+		}
+		if f.help != "" {
+			k = hint(k, f.help)
+		}
+		return k, true
+	}
+	return key.Binding{}, false
+}
+
+// sidebarFold decides what l/→ (expand) or h/← does on the sidebar
+// cursor: expand a collapsed project with children, collapse an expanded
+// one, or, h/← on a project repository, climb to its project.
+func (m Model) sidebarFold(expand bool) (foldMove, bool) {
+	nodes := m.nodes()
+	if len(nodes) == 0 {
+		return foldMove{}, false
+	}
+	n := nodes[m.cursorIndex(nodes)]
+	ref := m.pins[n.pin].Ref()
+	switch {
+	case n.repo != "" && !expand:
+		return foldMove{help: "up", do: func(m *Model) { m.cursor = node{pin: n.pin} }}, true
+	case n.repo != "" || n.count == 0 || m.expanded[ref] == expand:
+		return foldMove{}, false
+	}
+	return foldMove{do: func(m *Model) { m.expanded[ref] = expand }}, true
+}
+
+// fold handles l/→ (expand) and h/← on the sidebar cursor.
+func (m *Model) fold(expand bool) {
+	if f, ok := m.sidebarFold(expand); ok {
+		f.do(m)
+	}
+}
+
+// sidebarFoldKey is the fold key that acts on the sidebar cursor, if any.
+func (m Model) sidebarFoldKey() (key.Binding, bool) { return m.foldBinding(m.sidebarFold) }
+
+// sidebarLines are the sidebar's lines, truncated to width, and for each
+// line its index in nodes(), or -1 for headings and help text. A project
+// line is the cursor mark, the current mark, the fold marker (▾ expanded,
+// ▸ collapsed, blank without children), then "<title> #<number>". A
+// project repository line is the cursor mark, the narrowing mark, a
+// four-cell indent (two past the project's title), then the repository
+// (without its owner when that is the project's owner, whose heading is
+// above) with its item count right-aligned.
+func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
+	add := func(s string, n int) {
+		lines = append(lines, s)
+		nodeOf = append(nodeOf, n)
+	}
+	add(heading.Render("Projects"), -1)
+	switch {
+	case m.cfgErr != nil:
+		add(muted.Render("Config error; run moonlink doctor"), -1)
+	case m.noCfg:
+		for _, l := range []string{muted.Render("No config file."), muted.Render("Create it with:"), "moonlink init"} {
+			add(l, -1)
+		}
+	case len(m.pins) == 0:
+		for _, l := range []string{muted.Render("No pinned projects."), muted.Render("Pin one with:"), "moonlink project pin", "  <owner>/<number>"} {
+			add(l, -1)
+		}
+	}
+	marks := func(n node) []rune {
+		mark := []rune("  ")
+		if n.is(m.cursor) {
+			mark[0] = '›'
+		}
+		if n.pin == m.current && (n.repo == "" || sameRepo(n.repo, m.narrow)) {
+			mark[1] = '●'
+		}
+		return mark
+	}
+	for i, n := range m.nodes() {
+		p := m.pins[n.pin]
+		if n.repo == "" {
+			if n.pin == 0 || !strings.EqualFold(p.Owner, m.pins[n.pin-1].Owner) {
+				add(heading.Render(m.text(p.Owner)), -1)
+			}
+			fold := ' '
+			if n.count > 0 {
+				fold = '▸'
+				if m.expanded[p.Ref()] {
+					fold = '▾'
+				}
+			}
+			label := strings.TrimSpace(fmt.Sprintf("%s #%d", m.text(p.Title), p.Number))
+			add(ansi.Truncate(string(marks(n))+string(fold)+" "+label, width, "…"), i)
+			continue
+		}
+		name := n.repo
+		if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
+			name = rest // the owner heading above already names it
+		}
+		prefix, tail := string(marks(n))+"    ", fmt.Sprintf(" %d", n.count)
+		add(prefix+pad(m.text(name), max(width-len([]rune(prefix))-len(tail), 1))+tail, i)
+	}
+	return lines, nodeOf
+}
+
+// nodeAt is the node on sidebar content line line, if any.
+func (m Model) nodeAt(line int) (node, bool) {
+	_, nodeOf := m.sidebarLines(sidebarWidth - 4)
+	if line < 0 || line >= len(nodeOf) || nodeOf[line] < 0 {
+		return node{}, false
+	}
+	return m.nodes()[nodeOf[line]], true
+}

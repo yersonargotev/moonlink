@@ -3,15 +3,17 @@
 // Tests build it through the composition root with fakes and drive it with
 // teatest: tui.New(fake.NewApp(t)). See internal/tui/tui_test.go.
 //
-// Layout: a sidebar of pinned projects (from config) grouped by owner, and
-// the tab list. `tab` moves focus between them; the focused pane has a thick
+// Layout: a sidebar tree of pinned projects (from config) grouped by owner,
+// each expandable into its project repositories (sidebar.go), and the tab
+// list. `tab` moves focus between them; the focused pane has a thick
 // border. Below 100 columns the sidebar shows only while focused, and below
 // 60x16 the screen says the terminal is too small (see layout.go). In the
 // list, enter focuses the highlighted item's detail pane, where j/k and
-// pgup/pgdn scroll the detail, and enter or esc returns to
-// the list. In the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●) and shows its board. On start
-// the first pin in sidebar order is the current project.
+// pgup/pgdn scroll the detail, and enter or esc returns to the list. In
+// the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
+// the highlighted pin the current project (●) and shows its board, or
+// narrows it to the highlighted project repository. On start the first pin
+// in sidebar order is the current project.
 //
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
@@ -26,7 +28,8 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
 // the highlighted item through app.System, and `s` to change its project
-// Status through a picker (see status.go).
+// Status through a picker (see status.go). The Issues tab nests sub-issues
+// under their parent issue, and l/h expand and collapse parents (tree.go).
 //
 // `y` copies links (copy.go): a menu for the highlighted item, or the
 // highlighted project's URL in the sidebar.
@@ -125,12 +128,16 @@ type Model struct {
 	settingStatus int  // Status changes in flight
 	relinking     int  // repository links and unlinks in flight
 
-	cfg     config.Config
-	pins    []config.Pin // grouped by owner
-	cfgErr  error        // config present but unreadable or invalid
-	noCfg   bool         // no config file yet
-	cursor  int          // highlighted pin
-	current int          // index in pins of the current project, or -1
+	cfg      config.Config
+	pins     []config.Pin    // grouped by owner
+	cfgErr   error           // config present but unreadable or invalid
+	noCfg    bool            // no config file yet
+	cursor   node            // highlighted sidebar node (sidebar.go)
+	current  int             // index in pins of the current project, or -1
+	narrow   string          // project repository the current project is narrowed to, or ""
+	expanded map[string]bool // pin refs expanded in the sidebar tree
+
+	collapsed map[string]bool // issues collapsed in the Issues tree, by foldKey (tree.go)
 
 	graphemes bool // the terminal reported mode 2027, so the renderer measures by grapheme width (text.go)
 
@@ -170,7 +177,7 @@ type Model struct {
 // New builds the root model from the wired app, reading pinned projects
 // from the config. A missing config just means no pins.
 func New(a *app.App) Model {
-	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1}
+	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1, expanded: map[string]bool{}, collapsed: map[string]bool{}}
 	m.filter = textinput.New()
 	m.filter.Prompt = "/ "
 	m.composer = newComposer()
@@ -193,6 +200,7 @@ func New(a *app.App) Model {
 		m.refreshing, m.gen = true, 1
 		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
 		m.current = 0     // the first pin in sidebar order, so work shows at once
+		m.expanded[m.pins[0].Ref()] = true
 		m.syncBoard()
 	}
 	m.syncDetail()
@@ -289,6 +297,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 		m.refreshErr = fmt.Errorf("save cache: %w", msg.saveErr)
 	}
 	m.rebuild()
+	m.revalidateNarrowing()
 }
 
 func (m Model) open(url string) tea.Cmd {
@@ -417,13 +426,19 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.focus = focusSidebar
 		}
 	case inSidebar && key.Matches(msg, m.keys.Up):
-		m.cursor = max(m.cursor-1, 0)
+		m.moveCursor(-1)
 	case inSidebar && key.Matches(msg, m.keys.Down):
-		m.cursor = max(min(m.cursor+1, len(m.pins)-1), 0)
+		m.moveCursor(1)
+	case inSidebar && key.Matches(msg, m.keys.Expand):
+		m.fold(true)
+	case inSidebar && key.Matches(msg, m.keys.Collapse):
+		m.fold(false)
+	case m.focus == focusList && m.tab == tabIssues && key.Matches(msg, m.keys.Expand):
+		m.foldItem(true)
+	case m.focus == focusList && m.tab == tabIssues && key.Matches(msg, m.keys.Collapse):
+		m.foldItem(false)
 	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
-		m.current = m.cursor
-		m.sel = [3]int{}
-		m.syncBoard()
+		m.selectNode(m.cursor)
 	case m.focus == focusList && key.Matches(msg, m.keys.Select):
 		if _, ok := m.highlighted(); ok {
 			m.focus = focusDetail
@@ -560,8 +575,9 @@ func (m Model) View() tea.View {
 		listWidth := m.listWidth()
 		var sidebar string
 		if m.sidebarOnScreen() > 0 {
+			lines, _ := m.sidebarLines(sidebarWidth - 4)
 			sidebar = m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
-				Render(strings.Join(m.sidebarLines(sidebarWidth-4), "\n"))
+				Render(strings.Join(lines, "\n"))
 		}
 		var main string
 		switch {
@@ -619,42 +635,20 @@ func (m Model) title() string {
 	return title
 }
 
+// narrowing is " › <repo>" while the lists are narrowed to a project
+// repository, else "".
+func (m Model) narrowing() string {
+	if m.narrow == "" {
+		return ""
+	}
+	return " › " + m.text(m.narrow)
+}
+
 func (m Model) paneFor(f focus) lipgloss.Style {
 	if m.focus == f {
 		return focusedPane
 	}
 	return pane
-}
-
-// sidebarLines are the sidebar's lines: the pins under owner headings, one
-// line per pin: cursor mark, current mark, then "<title> #<number>",
-// truncated to width. pinAtLine (mouse.go) maps a line back to its pin.
-func (m Model) sidebarLines(width int) []string {
-	lines := []string{heading.Render("Projects")}
-	switch {
-	case m.cfgErr != nil:
-		lines = append(lines, muted.Render("Config error; run moonlink doctor"))
-	case m.noCfg:
-		lines = append(lines, muted.Render("No config file."), muted.Render("Create it with:"), "moonlink init")
-	case len(m.pins) == 0:
-		lines = append(lines, muted.Render("No pinned projects."), muted.Render("Pin one with:"),
-			"moonlink project pin", "  <owner>/<number>")
-	}
-	for i, p := range m.pins {
-		if i == 0 || !strings.EqualFold(p.Owner, m.pins[i-1].Owner) {
-			lines = append(lines, heading.Render(m.text(p.Owner)))
-		}
-		mark := []rune("   ")
-		if i == m.cursor {
-			mark[0] = '›'
-		}
-		if i == m.current {
-			mark[1] = '●'
-		}
-		label := strings.TrimSpace(fmt.Sprintf("%s #%d", m.text(p.Title), p.Number))
-		lines = append(lines, ansi.Truncate(string(mark)+label, width, "…"))
-	}
-	return lines
 }
 
 func (m Model) viewTabs() string {

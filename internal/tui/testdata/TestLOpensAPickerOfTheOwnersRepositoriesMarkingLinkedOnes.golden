@@ -2,12 +2,12 @@
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ Projects                 │┃ Link repositories · acme/12 Roadmap                                  ┃
 │ acme                     │┃ / filter repositories                                                ┃
-│ ›● Roadmap #12           │┃                                                                      ┃
-│    Platform with a titl… │┃ › acme/web (linked)                                                  ┃
-│ alice                    │┃   acme/api                                                           ┃
-│    Reading list #4       │┃   acme/docs                                                          ┃
-│                          │┃                                                                      ┃
-│                          │┃ type to filter · ↑/↓ move · enter link/unlink · esc close            ┃
+│ ›●▾ Roadmap #12          │┃                                                                      ┃
+│       api              4 │┃ › acme/web (linked)                                                  ┃
+│       web              5 │┃   acme/api                                                           ┃
+│     Platform with a tit… │┃   acme/docs                                                          ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃ type to filter · ↑/↓ move · enter link/unlink · esc close            ┃
 │                          │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┃                                                                      ┃

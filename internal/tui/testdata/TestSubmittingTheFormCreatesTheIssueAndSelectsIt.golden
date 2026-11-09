@@ -2,12 +2,12 @@
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 3/5] ┃
 │ acme                     │┃   #18   Fix login                              acme/web  In Progress ┃
-│ ›● Roadmap #12           │┃   #2    Login audit log                        acme/api  Done        ┃
-│    Platform with a titl… │┃ › #100  Cache tokens                           acme/web  In Progress ┃
+│ ›●▾ Roadmap #12          │┃   #2    Login audit log                        acme/api  Done        ┃
+│       api              4 │┃ › #100  Cache tokens                           acme/web  In Progress ┃
+│       web              6 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
-│    Reading list #4       │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

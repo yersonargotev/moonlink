@@ -12,9 +12,14 @@ import (
 
 // summary is the Today summary of the snapshot's boards (local edits
 // included, so a status change regroups at once) for q, as of the injected
-// clock.
+// clock. q's narrowing applies to the current project's board only.
 func (m Model) summary(q board.Query) today.Summary {
-	return today.Build(m.cfg, m.snap.Boards, m.app.Clock.Now(), q)
+	return today.Build(m.cfg, m.snap.Boards, m.app.Clock.Now(), func(b board.Board) board.Query {
+		if m.current < 0 || !strings.EqualFold(b.Ref(), m.pins[m.current].Ref()) {
+			q.Repo = ""
+		}
+		return q
+	})
 }
 
 // todayContent is the Today tab's list: each group under a
@@ -27,7 +32,7 @@ func (m Model) todayContent(inner int) listContent {
 	all.All, all.Text = true, ""
 	head := "Today · since " + s.Since.Format("Mon Jan 2")
 	total := m.summary(all).Count()
-	lines := []string{headLine(head, m.tag(s.Count(), total), inner)}
+	lines := []string{m.listHead(head, m.tag(s.Count(), total), inner)}
 	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
 		lines = append(lines, m.glyph()+muted.Render("Loading"))
 	}
@@ -61,7 +66,8 @@ func (m Model) todayContent(inner int) listContent {
 }
 
 // todayRows lays rows out in columns: key, title, project, and marker
-// (styled like pull request states). sel is the highlighted row's index.
+// (styled like pull request states), a sub-issue's title after its
+// "↳ #<n>" parent hint. sel is the highlighted row's index.
 // The key and title are always shown; fitColumns hides the project, then
 // the marker, to keep the title usable. The project is hidden too when
 // every row shares it.
@@ -84,7 +90,11 @@ func todayRows(rows []today.Row, sel, width int) []string {
 		if i == sel {
 			mark = "› "
 		}
-		line := mark + pad(r.Item.Key(), keyW) + "  " + pad(r.Item.Title, titleW)
+		title := pad(r.Item.Title, titleW)
+		if p := r.Item.Parent; p != nil {
+			title = decorate(r.Item.Title, titleDeco{hint: parentHint(*p)}, titleW, i != sel)
+		}
+		line := mark + pad(r.Item.Key(), keyW) + "  " + title
 		if widths[0] >= 0 {
 			line += "  " + pad(r.Board.Ref(), widths[0])
 		}

@@ -2,12 +2,12 @@
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ Projects                 │┃ New issue · acme/12                                                  ┃
 │ acme                     │┃                                                                      ┃
-│ ›● Roadmap #12           │┃ › Repo    ‹ acme/api ›                                               ┃
-│    Platform with a titl… │┃   Title                                                              ┃
-│ alice                    │┃   Body                                                               ┃
-│    Reading list #4       │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
+│ ›●▾ Roadmap #12          │┃ › Repo    ‹ acme/api ›                                               ┃
+│       api              4 │┃   Title                                                              ┃
+│       web              5 │┃   Body                                                               ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
 │                          │┃   Status  No status                                                  ┃
 │                          │┃                                                                      ┃
 │                          │┃ tab next field · ←/→ choose · ctrl+s create · esc cancel             ┃

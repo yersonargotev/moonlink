@@ -9,13 +9,13 @@
        │ pgup  page up detail      m   mine/all           3 today            q quit        │        
        │ pgdn  page down detail    o   open in browser                                     │        
        │ enter select/detail       y   copy link                                           │        
-       │ tab   sidebar/list        s   change status                                       │        
-       │                           n   new issue                                           │        
-       │                           L   link repos                                          │        
+       │ →/l   expand              s   change status                                       │        
+       │ ←/h   collapse            n   new issue                                           │        
+       │ tab   sidebar/list        L   link repos                                          │        
        │                           a   assign me                                           │        
        │                           c   comment                                             │        
        │                                                                                   │        
-       │ Mouse: click a tab, project, or row to select it;                                 │        
+       │ Mouse: click a tab, project, repository, or row to select it;                     │        
        │ the wheel moves through the pane under the pointer.                               │        
        │ Shift-drag (Option-drag in some macOS terminals) selects text.                    │        
        ╰───────────────────────────────────────────────────────────────────────────────────╯        

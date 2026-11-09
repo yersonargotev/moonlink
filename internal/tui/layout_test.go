@@ -123,7 +123,7 @@ func TestClicksBelow100ColumnsHitThePaneOnScreen(t *testing.T) {
 	})
 	t.Run("SidebarShownProject", func(t *testing.T) {
 		tm := startCapped(t, "", 80, 24)
-		click(tm, 6, 6) // "Reading list #4"
+		click(tm, 6, 8) // "Reading list #4", under Roadmap's two project repositories
 		quitAndGolden(t, tm)
 	})
 }

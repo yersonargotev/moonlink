@@ -162,10 +162,12 @@ type Item struct {
 	Author         string
 	Assignees      []string
 	Comments       int
-	Branches       []string  // linked branches (issues) or the head branch (pull requests)
-	PullRequests   []PullRef // pull requests that close the issue
-	ClosedAt       time.Time // zero when open
-	MergedAt       time.Time // zero unless merged
+	Branches       []string         // linked branches (issues) or the head branch (pull requests)
+	PullRequests   []PullRef        // pull requests that close the issue
+	Parent         *IssueRef        // issues: the parent issue, possibly in another repository; nil when none
+	SubIssues      SubIssueProgress // issues: sub-issue progress as GitHub reports it; zero when none
+	ClosedAt       time.Time        // zero when open
+	MergedAt       time.Time        // zero unless merged
 	UpdatedAt      time.Time
 }
 
@@ -247,6 +249,26 @@ type PullRef struct {
 
 // Key is the pull request's "<owner>/<repo>#<number>".
 func (p PullRef) Key() string { return fmt.Sprintf("%s#%d", p.Repo, p.Number) }
+
+// IssueRef names an issue by repository and number. The issue need not be
+// an item of the project.
+type IssueRef struct {
+	Repo   string // "<owner>/<name>"
+	Number int
+}
+
+// Key is the issue's "<owner>/<repo>#<number>".
+func (r IssueRef) Key() string { return fmt.Sprintf("%s#%d", r.Repo, r.Number) }
+
+// SubIssueProgress is how many of an issue's sub-issues are closed out of
+// the total, counting sub-issues outside the project.
+type SubIssueProgress struct {
+	Completed int
+	Total     int
+}
+
+// String is "<completed>/<total>".
+func (p SubIssueProgress) String() string { return fmt.Sprintf("%d/%d", p.Completed, p.Total) }
 
 // Project is a GitHub Project (v2), owned by an organization or a user.
 // Owner and Number identify it on its host.

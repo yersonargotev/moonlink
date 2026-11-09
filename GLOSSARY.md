@@ -23,3 +23,15 @@ _Avoid_: Card, ticket, task
 **Item reference**:
 The short form `<owner>/<repo>#<number>` that names one item, which GitHub links automatically in comments.
 _Avoid_: Ref, key, ID
+
+**Project repository**:
+A repository that has at least one item in a pinned project; choosing one in the sidebar narrows every list to that repository's items (in Today, only that project's rows).
+_Avoid_: Linked repo (that is GitHub's separate, often incomplete, list), repo filter
+
+**Sub-issue**:
+An issue that GitHub records as a child of another issue, its **parent issue**. Parents and sub-issues may live in different repositories.
+_Avoid_: Child task, subtask, nested issue
+
+**Sub-issue progress**:
+How many of a parent issue's sub-issues are closed out of the total, counting sub-issues outside the project.
+_Avoid_: Completion, percent done

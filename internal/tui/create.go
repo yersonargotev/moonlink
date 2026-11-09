@@ -17,7 +17,8 @@ import (
 )
 
 // createForm is the new issue form `n` opens over the main pane. Repo and
-// Status are choices moved with ←/→; Title and Body take text. tab and
+// Status are choices moved with ←/→ (Repo starts at the narrowed project
+// repository, if any); Title and Body take text. tab and
 // shift+tab move between fields, ctrl+s submits through board.Create, esc
 // cancels.
 type createForm struct {
@@ -50,8 +51,11 @@ type createdMsg struct {
 	err  error
 }
 
-func newCreateForm(b *board.Board) *createForm {
+// newCreateForm is the form for b, proposing repo (the narrowed project
+// repository, or "") when it is one of b's repositories.
+func newCreateForm(b *board.Board, repo string) *createForm {
 	f := &createForm{ref: b.Ref(), repos: b.Repos(), statuses: []string{""}}
+	f.repo = max(slices.IndexFunc(f.repos, func(r string) bool { return strings.EqualFold(r, repo) }), 0)
 	for _, o := range b.Status.Options {
 		f.statuses = append(f.statuses, o.Name)
 	}
@@ -82,7 +86,7 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 		m.showOutcome("Select a project first")
 		return m, nil
 	}
-	m.form = newCreateForm(m.board)
+	m.form = newCreateForm(m.board, m.narrow)
 	return m, nil
 }
 

@@ -230,6 +230,12 @@ func TestOverlappingAssignsTheLatestStatusWinsAndTheGlyphFollowsIt(t *testing.T)
 }
 
 // While B runs on after A's outcome, no glyph shows anywhere.
+//
+// It waits on messages, not on redrawn text: B's in-flight line differs
+// from A's only in "web#30", which is all the renderer redraws when the
+// two land in separate frames. The program receives each key press
+// synchronously, so B is running once press returns; and the spinner's
+// tick is known to be handled once it has scheduled the next one.
 func TestAReplacedInFlightStatusLosesItsGlyph(t *testing.T) {
 	var releaseA, releaseB func()
 	tm, _, clock := startSpin(t, func(gh *fake.GitHub) {
@@ -238,12 +244,14 @@ func TestAReplacedInFlightStatusLosesItsGlyph(t *testing.T) {
 	})
 	t.Cleanup(releaseA)
 	t.Cleanup(releaseB)
-	press(tm, "mja")
-	press(tm, "ja")
-	waitText(t, tm, frame(0)+" Assigning acme/web#30")
+	press(tm, "mja") // acme/api#5
+	waitText(t, tm, frame(0)+" Assigning acme/api#5")
+	press(tm, "ja") // acme/web#30
 	releaseA()
 	waitText(t, tm, "Assigned alice to acme/api#5")
+	clock.WaitTimers(t, 2) // the refresh timer and the spinner's tick
 	clock.Advance(spinFPS)
+	clock.WaitTimers(t, 2) // the tick was handled: B still runs, so it scheduled the next
 	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
 	if !strings.Contains(view, "Assigned alice to acme/api#5") {

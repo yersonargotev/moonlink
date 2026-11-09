@@ -1,19 +1,18 @@
 package tui
 
 import (
-	"strings"
-
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
 // mouseHelp is the mouse line of the `?` help.
-const mouseHelp = `Mouse: click a tab, project, or row to select it;
+const mouseHelp = `Mouse: click a tab, project, repository, or row to select it;
 the wheel moves through the pane under the pointer.
 Shift-drag (Option-drag in some macOS terminals) selects text.`
 
 // updateMouse handles a left click or a wheel turn. Clicking a tab opens
-// it; clicking a sidebar project makes it current; clicking a list row
+// it; clicking a sidebar project or project repository selects it as enter
+// does (sidebar.go); clicking a list row
 // highlights it; clicking a pane focuses it. The wheel moves the sidebar
 // cursor or the list highlight under the pointer, or scrolls the detail
 // without focusing it. While a form, picker,
@@ -48,7 +47,7 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		switch {
 		case inSidebar:
-			m.cursor = max(min(m.cursor+step, len(m.pins)-1), 0)
+			m.moveCursor(step)
 		case inList:
 			m.sel[m.tab] = max(min(m.sel[m.tab]+step, len(m.rows())-1), 0)
 		case m.listTab() && m.copying == nil:
@@ -63,10 +62,8 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case inSidebar:
 		m.focus = focusSidebar
-		if i := m.pinAtLine(line); i >= 0 {
-			m.cursor, m.current = i, i
-			m.sel = [3]int{}
-			m.syncBoard()
+		if n, ok := m.nodeAt(line); ok {
+			m.selectNode(n)
 		}
 	case inList:
 		m.focus = focusList
@@ -101,20 +98,4 @@ func tabAt(x int) (tab, bool) {
 		left += w
 	}
 	return 0, false
-}
-
-// pinAtLine is the pin on sidebar content line line (see sidebarLines),
-// or -1 for headings and blank lines.
-func (m Model) pinAtLine(line int) int {
-	n := 1 // "Projects"
-	for i, p := range m.pins {
-		if i == 0 || !strings.EqualFold(p.Owner, m.pins[i-1].Owner) {
-			n++ // owner heading
-		}
-		if n == line {
-			return i
-		}
-		n++
-	}
-	return -1
 }

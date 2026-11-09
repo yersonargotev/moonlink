@@ -2,12 +2,12 @@
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
 ┃ Projects                 ┃│ Today · since Sun Jan 4                                   [mine 0/3] │
 ┃ acme                     ┃│ None of the 3 items are yours. Press m to show all.                  │
-┃ ›● Roadmap #12           ┃│ In progress (0)                                                      │
-┃    Platform with a titl… ┃│ Up next (0)                                                          │
-┃ alice                    ┃│ Done since yesterday (0)                                             │
-┃    Reading list #4       ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
+┃ ›●▾ Roadmap #12          ┃│ In progress (0)                                                      │
+┃       api              4 ┃│ Up next (0)                                                          │
+┃       web              5 ┃│ Done since yesterday (0)                                             │
+┃     Platform with a tit… ┃│                                                                      │
+┃ alice                    ┃│                                                                      │
+┃     Reading list #4      ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
@@ -21,4 +21,4 @@
 ┃                          ┃│                                                                      │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 Updated 09:00                                                                                       
-enter select project • y copy project link • L link repos • n new issue • ? more • q quit           
+enter select project • ←/h collapse • y copy project link • L link repos • n new … • ? more • q quit

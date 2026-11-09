@@ -55,18 +55,48 @@ type Query struct {
 	Kind app.ItemKind // "" selects issues and pull requests
 	All  bool         // the whole project instead of only the profile user's items
 	Text string       // case-insensitive substring of the key, title, status, or an assignee
+	Repo string       // "" or the project repository ("<owner>/<name>", any case) the items must belong to
 }
 
 // Select returns the items matching q, in project order.
 func (b Board) Select(q Query) []app.Item {
-	text := strings.ToLower(strings.TrimSpace(q.Text))
 	var out []app.Item
 	for _, it := range b.Items {
-		if (q.Kind == "" || it.Kind == q.Kind) && (q.All || Mine(it, b.Profile.User)) && matches(it, text) {
+		if b.Selects(q, it) {
 			out = append(out, it)
 		}
 	}
 	return out
+}
+
+// Selects reports whether q selects it, one of b's items.
+func (b Board) Selects(q Query, it app.Item) bool {
+	return (q.Kind == "" || it.Kind == q.Kind) && (q.Repo == "" || strings.EqualFold(it.Repo, q.Repo)) &&
+		(q.All || Mine(it, b.Profile.User)) && matches(it, strings.ToLower(strings.TrimSpace(q.Text)))
+}
+
+// ProjectRepo is a project repository with its number of items.
+type ProjectRepo struct {
+	Repo  string // "<owner>/<name>"
+	Items int
+}
+
+// ProjectRepos are the repositories of the board's items, each with its
+// item count, sorted by name. Repositories that differ only in case are one.
+func (b Board) ProjectRepos() []ProjectRepo {
+	var repos []ProjectRepo
+	for _, it := range b.Items {
+		i := slices.IndexFunc(repos, func(r ProjectRepo) bool { return strings.EqualFold(r.Repo, it.Repo) })
+		if i < 0 {
+			repos = append(repos, ProjectRepo{Repo: it.Repo})
+			i = len(repos) - 1
+		}
+		repos[i].Items++
+	}
+	slices.SortFunc(repos, func(x, y ProjectRepo) int {
+		return strings.Compare(strings.ToLower(x.Repo), strings.ToLower(y.Repo))
+	})
+	return repos
 }
 
 // Mine reports whether it belongs to user: assigned to them, or a pull
