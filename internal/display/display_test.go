@@ -22,14 +22,14 @@ func TestCleanRemovesControlCharacters(t *testing.T) {
 }
 
 func TestCleanRemovesBidiControls(t *testing.T) {
-	in := "a‪b‫c‬d‭e‮f⁦g⁧h⁨i⁩j"
+	in := "a\u202ab\u202bc\u202cd\u202de\u202ef\u2066g\u2067h\u2068i\u2069j"
 	if got, want := display.Clean(in), "abcdefghij"; got != want {
 		t.Errorf("Clean = %q, want %q", got, want)
 	}
 }
 
 func TestCleanKeepsEmojiSequencesCJKAndCombiningMarks(t *testing.T) {
-	for _, s := range []string{"👩‍💻", "🇨🇴", "❤️", "日本語", "é", "plain"} {
+	for _, s := range []string{"👩\u200d💻", "🇨🇴", "❤\ufe0f", "日本語", "e\u0301", "plain"} {
 		if got := display.Clean(s); got != s {
 			t.Errorf("Clean(%q) = %q, want it unchanged", s, got)
 		}
@@ -37,7 +37,7 @@ func TestCleanKeepsEmojiSequencesCJKAndCombiningMarks(t *testing.T) {
 }
 
 func TestForWcWidthMakesBothWidthMethodsAgree(t *testing.T) {
-	for _, s := range []string{"👩‍💻 dev", "❤️", "👍🏽", "1️⃣", "🇨🇴", "日本語", "é", "plain"} {
+	for _, s := range []string{"👩\u200d💻 dev", "❤\ufe0f", "👍🏽", "1\ufe0f\u20e3", "🇨🇴", "日本語", "e\u0301", "plain"} {
 		got := display.ForWcWidth(s)
 		if g, wc := ansi.StringWidth(got), ansi.StringWidthWc(got); g != wc {
 			t.Errorf("ForWcWidth(%q) = %q: grapheme width %d, wcwidth %d", s, got, g, wc)
@@ -46,13 +46,13 @@ func TestForWcWidthMakesBothWidthMethodsAgree(t *testing.T) {
 }
 
 func TestForWcWidthSplitsAZWJSequenceIntoItsEmoji(t *testing.T) {
-	if got, want := display.ForWcWidth("👩‍💻 dev"), "👩💻 dev"; got != want {
+	if got, want := display.ForWcWidth("👩\u200d💻 dev"), "👩💻 dev"; got != want {
 		t.Errorf("ForWcWidth = %q, want %q", got, want)
 	}
 }
 
 func TestForWcWidthKeepsTextWhoseWidthsAlreadyAgree(t *testing.T) {
-	for _, s := range []string{"🇨🇴", "日本語", "é", "plain"} {
+	for _, s := range []string{"🇨🇴", "日本語", "e\u0301", "plain"} {
 		if got := display.ForWcWidth(s); got != s {
 			t.Errorf("ForWcWidth(%q) = %q, want it unchanged", s, got)
 		}

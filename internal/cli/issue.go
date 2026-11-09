@@ -55,7 +55,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), it.StatusLabel(), opt.Name)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", display.Clean(it.Key()), display.Clean(it.StatusLabel()), display.Clean(opt.Name))
 			return err
 		},
 	}

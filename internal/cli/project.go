@@ -40,7 +40,7 @@ func newProjectPinCmd(a *app.App) *cobra.Command {
 				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is already pinned\n", pin.Ref())
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Pinned %s (%s)\n", pin.Ref(), pin.Title)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Pinned %s (%s)\n", display.Clean(pin.Ref()), display.Clean(pin.Title))
 			return err
 		},
 	}

@@ -48,7 +48,7 @@ func ForWcWidth(s string) string {
 			continue
 		}
 		rest := strings.Map(func(r rune) rune {
-			if r == '‍' || (r >= 0xfe00 && r <= 0xfe0f) {
+			if r == '\u200d' || (r >= 0xfe00 && r <= 0xfe0f) {
 				return -1
 			}
 			return r
