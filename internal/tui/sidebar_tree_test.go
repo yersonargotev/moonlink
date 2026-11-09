@@ -14,10 +14,9 @@ import (
 
 // treeGitHub is boardsGitHub with acme/3 spanning two project repositories
 // (one with a name too long for the sidebar, one in another owner, shown
-// with it) and
-// alice/4 spanning one, so the sidebar tree has a collapsed project and a
-// project without children next to the expanded current one (acme/12:
-// api with 4 items and web with 5, shown without their owner).
+// with it) and alice/4 spanning one, so the sidebar tree has a collapsed
+// project and a project without children next to the expanded current one
+// (acme/12: api with 4 items and web with 5, shown without their owner).
 func treeGitHub() *fake.GitHub {
 	gh := boardsGitHub()
 	gh.SetBoard("github.com", "tok-alice", app.Board{
@@ -174,5 +173,17 @@ func TestSidebarTreeFitsAtTheSmallestWidth(t *testing.T) {
 		if w := ansi.StringWidth(line); w > 60 {
 			t.Errorf("line %d is %d cells wide:\n%s", i, w, view)
 		}
+	}
+}
+
+// In a narrow list the narrowing outlives the project's title: a long
+// repository is truncated, never dropped from the heading.
+func TestTheNarrowingStaysInANarrowHeading(t *testing.T) {
+	tm := startTree(t)
+	press(tm, "jjjlj\rm\t") // acme/3 › acme/platform-infrastructure-…, list focused
+	tm.Send(tea.WindowSizeMsg{Width: 60, Height: 16})
+	view := finalView(t, tm)
+	if !strings.Contains(view, "┃ › acme/platform-infrastructure-terraform-modu… [all 1/1] ┃") {
+		t.Errorf("heading should keep the narrowing:\n%s", view)
 	}
 }

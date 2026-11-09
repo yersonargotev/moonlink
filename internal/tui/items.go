@@ -77,12 +77,19 @@ func headLine(head, tag string, width int) string {
 
 // listHead is a list tab's heading line: headLine of head followed by the
 // narrowing (" › <repo>"), which is kept whole while head is truncated.
+// When not even a few cells of head fit, head is dropped and the narrowing
+// alone is truncated.
 func (m Model) listHead(head, tag string, width int) string {
+	const minHead = 8
 	n := m.narrowing()
-	if room := width - ansi.StringWidth(n) - len(tag) - 1; n != "" && room > 0 {
-		head = ansi.Truncate(head, room, "…")
+	if n == "" {
+		return headLine(head, tag, width)
 	}
-	return headLine(head+n, tag, width)
+	room := width - ansi.StringWidth(n) - len(tag) - 1
+	if room < minHead {
+		return headLine(strings.TrimPrefix(n, " "), tag, width)
+	}
+	return headLine(ansi.Truncate(head, room, "…")+n, tag, width)
 }
 
 // listContent is what a list tab's list pane shows: lines on top, then
