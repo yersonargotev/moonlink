@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Detail soft-wraps; title never cut
-- [ ] Scrolls with keys when focused and with the wheel under the pointer
+- [x] Detail soft-wraps; title never cut
+- [x] Scrolls with keys when focused and with the wheel under the pointer
 
 ## Comments
 
@@ -35,16 +35,16 @@ The detail pane under the Issues, PRs, and Today lists has a fixed height of 9 r
 - The key update path: `Up`/`Down` while the detail is focused, and the wheel handling in the mouse update path for the detail pane's area.
 
 **Acceptance criteria:**
-- [ ] A title longer than the pane width is shown in full over several lines; no detail line ends in a truncation `…`.
-- [ ] A long Assignees/Branch/PRs value wraps with continuation lines indented 11 cells.
-- [ ] With overflowing content, a muted `↓ N more` line shows the right count, updates as the pane scrolls, and is absent when nothing is hidden below.
-- [ ] With the detail focused, `j`/`↓` and `pgdn` scroll down, and `k`/`↑` and `pgup` scroll up; the list highlight does not move.
-- [ ] With the list focused, `j/k` still move the highlight.
-- [ ] The wheel over the detail pane scrolls it without changing focus; the wheel over the list and sidebar behaves as before.
-- [ ] Moving to another item or project resets the scroll to the top; a refresh with the same item keeps it.
-- [ ] `pgup/pgdn` appear in the `?` help.
-- [ ] teatest coverage through `tui.New(fake.NewApp(t))` with a long-title fixture: wrapping, key and wheel scrolling, the indicator, and the reset.
-- [ ] Live proof with `verify-moonlink`: narrow the tmux pane until existing sandbox titles wrap (do not create new sandbox issues), scroll by key and wheel, and capture the evidence. Update the detail section of the `verify-moonlink` TUI feature file per the maintain-verification-skill instructions.
+- [x] A title longer than the pane width is shown in full over several lines; no detail line ends in a truncation `…`.
+- [x] A long Assignees/Branch/PRs value wraps with continuation lines indented 11 cells.
+- [x] With overflowing content, a muted `↓ N more` line shows the right count, updates as the pane scrolls, and is absent when nothing is hidden below.
+- [x] With the detail focused, `j`/`↓` and `pgdn` scroll down, and `k`/`↑` and `pgup` scroll up; the list highlight does not move.
+- [x] With the list focused, `j/k` still move the highlight.
+- [x] The wheel over the detail pane scrolls it without changing focus; the wheel over the list and sidebar behaves as before.
+- [x] Moving to another item or project resets the scroll to the top; a refresh with the same item keeps it.
+- [x] `pgup/pgdn` appear in the `?` help.
+- [x] teatest coverage through `tui.New(fake.NewApp(t))` with a long-title fixture: wrapping, key and wheel scrolling, the indicator, and the reset.
+- [x] Live proof with `verify-moonlink`: narrow the tmux pane until existing sandbox titles wrap (do not create new sandbox issues), scroll by key and wheel, and capture the evidence. Update the detail section of the `verify-moonlink` TUI feature file per the maintain-verification-skill instructions.
 
 **Out of scope:**
 - Changing the detail pane's fixed height or the overall layout (issue 03).

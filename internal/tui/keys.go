@@ -7,6 +7,8 @@ import "charm.land/bubbles/v2/key"
 type keyMap struct {
 	Up      key.Binding
 	Down    key.Binding
+	PageUp  key.Binding
+	PageDn  key.Binding
 	Select  key.Binding
 	Focus   key.Binding
 	Filter  key.Binding
@@ -30,6 +32,8 @@ func defaultKeyMap() keyMap {
 	return keyMap{
 		Up:      key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("k/↑", "up")),
 		Down:    key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/↓", "down")),
+		PageUp:  key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up detail")),
+		PageDn:  key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down detail")),
 		Select:  key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select/detail")),
 		Focus:   key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "sidebar/list")),
 		Filter:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
@@ -58,7 +62,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 // FullHelp implements help.KeyMap. Each inner slice is one column.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.Up, k.Down, k.Select, k.Focus},
+		{k.Up, k.Down, k.PageUp, k.PageDn, k.Select, k.Focus},
 		{k.Filter, k.Clear, k.Scope, k.Open, k.Copy, k.Status, k.New, k.Assign, k.Comment},
 		{k.Issues, k.PRs, k.Today},
 		{k.Refresh, k.Help, k.Quit},

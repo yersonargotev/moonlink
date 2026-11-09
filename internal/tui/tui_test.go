@@ -221,12 +221,12 @@ func TestTabMovesFocusBetweenSidebarAndList(t *testing.T) {
 	})
 }
 
-// enter in the list focuses the highlighted item's detail (j/k still move
-// the highlight); enter, esc, or tab gives focus back.
+// enter in the list focuses the highlighted item's detail (j/k then scroll
+// the detail, not the highlight); enter, esc, or tab gives focus back.
 func TestEnterInTheListFocusesTheDetail(t *testing.T) {
 	for _, tc := range []struct{ name, keys string }{
 		{"Focused", "\t\r"},
-		{"FollowsTheHighlight", "\t\rj"},
+		{"JKKeepTheHighlight", "\t\rj"},
 		{"EnterReturnsToTheList", "\t\r\r"},
 		{"EscReturnsToTheList", "\t\r\x1b"},
 		{"TabGoesToTheSidebar", "\t\r\t"},
