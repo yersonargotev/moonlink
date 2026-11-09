@@ -52,13 +52,10 @@ func relink(ctx context.Context, a *app.App, b Board, repo string, link bool) (b
 	}
 	if link {
 		err = a.GitHub.LinkRepo(ctx, auth, b.Project.ID, repo)
-		if err != nil {
-			return false, fmt.Errorf("link %s to %s: %w", repo, b.Ref(), err)
-		}
-	} else if err = a.GitHub.UnlinkRepo(ctx, auth, b.Project.ID, repo); err != nil {
-		return false, fmt.Errorf("unlink %s from %s: %w", repo, b.Ref(), err)
+	} else {
+		err = a.GitHub.UnlinkRepo(ctx, auth, b.Project.ID, repo)
 	}
-	return true, nil
+	return err == nil, err
 }
 
 // WithLinked returns b with repo linked or unlinked, for showing a change

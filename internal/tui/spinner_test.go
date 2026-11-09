@@ -94,7 +94,7 @@ func TestTheSpinnerStopsWhenTheLoadFails(t *testing.T) {
 		fake.WithGitHub(gh), fake.WithClock(clock)))
 	waitAll(t, tm, frame(0)+" Loading", frame(0)+" Refreshing")
 	release()
-	view := finalViewWith(t, tm, "Refresh failed", "Refresh failed", clock)
+	view := finalViewWith(t, tm, "Refresh failed", "✗ Refresh failed", clock)
 	if strings.Contains(view, "Loading") || strings.Contains(view, "Refreshing") {
 		t.Errorf("in-flight text still shown:\n%s", view)
 	}
@@ -145,7 +145,7 @@ func TestTheSpinnerTurnsWhileEachOperationRuns(t *testing.T) {
 			act:      func(tm *teatest.TestModel) { press(tm, "sj\r") },
 			inFlight: "Setting acme/web#18 to Done",
 			success:  "Set acme/web#18 to Done",
-			failure:  "Error: ",
+			failure:  "Could not set acme/web#18 to Done: ",
 		},
 		{
 			name: "Create",

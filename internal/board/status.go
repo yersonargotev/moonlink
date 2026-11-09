@@ -51,10 +51,7 @@ func SetStatus(ctx context.Context, a *app.App, b Board, it app.Item, opt app.St
 	if err != nil {
 		return err
 	}
-	if err := a.GitHub.SetItemStatus(ctx, auth, b.statusChange(it.ID, opt)); err != nil {
-		return fmt.Errorf("set status of %s to %s: %w", it.Key(), opt.Name, err)
-	}
-	return nil
+	return a.GitHub.SetItemStatus(ctx, auth, b.statusChange(it.ID, opt))
 }
 
 // statusChange sets project item itemID's Status to opt.

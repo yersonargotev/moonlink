@@ -4,10 +4,10 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Success messages clear after the lifetime unless the status line has moved on
-- [ ] Errors stay and are styled apart from successes and in-flight work
+- [x] Success messages clear after the lifetime unless the status line has moved on
+- [x] Errors stay and are styled apart from successes and in-flight work
 
 ## Comments
 

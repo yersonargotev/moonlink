@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -24,10 +23,7 @@ import (
 // local; over SSH, or when that fails, it goes to the terminal as OSC 52
 // (also wrapped for tmux passthrough inside tmux). OSC 52 cannot confirm
 // delivery, so its status message says the value was sent, not copied.
-// Success messages clear after copiedFor on the app clock.
-
-// copiedFor is how long a copy's success message stays in the status line.
-const copiedFor = 4 * time.Second
+// Its success message is an outcome, which expires (status_line.go).
 
 // maxLinkedPRs is how many linked pull requests the copy menu offers.
 const maxLinkedPRs = 9
@@ -48,9 +44,6 @@ type copiedMsg struct {
 	value string
 	err   error
 }
-
-// copyExpiredMsg clears the status line if it still shows status.
-type copyExpiredMsg struct{ status string }
 
 // copyOptions are the copy menu's entries for r's item.
 func copyOptions(r today.Row) []copyOption {
@@ -106,7 +99,7 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 	ref := m.pins[m.cursor].Ref()
 	b, ok := m.snap.Board(ref)
 	if !ok || b.Project.URL == "" {
-		m.status = "Project " + ref + " is not loaded yet"
+		m.showOutcome("Project " + ref + " is not loaded yet")
 		return m, nil
 	}
 	return m, m.copy(b.Project.URL)
@@ -159,7 +152,7 @@ func (m Model) sendToTerminal(value string) tea.Cmd {
 	return tea.Batch(append(cmds, func() tea.Msg { return copyStatusMsg{status} })...)
 }
 
-// copyStatusMsg shows a copy's success status, which then expires.
+// copyStatusMsg shows a copy's success status.
 type copyStatusMsg struct{ status string }
 
 // copied handles a native copy's outcome: on failure the value goes to the
@@ -168,18 +161,8 @@ func (m Model) copied(msg copiedMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		return m, m.sendToTerminal(msg.value)
 	}
-	return m.showCopyStatus("Copied " + msg.value)
-}
-
-// showCopyStatus shows status and clears it after copiedFor, unless the
-// status line has moved on by then.
-func (m Model) showCopyStatus(status string) (Model, tea.Cmd) {
-	m.status = status
-	clock := m.app.Clock
-	return m, func() tea.Msg {
-		<-clock.After(copiedFor)
-		return copyExpiredMsg{status}
-	}
+	m.showOutcome("Copied " + msg.value)
+	return m, nil
 }
 
 // keyStyle marks the key that picks a copy option.

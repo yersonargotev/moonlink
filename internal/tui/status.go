@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -37,7 +38,7 @@ type statusSetMsg struct {
 // Status.
 func (m Model) openStatusPicker(b board.Board, it app.Item) Model {
 	if b.Status.ID == "" || len(b.Status.Options) == 0 {
-		m.status = "Project " + b.Ref() + " has no Status field"
+		m.showOutcome("Project " + b.Ref() + " has no Status field")
 		return m
 	}
 	cursor := max(slices.IndexFunc(b.Status.Options, func(o app.StatusOption) bool {
@@ -91,10 +92,10 @@ func (m *Model) statusSet(msg statusSetMsg) {
 	m.settingStatus--
 	m.settleEdit(msg.edit, msg.err == nil) // a failure drops the edit, reverting it
 	if msg.err != nil {
-		m.status = "Error: " + msg.err.Error()
+		m.showError(fmt.Sprintf("Could not set %s to %s: %v", msg.item.Key(), msg.opt.Name, msg.err))
 		return
 	}
-	m.status = "Set " + msg.item.Key() + " to " + msg.opt.Name
+	m.showOutcome("Set " + msg.item.Key() + " to " + msg.opt.Name)
 }
 
 // viewPicker renders the picker's options, scrolled to keep the cursor in

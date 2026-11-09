@@ -79,7 +79,7 @@ func (f *createForm) focus() tea.Cmd {
 
 func (m Model) openCreate() (tea.Model, tea.Cmd) {
 	if m.board == nil {
-		m.status = "Select a project first"
+		m.showOutcome("Select a project first")
 		return m, nil
 	}
 	m.form = newCreateForm(m.board)
@@ -173,9 +173,9 @@ func (m Model) created(msg createdMsg) Model {
 	}
 	m.form = nil
 	if msg.err != nil {
-		m.status = msg.err.Error()
+		m.showError(msg.err.Error())
 	} else {
-		m.status = "Created " + msg.item.Key() + " " + msg.item.URL
+		m.showOutcome("Created " + msg.item.Key() + " " + msg.item.URL)
 	}
 	if msg.item.ID == "" || m.board == nil || m.board.Ref() != msg.ref {
 		return m
