@@ -186,8 +186,9 @@ func New(a *app.App) Model {
 	m.base = board.LoadCache(a.System)
 	m.snap = m.base
 	if len(m.pins) > 0 { // Init starts the refresh
-		m.refreshing, m.gen, m.spinning = true, 1, true
-		m.current = 0 // the first pin in sidebar order, so work shows at once
+		m.refreshing, m.gen = true, 1
+		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
+		m.current = 0     // the first pin in sidebar order, so work shows at once
 		m.syncBoard()
 	}
 	m.syncDetail()
@@ -295,8 +296,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	m = next.(Model)
 	m.syncDetail()
-	if spin := m.spinIfBusy(); spin != nil {
-		cmd = tea.Batch(cmd, spin)
+	if spinCmd := m.spinIfBusy(); spinCmd != nil {
+		cmd = tea.Batch(cmd, spinCmd)
 	}
 	return m, cmd
 }

@@ -77,19 +77,35 @@ func startSpin(t *testing.T, script func(*fake.GitHub)) (*teatest.TestModel, *fa
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(pinnedSystem(t, pinnedConfig)),
 		fake.WithGitHub(gh), fake.WithClock(clock)))
 	waitText(t, tm, "Updated 09:00")
-	clock.Advance(spin) // the startup refresh's last tick, which finds no work
+	clock.Advance(spinFPS) // the startup refresh's last tick, which finds no work
 	press(tm, "\t")
 	return tm, gh, clock
 }
 
-const spin = 100 * time.Millisecond // spinner.Dot.FPS, checked below
+const spinFPS = 100 * time.Millisecond // spinner.Dot.FPS, checked below
+
+// A failed initial load stops the spinner and shows the failure.
+func TestTheSpinnerStopsWhenTheLoadFails(t *testing.T) {
+	clock := fake.NewClock(fake.Epoch)
+	gh := fake.NewGitHub() // knows no boards: every load fails
+	release := gh.HoldBoards()
+	t.Cleanup(release)
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(pinnedSystem(t, pinnedConfig)),
+		fake.WithGitHub(gh), fake.WithClock(clock)))
+	waitAll(t, tm, frame(0)+" Loading", frame(0)+" Refreshing")
+	release()
+	view := finalViewWith(t, tm, "Refresh failed", "Refresh failed", clock)
+	if strings.Contains(view, "Loading") || strings.Contains(view, "Refreshing") {
+		t.Errorf("in-flight text still shown:\n%s", view)
+	}
+}
 
 // Each operation shows the glyph before its text while it runs, turning
 // on the app clock, and its outcome without the glyph on success and on
 // failure.
 func TestTheSpinnerTurnsWhileEachOperationRuns(t *testing.T) {
-	if spinner.Dot.FPS != spin {
-		t.Fatalf("spinner.Dot.FPS = %v, want %v", spinner.Dot.FPS, spin)
+	if spinner.Dot.FPS != spinFPS {
+		t.Fatalf("spinner.Dot.FPS = %v, want %v", spinner.Dot.FPS, spinFPS)
 	}
 	boom := errors.New("boom")
 	for _, tc := range []struct {
@@ -160,12 +176,12 @@ func TestTheSpinnerTurnsWhileEachOperationRuns(t *testing.T) {
 				t.Cleanup(release)
 				tc.act(tm)
 				waitText(t, tm, frame(0)+" "+tc.inFlight)
-				clock.Advance(spin)
+				clock.Advance(spinFPS)
 				waitText(t, tm, frame(1))
 
 				release()
 				view := finalViewWith(t, tm, wait, outcome, clock)
-				if strings.Contains(view, tc.inFlight+"…") {
+				if strings.Contains(view, tc.inFlight) {
 					t.Errorf("in-flight text still shown:\n%s", view)
 				}
 			})
@@ -180,7 +196,7 @@ func finalViewWith(t *testing.T, tm *teatest.TestModel, wait, text string, clock
 	t.Helper()
 	waitText(t, tm, wait)
 	for range 3 {
-		clock.Advance(spin)
+		clock.Advance(spinFPS)
 	}
 	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
@@ -203,12 +219,12 @@ func TestOverlappingAssignsTheLatestStatusWinsAndTheGlyphFollowsIt(t *testing.T)
 	t.Cleanup(releaseB)
 	press(tm, "mja") // acme/api#5
 	waitText(t, tm, frame(0)+" Assigning acme/api#5")
-	press(tm, "ja") // acme/web#30
+	press(tm, "ja")           // acme/web#30
 	waitText(t, tm, "web#30") // only the changed cells redraw
 
 	releaseA()
 	waitText(t, tm, "Assigned alice to acme/api#5")
-	clock.Advance(spin) // B still runs, so the spinner turns, but nothing shows it
+	clock.Advance(spinFPS) // B still runs, so the spinner turns, but nothing shows it
 	releaseB()
 	finalViewWith(t, tm, "web#30", "Assigned alice to acme/web#30", clock) // only the changed cells redraw
 }
@@ -227,7 +243,7 @@ func TestAReplacedInFlightStatusLosesItsGlyph(t *testing.T) {
 	waitText(t, tm, frame(0)+" Assigning acme/web#30")
 	releaseA()
 	waitText(t, tm, "Assigned alice to acme/api#5")
-	clock.Advance(spin)
+	clock.Advance(spinFPS)
 	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
 	if !strings.Contains(view, "Assigned alice to acme/api#5") {

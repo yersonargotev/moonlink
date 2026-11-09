@@ -14,7 +14,7 @@ import (
 // tick in flight at any time, the animation cannot double, so no
 // generation is needed to tell ticks apart.
 
-var spin = spinner.Dot
+var dots = spinner.Dot
 
 // spinMsg is the spinner's tick.
 type spinMsg struct{}
@@ -34,10 +34,11 @@ func (m *Model) spinIfBusy() tea.Cmd {
 	return m.spinTick()
 }
 
+// spinTick fires once a frame's time elapses on the app clock.
 func (m Model) spinTick() tea.Cmd {
 	clock := m.app.Clock
 	return func() tea.Msg {
-		<-clock.After(spin.FPS)
+		<-clock.After(dots.FPS)
 		return spinMsg{}
 	}
 }
@@ -49,12 +50,13 @@ func (m Model) spun() (Model, tea.Cmd) {
 		m.spinning, m.frame = false, 0
 		return m, nil
 	}
-	m.frame = (m.frame + 1) % len(spin.Frames)
+	m.frame = (m.frame + 1) % len(dots.Frames)
 	return m, m.spinTick()
 }
 
-// glyph is the current frame, followed by a space, in the muted style.
-func (m Model) glyph() string { return muted.Render(spin.Frames[m.frame]) }
+// glyph is the current frame in the muted style. Dot frames end in a
+// space, which separates the glyph from the text after it.
+func (m Model) glyph() string { return muted.Render(dots.Frames[m.frame]) }
 
 // showInFlight puts text in the status line as work in flight: it carries
 // the glyph until another status replaces it.
