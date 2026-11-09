@@ -3,8 +3,8 @@
 ┃ Projects                 ┃│ PRs · acme/12 Roadmap › acme/web                           [all 3/3] │
 ┃ acme                     ┃│ › #21  Fix login redirect                open                        │
 ┃  ●▾ Roadmap #12          ┃│   #22  Dark mode toggle                  draft           In Progress │
-┃       acme/api         4 ┃│   #23  Rewrite auth                      open   changes              │
-┃ ›●    acme/web         5 ┃│                                                                      │
+┃       api              4 ┃│   #23  Rewrite auth                      open   changes              │
+┃ ›●    web              5 ┃│                                                                      │
 ┃   ▸ Platform with a tit… ┃│                                                                      │
 ┃ alice                    ┃│                                                                      │
 ┃     Reading list #4      ┃│                                                                      │

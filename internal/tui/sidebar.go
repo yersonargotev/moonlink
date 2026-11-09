@@ -133,7 +133,9 @@ func (m Model) sidebarFoldKey() (key.Binding, bool) {
 // line is the cursor mark, the current mark, the fold marker (▾ expanded,
 // ▸ collapsed, blank without children), then "<title> #<number>". A
 // project repository line is the cursor mark, the narrowing mark, a
-// four-cell indent (two past the project's title), then the repository with its item count right-aligned.
+// four-cell indent (two past the project's title), then the repository
+// (without its owner when that is the project's owner, whose heading is
+// above) with its item count right-aligned.
 func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 	add := func(s string, n int) {
 		lines = append(lines, s)
@@ -185,8 +187,12 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 				count = r.Items
 			}
 		}
+		name := n.repo
+		if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
+			name = rest // the owner heading above already names it
+		}
 		prefix, tail := string(marks(n))+"    ", fmt.Sprintf(" %d", count)
-		add(prefix+pad(m.text(n.repo), max(width-len([]rune(prefix))-len(tail), 1))+tail, i)
+		add(prefix+pad(m.text(name), max(width-len([]rune(prefix))-len(tail), 1))+tail, i)
 	}
 	return lines, nodeOf
 }

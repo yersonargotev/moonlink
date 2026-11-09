@@ -3,8 +3,8 @@
 │ Projects                 │┃ Link repositories · acme/12 Roadmap                                  ┃
 │ acme                     │┃ / filter repositories                                                ┃
 │ ›●▾ Roadmap #12          │┃                                                                      ┃
-│       acme/api         4 │┃ › acme/web (linked)                                                  ┃
-│       acme/web         5 │┃   acme/api                                                           ┃
+│       api              4 │┃ › acme/web (linked)                                                  ┃
+│       web              5 │┃   acme/api                                                           ┃
 │     Platform with a tit… │┃   acme/docs                                                          ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃ type to filter · ↑/↓ move · enter link/unlink · esc close            ┃

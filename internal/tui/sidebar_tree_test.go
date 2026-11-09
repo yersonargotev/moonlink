@@ -13,10 +13,11 @@ import (
 )
 
 // treeGitHub is boardsGitHub with acme/3 spanning two project repositories
-// (one with a name too long for the sidebar, one in another owner) and
+// (one with a name too long for the sidebar, one in another owner, shown
+// with it) and
 // alice/4 spanning one, so the sidebar tree has a collapsed project and a
 // project without children next to the expanded current one (acme/12:
-// acme/api with 4 items and acme/web with 5).
+// api with 4 items and web with 5, shown without their owner).
 func treeGitHub() *fake.GitHub {
 	gh := boardsGitHub()
 	gh.SetBoard("github.com", "tok-alice", app.Board{
@@ -74,7 +75,7 @@ func TestSidebarArrowKeysAreTheSameAsHL(t *testing.T) {
 	press(tm, "kkk")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyLeft}) // collapse Roadmap
 	view := finalView(t, tm)
-	for _, want := range []string{"›●▸ Roadmap #12", "  ▾ Platform with a tit…", "      acme/platform-i… 1", "      bob/tools        1"} {
+	for _, want := range []string{"›●▸ Roadmap #12", "  ▾ Platform with a tit…", "      platform-infras… 1", "      bob/tools        1"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("sidebar lacks %q:\n%s", want, view)
 		}
@@ -166,7 +167,7 @@ func TestSidebarTreeFitsAtTheSmallestWidth(t *testing.T) {
 	tm.Send(tea.WindowSizeMsg{Width: 60, Height: 16})
 	press(tm, "jjjl")
 	view := finalView(t, tm)
-	if !strings.Contains(view, "acme/platform-i… 1") {
+	if !strings.Contains(view, "platform-infras… 1") {
 		t.Errorf("sidebar lacks the long repository:\n%s", view)
 	}
 	for i, line := range strings.Split(view, "\n") {
