@@ -8,7 +8,7 @@ In the TUI, `y` copies links. On a list tab (Issues, PRs, Today), it opens a cop
 - `copy-item` copies the item's URL (`yy`) and its reference (`y#`).
 - `copy-repo-project` copies the repo URL (`yr`) and the project URL (`yp`).
 - `copy-linked-pr` copies a linked pull request's URL (`y1`…`y9`), only for issues that have them.
-- `copy-sidebar` copies the highlighted project's URL with `y` in the sidebar.
+- `copy-sidebar` copies the highlighted project's URL with `y` in the sidebar (on a project repository line, its project's URL).
 - `copy-native` uses the OS clipboard when not over SSH and says `Copied <value>`.
 - `copy-osc52` sends OSC 52 over SSH and says `Sent <value> to the terminal clipboard`.
 - `copy-expiry` clears a success message after about 4 seconds.
