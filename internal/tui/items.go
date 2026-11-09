@@ -22,8 +22,10 @@ var selectedRow = lipgloss.NewStyle().Reverse(true)
 // Today. List tabs share the scope, the filter, j/k, detail, o, and s.
 func (m Model) listTab() bool { return tabs[m.tab].kind != "" || m.tab == tabToday }
 
-// query is the current scope and filter.
-func (m Model) query() board.Query { return board.Query{All: m.all, Text: m.filter.Value()} }
+// query is the current narrowing, scope, and filter.
+func (m Model) query() board.Query {
+	return board.Query{All: m.all, Text: m.filter.Value(), Repo: m.narrow}
+}
 
 // rows are the current list tab's rows: on an item tab, the board's items
 // of the tab's kind in the current scope, matching the filter; on Today,
@@ -71,6 +73,16 @@ func headLine(head, tag string, width int) string {
 		head += strings.Repeat(" ", max(width-ansi.StringWidth(head)-len(tag), 1)) + tag
 	}
 	return heading.Render(ansi.Truncate(head, width, "…"))
+}
+
+// listHead is a list tab's heading line: headLine of head followed by the
+// narrowing (" › <repo>"), which is kept whole while head is truncated.
+func (m Model) listHead(head, tag string, width int) string {
+	n := m.narrowing()
+	if room := width - ansi.StringWidth(n) - len(tag) - 1; n != "" && room > 0 {
+		head = ansi.Truncate(head, room, "…")
+	}
+	return headLine(head+n, tag, width)
 }
 
 // listContent is what a list tab's list pane shows: lines on top, then
@@ -144,10 +156,10 @@ func (m Model) itemTabContent(inner int) listContent {
 	rows := m.rows()
 	tag, total := "", 0
 	if m.board != nil {
-		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true}))
+		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true, Repo: m.narrow}))
 		tag = m.tag(len(rows), total)
 	}
-	c := listContent{lines: []string{headLine(m.title(), tag, inner)}}
+	c := listContent{lines: []string{m.listHead(m.title(), tag, inner)}}
 	switch {
 	case m.loading:
 		c.lines = append(c.lines, m.glyph()+muted.Render("Loading"))

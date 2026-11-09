@@ -51,7 +51,7 @@ To try it without installing, use `go run ./cmd/moonlink` in place of `moonlink`
 
 ## The TUI
 
-A sidebar of pinned projects grouped by owner, the **Issues**, **PRs**, and **Today** tabs, a list, and a detail pane for the highlighted item.
+A sidebar tree of pinned projects grouped by owner, each expandable into its project repositories (the repositories its items come from, with their item counts), the **Issues**, **PRs**, and **Today** tabs, a list, and a detail pane for the highlighted item.
 
 Lists start in the `mine` scope: issues assigned to you and pull requests you authored. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
 
@@ -63,7 +63,8 @@ The bottom line shows the keys that act where the focus is; `?` lists them all.
 |---|---|
 | `tab` | Move focus between the sidebar and the list |
 | `j`/`k` or `↓`/`↑` | Move the cursor or highlight |
-| `enter` | Sidebar: make the project current. List: focus the detail pane |
+| `→`/`l`, `←`/`h` | Sidebar: expand or collapse the highlighted project; on a project repository, `←`/`h` moves up to its project |
+| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and Today then show only that repository's items, and the heading reads `<project> › <repo>`). List: focus the detail pane |
 | `1` `2` `3` | Issues, PRs, Today |
 | `m` | Switch between `mine` and `all` |
 | `/` | Filter the list; `esc` clears the filter |
@@ -81,7 +82,7 @@ The bottom line shows the keys that act where the focus is; `?` lists them all.
 ### Mouse
 
 - Click a tab to open it.
-- Click a project in the sidebar to make it current.
+- Click a project in the sidebar to make it current, or a project repository to narrow to it.
 - Click a row to highlight it.
 - Turn the wheel over the sidebar or the list to move through it.
 

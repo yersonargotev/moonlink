@@ -27,7 +27,7 @@ func (m Model) todayContent(inner int) listContent {
 	all.All, all.Text = true, ""
 	head := "Today · since " + s.Since.Format("Mon Jan 2")
 	total := m.summary(all).Count()
-	lines := []string{headLine(head, m.tag(s.Count(), total), inner)}
+	lines := []string{m.listHead(head, m.tag(s.Count(), total), inner)}
 	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
 		lines = append(lines, m.glyph()+muted.Render("Loading"))
 	}

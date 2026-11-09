@@ -11,6 +11,8 @@ type keyMap struct {
 	PageUp   key.Binding
 	PageDown key.Binding
 	Select   key.Binding
+	Expand   key.Binding
+	Collapse key.Binding
 	Focus    key.Binding
 	Filter   key.Binding
 	Clear    key.Binding
@@ -37,6 +39,8 @@ func defaultKeyMap() keyMap {
 		PageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up detail")),
 		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down detail")),
 		Select:   key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select/detail")),
+		Expand:   key.NewBinding(key.WithKeys("l", "right"), key.WithHelp("→/l", "expand")),
+		Collapse: key.NewBinding(key.WithKeys("h", "left"), key.WithHelp("←/h", "collapse")),
 		Focus:    key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "sidebar/list")),
 		Filter:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Clear:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),
@@ -82,7 +86,14 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),
 		}, nil
 	case m.focus == focusSidebar:
-		return []key.Binding{hint(k.Select, "select project"), hint(k.Copy, "copy project link"), k.Link, k.New}, tail
+		keys = []key.Binding{hint(k.Select, "select project")}
+		if m.cursor.repo != "" {
+			keys[0] = hint(k.Select, "narrow to repo")
+		}
+		if fold, ok := m.sidebarFoldKey(); ok {
+			keys = append(keys, fold)
+		}
+		return append(keys, hint(k.Copy, "copy project link"), k.Link, k.New), tail
 	}
 	if m.focus == focusDetail {
 		keys = append(keys, hint(k.Clear, "back"), key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
@@ -103,7 +114,7 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 // FullHelp implements help.KeyMap. Each inner slice is one column.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.Up, k.Down, k.PageUp, k.PageDown, k.Select, k.Focus},
+		{k.Up, k.Down, k.PageUp, k.PageDown, k.Select, k.Expand, k.Collapse, k.Focus},
 		{k.Filter, k.Clear, k.Scope, k.Open, k.Copy, k.Status, k.New, k.Link, k.Assign, k.Comment},
 		{k.Issues, k.PRs, k.Today},
 		{k.Refresh, k.Help, k.Quit},

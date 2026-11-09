@@ -2,12 +2,12 @@
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ Projects                 │┃ Issues · acme/12 Roadmap                                   [all 4/4] ┃
 │ acme                     │┃ › #18  Fix login                               acme/web  In Progress ┃
-│ ›● Roadmap #12           │┃   #5   Rate limit search                       acme/api  Todo        ┃
-│    Platform with a titl… │┃   #30  Dark mode                               acme/web              ┃
-│ alice                    │┃   #2   Login audit log                         acme/api  Done        ┃
-│    Reading list #4       │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
+│ ›●▾ Roadmap #12          │┃   #5   Rate limit search                       acme/api  Todo        ┃
+│       acme/api         4 │┃   #30  Dark mode                               acme/web              ┃
+│       acme/web         5 │┃   #2   Login audit log                         acme/api  Done        ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

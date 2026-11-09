@@ -1,24 +1,24 @@
  [ Issues ]  PRs    Today                                                                           
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
-┃ Projects                 ┃│ Issues · acme/3 Platform with a title too long for the s… [mine 0/0] │
-┃ acme                     ┃│ No issues                                                            │
-┃    Roadmap #12           ┃│                                                                      │
-┃ ›● Platform with a titl… ┃│                                                                      │
+┃ Projects                 ┃│ Issues · acme/12 Roadmap › acme/api                       [mine 1/2] │
+┃ acme                     ┃│ › #2  Login audit log                                           Done │
+┃  ●▾ Roadmap #12          ┃│                                                                      │
+┃ ›●    acme/api         4 ┃│                                                                      │
+┃       acme/web         5 ┃│                                                                      │
+┃     Platform with a tit… ┃│                                                                      │
 ┃ alice                    ┃│                                                                      │
-┃    Reading list #4       ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
+┃     Reading list #4      ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
 ┃                          ┃╭──────────────────────────────────────────────────────────────────────╮
-┃                          ┃│ No item selected                                                     │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
+┃                          ┃│ Login audit log                                                      │
+┃                          ┃│ acme/api#2 · closed · Done · 0 comments                              │
+┃                          ┃│ Project    acme/12 Roadmap                                           │
+┃                          ┃│ Repo       acme/api                                                  │
+┃                          ┃│ Assignees  alice                                                     │
+┃                          ┃│ Branch     —                                                         │
+┃                          ┃│ PRs        —                                                         │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 Updated 09:00                                                                                       
-enter select project • y copy project link • L link repos • n new issue • ? more • q quit           
+enter narrow to repo • ←/h up • y copy project link • L link repos • n new issue • ? more • q quit  
