@@ -6,7 +6,7 @@ A user sets an issue's project Status by name from the CLI (`issue status`), or 
 
 - `status-cli` runs `issue status <item> <status> --project <ref>`, which matches the name case-insensitively and prints `<item>: <from> → <to>`.
 - `status-cli-visible` makes the new Status show in `today --json` and `issue list --json`.
-- `status-tui` uses `s` to open `Set status · <item>`, marks the current option `(current)`, and on `enter` sets the Status, updates the row, and shows `Set <item> to <status>`.
+- `status-tui` uses `s` to open `Set status · <item>`, marks the current option `(current)`, and on `enter` sets the Status, updates the row, and shows `Set <item> to <status>`, which clears after about 4 seconds. A failure reverts the row and shows `✗ Could not set <item> to <status>: <error>` until the next status.
 - `status-restore` returns the item to its original Status, confirmed through gh.
 
 ## How to get to it (user POV)
