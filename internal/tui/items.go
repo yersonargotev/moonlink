@@ -151,14 +151,14 @@ func (m Model) itemTabContent(inner int) listContent {
 	case m.loading:
 		c.lines = append(c.lines, m.glyph()+muted.Render("Loading"))
 	case m.loadErr != nil:
-		c.lines = append(c.lines, ansi.Wrap("Error: "+m.loadErr.Error(), inner, ""))
+		c.lines = append(c.lines, ansi.Wrap("Error: "+m.text(m.loadErr.Error()), inner, ""))
 	case len(rows) == 0:
 		c.lines = append(c.lines, m.emptyLines(total, inner)...)
 	default:
 		items := make([]app.Item, len(rows))
 		c.rowOf = make([]int, len(rows))
 		for i, r := range rows {
-			items[i] = r.Item
+			items[i] = m.shownItem(r.Item)
 			c.rowOf[i] = i
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
@@ -287,6 +287,7 @@ func plural(n int, noun string) string {
 // smallest layout (see minWidth) leaves the value column at least 17 cells.
 func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	const labelW = 11
+	b, it = m.shownBoard(b), m.shownItem(it)
 	wrap := func(s string, w int) []string { return strings.Split(ansi.Wrap(s, max(w, 1), ""), "\n") }
 	prs := make([]string, 0, len(it.PullRequests))
 	for _, p := range it.PullRequests {

@@ -131,6 +131,8 @@ type Model struct {
 	cursor  int          // highlighted pin
 	current int          // index in pins of the current project, or -1
 
+	graphemes bool // the terminal reported mode 2027, so the renderer measures by grapheme width (text.go)
+
 	base       board.Snapshot   // every pinned project's board as fetched: cached, then refreshed
 	snap       board.Snapshot   // base with the local edits applied; what the views show
 	edits      []edit           // see edits.go
@@ -313,6 +315,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.help.SetWidth(msg.Width)
+	case tea.ModeReportMsg:
+		if reportsGraphemes(msg) {
+			m.graphemes = true
+		}
 	case refreshMsg:
 		m.applyRefresh(msg)
 	case tickMsg:
@@ -552,7 +558,7 @@ func (m Model) statusLine() string {
 	case m.refreshing:
 		state = m.glyph() + "Refreshing"
 	case m.refreshErr != nil:
-		state = "Refresh failed: " + m.refreshErr.Error()
+		state = "Refresh failed: " + m.text(m.refreshErr.Error())
 	case !m.updated.IsZero():
 		state = "Updated " + m.updated.Format("15:04")
 	}
@@ -570,7 +576,7 @@ func (m Model) title() string {
 	title := tabs[m.tab].title
 	if m.current >= 0 {
 		p := m.pins[m.current]
-		title += " · " + p.Ref() + " " + p.Title
+		title += " · " + m.text(p.Ref()+" "+p.Title)
 	}
 	return title
 }
@@ -598,7 +604,7 @@ func (m Model) sidebarLines(width int) []string {
 	}
 	for i, p := range m.pins {
 		if i == 0 || !strings.EqualFold(p.Owner, m.pins[i-1].Owner) {
-			lines = append(lines, heading.Render(p.Owner))
+			lines = append(lines, heading.Render(m.text(p.Owner)))
 		}
 		mark := []rune("   ")
 		if i == m.cursor {
@@ -607,7 +613,7 @@ func (m Model) sidebarLines(width int) []string {
 		if i == m.current {
 			mark[1] = '●'
 		}
-		label := strings.TrimSpace(fmt.Sprintf("%s #%d", p.Title, p.Number))
+		label := strings.TrimSpace(fmt.Sprintf("%s #%d", m.text(p.Title), p.Number))
 		lines = append(lines, ansi.Truncate(string(mark)+label, width, "…"))
 	}
 	return lines

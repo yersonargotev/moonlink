@@ -101,15 +101,17 @@ func (m *Model) statusSet(msg statusSetMsg) {
 // view, marking the item's current Status.
 func (m Model) viewPicker(width int) string {
 	p := m.picker
-	lines := []string{heading.Render(ansi.Truncate("Set status · "+p.item.Key()+" "+p.item.Title, width, "…"))}
+	item := m.shownItem(p.item)
+	lines := []string{heading.Render(ansi.Truncate("Set status · "+item.Key()+" "+item.Title, width, "…"))}
 	opts := p.board.Status.Options
 	visible := m.detailHeight() - 3
 	start := max(p.cursor-visible+1, 0)
 	for i := start; i < min(start+visible, len(opts)); i++ {
 		o := opts[i]
-		line := "  " + o.Name
+		name := m.text(o.Name)
+		line := "  " + name
 		if i == p.cursor {
-			line = selectedRow.Render("› " + o.Name)
+			line = selectedRow.Render("› " + name)
 		}
 		if strings.EqualFold(o.Name, p.item.Status) {
 			line += muted.Render(" (current)")

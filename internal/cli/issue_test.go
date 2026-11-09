@@ -42,8 +42,12 @@ func itemListJSON(t *testing.T, args ...string) []listedItem {
 	t.Helper()
 	sys, gh := healthyMachine(t)
 	gh.SetBoard("github.com", "tok-acme", roadmapBoard())
-	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+	return itemsJSON(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)), args...)
+}
 
+// itemsJSON runs args plus --json on a and decodes the listed items.
+func itemsJSON(t *testing.T, a *app.App, args ...string) []listedItem {
+	t.Helper()
 	code, out, errOut := runApp(t, a, append(args, "--json")...)
 
 	if code != 0 {

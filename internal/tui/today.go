@@ -33,7 +33,7 @@ func (m Model) todayContent(inner int) listContent {
 	}
 	for _, p := range m.cfg.Pinned {
 		if err := m.failed[p.Ref()]; err != nil {
-			lines = append(lines, ansi.Truncate("Error: "+err.Error(), inner, "…"))
+			lines = append(lines, ansi.Truncate("Error: "+m.text(err.Error()), inner, "…"))
 		}
 	}
 
@@ -42,7 +42,7 @@ func (m Model) todayContent(inner int) listContent {
 	}
 
 	sel := min(m.sel[tabToday], max(s.Count()-1, 0))
-	rows := todayRows(s.Rows(), sel, inner) // laid out together so columns align across groups
+	rows := todayRows(m.shownRows(s.Rows()), sel, inner) // laid out together so columns align across groups
 	c := listContent{lines: lines}
 	n := 0
 	for _, g := range s.Groups {

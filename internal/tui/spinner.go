@@ -65,7 +65,7 @@ func (m *Model) showInFlight(text string) { m.status, m.inFlight = text, text }
 // statusText is the left status with the glyph while it is in flight.
 func (m Model) statusText() string {
 	if m.status != "" && m.status == m.inFlight && m.busy() {
-		return m.glyph() + m.status
+		return m.glyph() + m.text(m.status)
 	}
-	return m.status
+	return m.text(m.status)
 }

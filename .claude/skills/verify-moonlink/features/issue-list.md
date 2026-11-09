@@ -6,7 +6,7 @@
 
 - `issue-list-json-all` prints every issue in the project with the full item schema.
 - `issue-list-json-mine` prints `[]` or only the user's issues in the default scope.
-- `issue-list-table` prints `KEY  TITLE  STATUS` rows.
+- `issue-list-table` prints `KEY  TITLE  STATUS` rows, with control and bidi characters removed from titles and statuses and a tab shown as a space (see `tui-worst-case` in [tui.md](./tui.md)). `--json` keeps the text as received.
 - `pr-list-json` prints the same schema for pull requests, with `draft` and `reviewDecision` filled in.
 
 ## How to get to it (user POV)

@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Control characters, tabs, and bidi overrides never reach the screen
-- [ ] ZWJ emoji titles do not misalign borders
+- [x] Control characters, tabs, and bidi overrides never reach the screen
+- [x] ZWJ emoji titles do not misalign borders
 
 ## Comments
 

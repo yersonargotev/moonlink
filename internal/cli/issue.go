@@ -11,6 +11,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/display"
 )
 
 func newIssueCmd(a *app.App) *cobra.Command {
@@ -54,7 +55,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", it.Key(), it.StatusLabel(), opt.Name)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", display.Clean(it.Key()), display.Clean(it.StatusLabel()), display.Clean(opt.Name))
 			return err
 		},
 	}
@@ -137,13 +138,13 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			if kind == app.KindPullRequest {
 				fmt.Fprintln(tw, "KEY\tTITLE\tSTATE\tREVIEW\tSTATUS")
 				for _, it := range items {
-					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", it.Key(), it.Title, it.StateLabel(), orDash(it.ReviewLabel()), orDash(it.Status))
+					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel()), orDash(display.Clean(it.Status)))
 				}
 				return tw.Flush()
 			}
 			fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
 			for _, it := range items {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Key(), it.Title, it.Status)
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
 			}
 			return tw.Flush()
 		},
