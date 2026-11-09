@@ -95,6 +95,9 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		}
 		return append(keys, hint(k.Copy, "copy project link"), k.Link, k.New), tail
 	}
+	if fold, ok := m.listFoldKey(); ok {
+		keys = append(keys, fold)
+	}
 	if m.focus == focusDetail {
 		keys = append(keys, hint(k.Clear, "back"), key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
 	}

@@ -61,7 +61,8 @@ func (m Model) todayContent(inner int) listContent {
 }
 
 // todayRows lays rows out in columns: key, title, project, and marker
-// (styled like pull request states). sel is the highlighted row's index.
+// (styled like pull request states), a sub-issue's title after its
+// "↳ #<n>" parent hint. sel is the highlighted row's index.
 // The key and title are always shown; fitColumns hides the project, then
 // the marker, to keep the title usable. The project is hidden too when
 // every row shares it.
@@ -84,7 +85,11 @@ func todayRows(rows []today.Row, sel, width int) []string {
 		if i == sel {
 			mark = "› "
 		}
-		line := mark + pad(r.Item.Key(), keyW) + "  " + pad(r.Item.Title, titleW)
+		title := pad(r.Item.Title, titleW)
+		if p := r.Item.Parent; p != nil {
+			title = decorate(r.Item.Title, titleDeco{hint: parentHint(*p)}, titleW, i != sel)
+		}
+		line := mark + pad(r.Item.Key(), keyW) + "  " + title
 		if widths[0] >= 0 {
 			line += "  " + pad(r.Board.Ref(), widths[0])
 		}

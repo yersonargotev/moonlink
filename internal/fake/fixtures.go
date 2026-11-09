@@ -80,6 +80,41 @@ func SubIssuesBoard(user string) app.Board {
 	}
 }
 
+// SubIssueTreeBoard is SubIssuesBoard with two more breakdowns: acme/web#50,
+// assigned to someone else, is the parent of acme/web#51, assigned to user
+// (so the mine scope hides the parent); and acme/api#60 heads a chain of
+// sub-issues eight levels deep (GitHub's limit), acme/api#61 to #67, each
+// the only sub-issue of the one before, with titles too long for a narrow
+// list. acme/web#51 and acme/api#60 are In Progress, so Today lists a
+// sub-issue and a root.
+func SubIssueTreeBoard(user string) app.Board {
+	b := SubIssuesBoard(user)
+	issue := func(repo string, n int, title string, assignee string) app.Item {
+		id := strconv.Itoa(n)
+		return app.Item{ID: "PVTI_" + id, ContentID: "I_" + id, Kind: app.KindIssue, Repo: repo, Number: n, Title: title,
+			URL: "https://github.com/" + repo + "/issues/" + id, State: app.StateOpen, Author: "bob", Assignees: []string{assignee}}
+	}
+	timeout := issue("acme/web", 50, "Session timeout", "bob")
+	timeout.SubIssues = app.SubIssueProgress{Total: 1}
+	warn := issue("acme/web", 51, "Warn before the session times out", user)
+	warn.Parent = &app.IssueRef{Repo: "acme/web", Number: 50}
+	warn.Status = "In Progress"
+	b.Items = append(b.Items, timeout, warn)
+	for level := 1; level <= 8; level++ {
+		it := issue("acme/api", 59+level, "Level "+strconv.Itoa(level)+" of a breakdown nested as deep as GitHub allows", user)
+		if level > 1 {
+			it.Parent = &app.IssueRef{Repo: "acme/api", Number: 58 + level}
+		} else {
+			it.Status = "In Progress"
+		}
+		if level < 8 {
+			it.SubIssues = app.SubIssueProgress{Total: 1}
+		}
+		b.Items = append(b.Items, it)
+	}
+	return b
+}
+
 // WorstCaseTitle is an item title that tries to break the screen: a tab,
 // an escape sequence, a bell, a bidi override, a ZWJ emoji, a flag, a
 // VS16 emoji, CJK, and a combining mark. The sandbox issue the

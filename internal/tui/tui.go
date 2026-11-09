@@ -28,7 +28,8 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
 // the highlighted item through app.System, and `s` to change its project
-// Status through a picker (see status.go).
+// Status through a picker (see status.go). The Issues tab nests sub-issues
+// under their parent issue, and l/h expand and collapse parents (tree.go).
 //
 // `y` copies links (copy.go): a menu for the highlighted item, or the
 // highlighted project's URL in the sidebar.
@@ -136,6 +137,8 @@ type Model struct {
 	narrow   string          // project repository the current project is narrowed to, or ""
 	expanded map[string]bool // pin refs expanded in the sidebar tree
 
+	collapsed map[string]bool // issues collapsed in the Issues tree, by foldKey (tree.go)
+
 	graphemes bool // the terminal reported mode 2027, so the renderer measures by grapheme width (text.go)
 
 	base       board.Snapshot   // every pinned project's board as fetched: cached, then refreshed
@@ -174,7 +177,7 @@ type Model struct {
 // New builds the root model from the wired app, reading pinned projects
 // from the config. A missing config just means no pins.
 func New(a *app.App) Model {
-	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1, expanded: map[string]bool{}}
+	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1, expanded: map[string]bool{}, collapsed: map[string]bool{}}
 	m.filter = textinput.New()
 	m.filter.Prompt = "/ "
 	m.composer = newComposer()
@@ -429,6 +432,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.fold(true)
 	case inSidebar && key.Matches(msg, m.keys.Collapse):
 		m.fold(false)
+	case m.focus == focusList && m.tab == tabIssues && key.Matches(msg, m.keys.Expand):
+		m.foldItem(true)
+	case m.focus == focusList && m.tab == tabIssues && key.Matches(msg, m.keys.Collapse):
+		m.foldItem(false)
 	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
 		m.selectNode(m.cursor)
 	case m.focus == focusList && key.Matches(msg, m.keys.Select):

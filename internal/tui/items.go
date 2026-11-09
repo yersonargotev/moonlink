@@ -28,12 +28,25 @@ func (m Model) query() board.Query {
 }
 
 // rows are the current list tab's rows: on an item tab, the board's items
-// of the tab's kind in the current scope, matching the filter; on Today,
-// the summary's rows, group after group.
+// of the tab's kind in the current scope, matching the filter, in tree
+// order on the Issues tab (see tree.go); on Today, the summary's rows,
+// group after group.
 func (m Model) rows() []today.Row {
 	if m.tab == tabToday {
 		return m.summary(m.query()).Rows()
 	}
+	lrows := m.listRows()
+	rows := make([]today.Row, len(lrows))
+	for i, r := range lrows {
+		rows[i] = r.Row
+	}
+	return rows
+}
+
+// listRows are an item tab's rows with their place in the tree: on the
+// Issues tab the tree, less what collapsed parents hide; on the PRs tab
+// the items, flat.
+func (m Model) listRows() []listRow {
 	kind := tabs[m.tab].kind
 	if m.board == nil || kind == "" {
 		return nil
@@ -45,7 +58,14 @@ func (m Model) rows() []today.Row {
 	for i, it := range items {
 		rows[i] = today.Row{Board: *m.board, Item: it}
 	}
-	return rows
+	if m.tab == tabIssues {
+		return m.tree(rows)
+	}
+	out := make([]listRow, len(rows))
+	for i, r := range rows {
+		out[i] = listRow{Row: r, up: -1}
+	}
+	return out
 }
 
 // highlighted is the row under the list highlight, if any.
@@ -160,7 +180,7 @@ func (m Model) emptyLines(total, width int) []string {
 
 // itemTabContent is an item tab's list: heading, then one row per item.
 func (m Model) itemTabContent(inner int) listContent {
-	rows := m.rows()
+	rows := m.listRows()
 	tag, total := "", 0
 	if m.board != nil {
 		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true, Repo: m.narrow}))
@@ -182,7 +202,7 @@ func (m Model) itemTabContent(inner int) listContent {
 			c.rowOf[i] = i
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
-		c.body = itemRows(items, c.selLine, inner, m.app.Clock.Now())
+		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now())
 	}
 	return c
 }
@@ -214,8 +234,9 @@ func styleState(cell, value string) string {
 // other columns leave; fitColumns hides Updated, then Repo, then Review,
 // then State to keep it usable, and Status shrinks to 8 cells but is never
 // hidden. Repo is hidden too when every row shares it. The highlighted row
-// is plain reverse video.
-func itemRows(rows []app.Item, sel, width int, now time.Time) []string {
+// is plain reverse video. decos, when not nil, decorate each row's title
+// (see decorate in tree.go).
+func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time) []string {
 	type itemColumn struct {
 		column
 		cap   int // widest the column grows
@@ -268,7 +289,11 @@ func itemRows(rows []app.Item, sel, width int, now time.Time) []string {
 		if i == sel {
 			mark = "› "
 		}
-		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + pad(it.Title, titleW)
+		title := pad(it.Title, titleW)
+		if decos != nil {
+			title = decorate(it.Title, decos[i], titleW, i != sel)
+		}
+		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + title
 		for c, col := range cols {
 			if widths[c] < 0 {
 				continue
