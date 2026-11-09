@@ -106,7 +106,7 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 	}
 	if repo := m.cursor.repo; repo != "" {
 		for _, it := range b.Items {
-			if u := repoURL(it); u != "" && strings.EqualFold(it.Repo, repo) {
+			if u := repoURL(it); u != "" && sameRepo(it.Repo, repo) {
 				return m, m.copy(u)
 			}
 		}

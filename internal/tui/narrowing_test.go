@@ -108,6 +108,56 @@ func TestTheNarrowingIsDroppedWhenItsRepositoryHasNoItems(t *testing.T) {
 	}
 }
 
+// A refresh after which the narrowed repository is the project's only
+// project repository drops the narrowing, which no longer has a node in
+// the sidebar: the whole project is current again.
+func TestTheNarrowingIsDroppedWhenItsRepositoryIsTheOnlyOne(t *testing.T) {
+	gh := treeGitHub()
+	tm := startTreeOn(t, gh, fake.NewClock(fake.Epoch))
+	press(tm, "jj\rm") // Roadmap › acme/web, every issue
+	waitFor(t, tm, "› acme/web")
+	b := roadmapBoard()
+	b.Items = slices.DeleteFunc(b.Items, func(it app.Item) bool { return it.Repo == "acme/api" })
+	b.Items[0].Title = "Fix login on Safari" // acme/web#18
+	gh.SetBoard("github.com", "tok-alice", b)
+	press(tm, "r")
+	waitText(t, tm, "on Safari")
+	view := finalView(t, tm)
+	if strings.Contains(view, "Roadmap ›") {
+		t.Errorf("the narrowing should be dropped:\n%s", view)
+	}
+	if !strings.Contains(view, "›●  Roadmap #12") || strings.Contains(view, " web ") {
+		t.Errorf("cursor should be on the current project, without children:\n%s", view)
+	}
+}
+
+// Repositories compare case-insensitively, as on GitHub: a refresh that
+// spells the narrowed repository differently keeps the narrowing, the
+// cursor, and the narrowing mark on its sidebar node.
+func TestTheNarrowingFollowsARepositorySpelledInAnotherCase(t *testing.T) {
+	gh := treeGitHub()
+	tm := startTreeOn(t, gh, fake.NewClock(fake.Epoch))
+	press(tm, "jj\rm") // Roadmap › acme/web, every issue
+	waitFor(t, tm, "› acme/web")
+	b := roadmapBoard()
+	for i := range b.Items {
+		if b.Items[i].Repo == "acme/web" {
+			b.Items[i].Repo = "acme/Web"
+		}
+	}
+	b.Items[0].Title = "Fix login on Safari" // acme/Web#18
+	gh.SetBoard("github.com", "tok-alice", b)
+	press(tm, "r")
+	waitText(t, tm, "on Safari")
+	view := finalView(t, tm)
+	if !strings.Contains(view, "Roadmap › acme/web") || strings.Contains(view, "Rate limit search") {
+		t.Errorf("the refresh should keep the narrowing:\n%s", view)
+	}
+	if !strings.Contains(view, "›●    Web ") {
+		t.Errorf("the cursor and the narrowing mark should stay on the repository:\n%s", view)
+	}
+}
+
 // Narrowing a project to a repository narrows only that project's Today
 // rows: another pinned project's rows stay.
 func TestTodayNarrowingLeavesOtherProjectsRowsAlone(t *testing.T) {

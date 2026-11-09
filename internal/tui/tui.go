@@ -575,8 +575,9 @@ func (m Model) View() tea.View {
 		listWidth := m.listWidth()
 		var sidebar string
 		if m.sidebarOnScreen() > 0 {
+			lines, _ := m.sidebarLines(sidebarWidth - 4)
 			sidebar = m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
-				Render(strings.Join(sidebarText(m.sidebarLines(sidebarWidth-4)), "\n"))
+				Render(strings.Join(lines, "\n"))
 		}
 		var main string
 		switch {

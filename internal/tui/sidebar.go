@@ -29,11 +29,22 @@ import (
 // repository copies the repository's URL.
 
 // node is a selectable sidebar entry: a pinned project, or one of its
-// project repositories when repo is set.
+// project repositories when repo is set. count is a project's number of
+// project repositories in the tree (0 when it has no children), or a
+// project repository's number of items; it is not part of a node's
+// identity (see is).
 type node struct {
-	pin  int    // index in Model.pins
-	repo string // "" for the project itself
+	pin   int    // index in Model.pins
+	repo  string // "" for the project itself
+	count int
 }
+
+// is reports whether n and o are the same entry.
+func (n node) is(o node) bool { return n.pin == o.pin && sameRepo(n.repo, o.repo) }
+
+// sameRepo reports whether a and b name the same repository: GitHub
+// compares "<owner>/<name>" case-insensitively.
+func sameRepo(a, b string) bool { return strings.EqualFold(a, b) }
 
 // projectRepos are the children of pin i in the tree: its project
 // repositories, or none when it has at most one or no board yet.
@@ -52,10 +63,11 @@ func (m Model) projectRepos(i int) []board.ProjectRepo {
 func (m Model) nodes() []node {
 	var out []node
 	for i, p := range m.pins {
-		out = append(out, node{pin: i})
+		repos := m.projectRepos(i)
+		out = append(out, node{pin: i, count: len(repos)})
 		if m.expanded[p.Ref()] {
-			for _, r := range m.projectRepos(i) {
-				out = append(out, node{pin: i, repo: r.Repo})
+			for _, r := range repos {
+				out = append(out, node{pin: i, repo: r.Repo, count: r.Items})
 			}
 		}
 	}
@@ -65,15 +77,11 @@ func (m Model) nodes() []node {
 // cursorIndex is the cursor's index in nodes: its node, else (a repository
 // that is gone or folded away) its project.
 func (m Model) cursorIndex(nodes []node) int {
-	for i, n := range nodes {
-		if n == m.cursor {
-			return i
-		}
+	if i := slices.IndexFunc(nodes, m.cursor.is); i >= 0 {
+		return i
 	}
-	for i, n := range nodes {
-		if n.pin == m.cursor.pin && n.repo == "" {
-			return i
-		}
+	if i := slices.IndexFunc(nodes, node{pin: m.cursor.pin}.is); i >= 0 {
+		return i
 	}
 	return 0
 }
@@ -99,52 +107,79 @@ func (m *Model) selectNode(n node) {
 }
 
 // revalidateNarrowing runs after a refresh: the narrowing is kept while
-// its project repository still has items in the current board, and
-// otherwise dropped, back to the whole project. A cursor on a project
-// repository that is no longer in the tree moves to its project.
+// its repository is still one of the current project's project
+// repositories in the tree, and otherwise dropped, back to the whole
+// project. So it is dropped too when the project has at most one project
+// repository left, where narrowing would show the whole project anyway. A
+// cursor on a project repository that is no longer in the tree moves to
+// its project.
 func (m *Model) revalidateNarrowing() {
 	if m.narrow != "" && m.board != nil &&
-		!slices.ContainsFunc(m.board.ProjectRepos(), func(r board.ProjectRepo) bool { return strings.EqualFold(r.Repo, m.narrow) }) {
+		!slices.ContainsFunc(m.projectRepos(m.current), func(r board.ProjectRepo) bool { return sameRepo(r.Repo, m.narrow) }) {
 		m.narrow, m.sel = "", [3]int{}
 	}
-	if m.cursor.repo != "" && !slices.Contains(m.nodes(), m.cursor) {
+	if m.cursor.repo != "" && !slices.ContainsFunc(m.nodes(), m.cursor.is) {
 		m.cursor.repo = ""
 	}
 }
 
-// fold handles l/→ (expand) and h/← (collapse, or climb from a project
-// repository) on the sidebar cursor.
-func (m *Model) fold(expand bool) {
-	if len(m.pins) == 0 {
-		return
-	}
-	n := m.cursor
-	if n.repo != "" {
-		if !expand {
-			m.cursor = node{pin: n.pin}
+// foldMove is what a fold key does where it acts; help, when set, replaces
+// the key's own description in the footer.
+type foldMove struct {
+	help string
+	do   func(*Model)
+}
+
+// foldBinding is the footer's fold key for decide, a pane's fold
+// decision: l/→ where it acts, else h/← where it acts, else none. The
+// keys themselves run the same decision, so the footer cannot drift from
+// what they do.
+func (m Model) foldBinding(decide func(expand bool) (foldMove, bool)) (key.Binding, bool) {
+	for _, expand := range []bool{true, false} {
+		f, ok := decide(expand)
+		if !ok {
+			continue
 		}
-		return
+		k := m.keys.Collapse
+		if expand {
+			k = m.keys.Expand
+		}
+		if f.help != "" {
+			k = hint(k, f.help)
+		}
+		return k, true
 	}
-	if len(m.projectRepos(n.pin)) > 0 {
-		m.expanded[m.pins[n.pin].Ref()] = expand
+	return key.Binding{}, false
+}
+
+// sidebarFold decides what l/→ (expand) or h/← does on the sidebar
+// cursor: expand a collapsed project with children, collapse an expanded
+// one, or, h/← on a project repository, climb to its project.
+func (m Model) sidebarFold(expand bool) (foldMove, bool) {
+	nodes := m.nodes()
+	if len(nodes) == 0 {
+		return foldMove{}, false
+	}
+	n := nodes[m.cursorIndex(nodes)]
+	ref := m.pins[n.pin].Ref()
+	switch {
+	case n.repo != "" && !expand:
+		return foldMove{help: "up", do: func(m *Model) { m.cursor = node{pin: n.pin} }}, true
+	case n.repo != "" || n.count == 0 || m.expanded[ref] == expand:
+		return foldMove{}, false
+	}
+	return foldMove{do: func(m *Model) { m.expanded[ref] = expand }}, true
+}
+
+// fold handles l/→ (expand) and h/← on the sidebar cursor.
+func (m *Model) fold(expand bool) {
+	if f, ok := m.sidebarFold(expand); ok {
+		f.do(m)
 	}
 }
 
 // sidebarFoldKey is the fold key that acts on the sidebar cursor, if any.
-func (m Model) sidebarFoldKey() (key.Binding, bool) {
-	n := m.cursor
-	switch {
-	case len(m.pins) == 0:
-		return key.Binding{}, false
-	case n.repo != "":
-		return hint(m.keys.Collapse, "up"), true
-	case len(m.projectRepos(n.pin)) == 0:
-		return key.Binding{}, false
-	case m.expanded[m.pins[n.pin].Ref()]:
-		return m.keys.Collapse, true
-	}
-	return m.keys.Expand, true
-}
+func (m Model) sidebarFoldKey() (key.Binding, bool) { return m.foldBinding(m.sidebarFold) }
 
 // sidebarLines are the sidebar's lines, truncated to width, and for each
 // line its index in nodes(), or -1 for headings and help text. A project
@@ -174,10 +209,10 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 	}
 	marks := func(n node) []rune {
 		mark := []rune("  ")
-		if n == m.cursor {
+		if n.is(m.cursor) {
 			mark[0] = '›'
 		}
-		if n.pin == m.current && (n.repo == "" || n.repo == m.narrow) {
+		if n.pin == m.current && (n.repo == "" || sameRepo(n.repo, m.narrow)) {
 			mark[1] = '●'
 		}
 		return mark
@@ -189,7 +224,7 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 				add(heading.Render(m.text(p.Owner)), -1)
 			}
 			fold := ' '
-			if len(m.projectRepos(n.pin)) > 0 {
+			if n.count > 0 {
 				fold = '▸'
 				if m.expanded[p.Ref()] {
 					fold = '▾'
@@ -199,17 +234,11 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			add(ansi.Truncate(string(marks(n))+string(fold)+" "+label, width, "…"), i)
 			continue
 		}
-		count := 0
-		for _, r := range m.projectRepos(n.pin) {
-			if r.Repo == n.repo {
-				count = r.Items
-			}
-		}
 		name := n.repo
 		if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
 			name = rest // the owner heading above already names it
 		}
-		prefix, tail := string(marks(n))+"    ", fmt.Sprintf(" %d", count)
+		prefix, tail := string(marks(n))+"    ", fmt.Sprintf(" %d", n.count)
 		add(prefix+pad(m.text(name), max(width-len([]rune(prefix))-len(tail), 1))+tail, i)
 	}
 	return lines, nodeOf
@@ -223,6 +252,3 @@ func (m Model) nodeAt(line int) (node, bool) {
 	}
 	return m.nodes()[nodeOf[line]], true
 }
-
-// sidebarText drops sidebarLines' node indexes.
-func sidebarText(lines []string, _ []int) []string { return lines }
