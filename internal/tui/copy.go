@@ -190,14 +190,15 @@ var keyStyle = lipgloss.NewStyle().Bold(true)
 // lines left (repo omitted when it is the item's own).
 func (m Model) viewCopyMenu(width int) string {
 	c := m.copying
-	lines := []string{headLine("Copy · "+c.item.Key()+" "+c.item.Title, "esc", width)}
+	item := m.shownItem(c.item)
+	lines := []string{headLine("Copy · "+item.Key()+" "+item.Title, "esc", width)}
 	var prs []string
 	for _, o := range c.options {
 		if strings.HasPrefix(o.label, "PR ") {
-			prs = append(prs, keyStyle.Render(o.key)+" "+strings.TrimPrefix(strings.TrimPrefix(o.label, "PR "), c.item.Repo))
+			prs = append(prs, keyStyle.Render(o.key)+" "+strings.TrimPrefix(m.text(strings.TrimPrefix(o.label, "PR ")), item.Repo))
 			continue
 		}
-		line := keyStyle.Render(o.key) + "  " + pad(o.label, 10) + muted.Render(o.value)
+		line := keyStyle.Render(o.key) + "  " + pad(o.label, 10) + muted.Render(m.text(o.value))
 		lines = append(lines, ansi.Truncate(line, width, "…"))
 	}
 	if len(prs) > 0 {

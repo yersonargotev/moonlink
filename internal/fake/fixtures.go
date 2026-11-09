@@ -47,3 +47,9 @@ func RoadmapBoard(user string) app.Board {
 		},
 	}
 }
+
+// WorstCaseTitle is an item title that tries to break the screen: a tab,
+// an escape sequence, a bell, a bidi override, a ZWJ emoji, a flag, a
+// VS16 emoji, CJK, and a combining mark. The sandbox issue the
+// verify-moonlink TUI feature uses carries the same kinds of characters.
+const WorstCaseTitle = "Tab\there \x1b[31mred\x1b[0m bell\a rlo‮ab 👩‍💻 🇨🇴 ❤️ 日本語 é"

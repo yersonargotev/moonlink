@@ -6,7 +6,7 @@
 
 - `today-json-all` prints all three groups as JSON, with every sandbox item that has a Status in its group.
 - `today-json-mine` keeps the same schema in the default scope, limited to items assigned to the sandbox user.
-- `today-table` prints the human table.
+- `today-table` prints the human table, with titles cleaned like `issue-list-table` ([issue-list.md](./issue-list.md)). `--json` keeps the text as received.
 
 ## How to get to it (user POV)
 

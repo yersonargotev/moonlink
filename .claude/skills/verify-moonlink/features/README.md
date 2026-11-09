@@ -7,7 +7,7 @@ This directory is the maintained source for verifying MoonLink's user-facing beh
 - The prerequisites in `../SKILL.md` hold, and `MOONLINK_VERIFY_USER`, `MOONLINK_VERIFY_PROJECT`, `MOONLINK_VERIFY_ITEM`, and `MOONLINK_VERIFY_STATUS` are exported.
 - `scripts/moonlink-verify setup` ran, and its `MOONLINK_VERIFY_RUN_ID` is exported.
 - `scripts/moonlink-verify doctor` prints only `ok` lines and the expected repo revision.
-- The sandbox project has at least one open issue with a Status. Whether any item is assigned to the sandbox user decides what the default "mine" scope shows. Recipes say which scope they need.
+- The sandbox project has at least one open issue with a Status, plus the permanent worst-case issue (title starting `Worst-case:`) that [tui.md](./tui.md) **Worst case** uses. List counts include it. Whether any item is assigned to the sandbox user decides what the default "mine" scope shows. Recipes say which scope they need.
 - Never drive a TUI or binary that this run did not start.
 
 ## Driving conventions
@@ -42,7 +42,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Today summary](./today.md) covers `today` as a table and as JSON, in the mine and all scopes.
 - [Issue list](./issue-list.md) covers `issue list` and `pr list` as tables and JSON, in the mine and all scopes.
 - [First run and init](./init.md) covers `moonlink init` (write, refuse, decline), the missing-config hint, and the TUI's no-config and no-pins sidebar.
-- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope and its empty-mine hint, detail focus, wrapping and scrolling, mouse clicks and wheel, the responsive layout (collapsed sidebar, column priorities, too-small screen), the work-in-progress spinner, the help, and quitting.
+- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope and its empty-mine hint, detail focus, wrapping and scrolling, mouse clicks and wheel, the responsive layout (collapsed sidebar, column priorities, too-small screen), the work-in-progress spinner, worst-case titles (control characters, bidi, ZWJ emoji), the help, and quitting.
 - [Copy links](./copy.md) covers the TUI `y` copy menu, the sidebar project copy, native and OSC 52 copying, and the expiring status message.
 - [Change status](./status.md) covers the `issue status` CLI round-trip and the TUI `s` picker round-trip, both checked through gh.
 - [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.

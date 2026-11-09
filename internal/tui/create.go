@@ -224,21 +224,21 @@ func (m Model) viewCreate(width, height int) string {
 	f.body.SetWidth(inner - 10)
 	bodyLines := strings.Split(f.body.View(), "\n")
 	lines := []string{
-		heading.Render(ansi.Truncate("New issue · "+f.ref, inner, "…")),
+		heading.Render(ansi.Truncate("New issue · "+m.text(f.ref), inner, "…")),
 		"",
-		label(fieldRepo, "Repo") + choice(fieldRepo, f.repoName()),
+		label(fieldRepo, "Repo") + choice(fieldRepo, m.text(f.repoName())),
 		label(fieldTitle, "Title") + f.title.View(),
 		label(fieldBody, "Body") + bodyLines[0],
 	}
 	for _, l := range bodyLines[1:] {
 		lines = append(lines, strings.Repeat(" ", 10)+l)
 	}
-	lines = append(lines, label(fieldStatus, "Status")+choice(fieldStatus, status), "")
+	lines = append(lines, label(fieldStatus, "Status")+choice(fieldStatus, m.text(status)), "")
 	switch {
 	case f.submitting:
 		lines = append(lines, m.glyph()+muted.Render("Creating"))
 	case f.err != nil:
-		lines = append(lines, strings.Split(ansi.Wrap("Error: "+f.err.Error(), inner, ""), "\n")...)
+		lines = append(lines, strings.Split(ansi.Wrap("Error: "+m.text(f.err.Error()), inner, ""), "\n")...)
 	}
 	lines = append(lines, muted.Render("tab next field · ←/→ choose · ctrl+s create · esc cancel"))
 	for i, l := range lines {

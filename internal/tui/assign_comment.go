@@ -146,7 +146,7 @@ func (m Model) updateComposer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) viewComposer(width int) string {
 	m.composer.SetWidth(width)
 	return strings.Join([]string{
-		heading.Render(ansi.Truncate("Comment on "+m.commentOn.Item.Key(), width, "…")),
+		heading.Render(ansi.Truncate("Comment on "+m.text(m.commentOn.Item.Key()), width, "…")),
 		m.composer.View(),
 		muted.Render(ansi.Truncate("ctrl+s send · esc cancel", width, "…")),
 	}, "\n")

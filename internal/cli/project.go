@@ -8,6 +8,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/display"
 	"github.com/moonlink-cli/moonlink/internal/project"
 )
 
@@ -100,7 +101,7 @@ func newProjectListCmd(a *app.App) *cobra.Command {
 				tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 				fmt.Fprintln(tw, "PROJECT\tTITLE\tPROFILE")
 				for _, d := range found {
-					fmt.Fprintf(tw, "%s/%d\t%s\t%s\n", d.Owner, d.Number, d.Title, d.Profile)
+					fmt.Fprintf(tw, "%s/%d\t%s\t%s\n", display.Clean(d.Owner), d.Number, display.Clean(d.Title), d.Profile)
 				}
 				err = tw.Flush()
 			}

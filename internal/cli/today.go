@@ -11,6 +11,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/moonlink-cli/moonlink/internal/display"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
@@ -62,7 +63,7 @@ func writeTodayTable(w io.Writer, s today.Summary) error {
 		fmt.Fprintf(w, "%s (%d)\n", g.Title, len(g.Rows))
 		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 		for _, r := range g.Rows {
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", r.Item.Key(), r.Item.Title, r.Board.Ref(), orDash(r.Marker))
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", display.Clean(r.Item.Key()), display.Clean(r.Item.Title), display.Clean(r.Board.Ref()), orDash(display.Clean(r.Marker)))
 		}
 		if err := tw.Flush(); err != nil {
 			return err
