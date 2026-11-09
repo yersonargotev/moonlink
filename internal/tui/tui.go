@@ -110,15 +110,14 @@ var (
 
 // Model is the root TUI model.
 type Model struct {
-	app      *app.App
-	keys     keyMap
-	help     help.Model
-	tab      tab
-	focus    focus
-	width    int
-	height   int
-	status   string // last action's outcome, shown above the help line
-	inFlight string // status text of work in flight, which shows the glyph (spinner.go)
+	app    *app.App
+	keys   keyMap
+	help   help.Model
+	tab    tab
+	focus  focus
+	width  int
+	height int
+	status note // last action's status, shown above the help line (status_line.go)
 
 	frame         int  // spinner frame (spinner.go)
 	spinning      bool // a spinner tick is pending
@@ -298,9 +297,13 @@ func (m Model) open(url string) tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	since := m.status.gen
 	next, cmd := m.update(msg)
 	m = next.(Model)
 	m.syncDetail()
+	if expire := m.expireIfNew(since); expire != nil {
+		cmd = tea.Batch(cmd, expire)
+	}
 	if spinCmd := m.spinIfBusy(); spinCmd != nil {
 		cmd = tea.Batch(cmd, spinCmd)
 	}
@@ -335,20 +338,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case linkedMsg:
 		m = m.linked(msg)
 	case openedMsg:
-		m.status = "Opened " + msg.url
 		if msg.err != nil {
-			m.status = fmt.Sprintf("Could not open %s: %v", msg.url, msg.err)
+			m.showError(fmt.Sprintf("Could not open %s: %v", msg.url, msg.err))
+		} else {
+			m.showOutcome("Opened " + msg.url)
 		}
 	case statusSetMsg:
 		m.statusSet(msg)
 	case copiedMsg:
 		return m.copied(msg)
 	case copyStatusMsg:
-		return m.showCopyStatus(msg.status)
-	case copyExpiredMsg:
-		if m.status == msg.status {
-			m.status = ""
-		}
+		m.showOutcome(msg.status)
+	case statusExpiredMsg:
+		m.expired(msg)
 	case assignedMsg:
 		m = m.assigned(msg)
 	case commentedMsg:
@@ -580,7 +582,7 @@ func (m Model) statusLine() string {
 	case m.refreshing:
 		state = m.glyph() + "Refreshing"
 	case m.refreshErr != nil:
-		state = "Refresh failed: " + m.text(m.refreshErr.Error())
+		state = cross() + "Refresh failed: " + m.text(m.refreshErr.Error())
 	case !m.updated.IsZero():
 		state = "Updated " + m.updated.Format("15:04")
 	}

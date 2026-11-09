@@ -4,45 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
-
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
-
-// A copy's status clears after copiedFor on the app clock, unless the
-// status line has moved on.
-func TestCopyStatusExpires(t *testing.T) {
-	for _, tc := range []struct {
-		name, later, want string
-	}{
-		{"Expires", "", ""},
-		{"SupersededStays", "Assigned acme/web#18", "Assigned acme/web#18"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			clock := fake.NewClock(fake.Epoch)
-			m, cmd := New(fake.NewApp(t, fake.WithClock(clock))).showCopyStatus("Copied x")
-			done := make(chan tea.Msg)
-			go func() { done <- cmd() }()
-			clock.WaitTimers(t, 1)
-			clock.Advance(copiedFor - time.Second)
-			if n := clock.Timers(); n != 1 {
-				t.Fatalf("expired a second early (%d pending)", n)
-			}
-			clock.Advance(time.Second)
-			if tc.later != "" {
-				m.status = tc.later
-			}
-			next, _ := m.Update(<-done)
-			if got := next.(Model).status; got != tc.want {
-				t.Errorf("status %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
 
 // The copy menu offers at most maxLinkedPRs linked pull requests, keyed
 // 1 to 9, and leaves out options without a value.

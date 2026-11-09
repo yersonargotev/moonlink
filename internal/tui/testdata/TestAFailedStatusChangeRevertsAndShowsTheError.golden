@@ -20,5 +20,5 @@
 │                          ││ Branch     18-fix-login                                              │
 │                          ││ PRs        acme/web#21                                               │
 ╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-Error: set status of acme/web#18 to Todo: Resource not accessible by integration       Updated 09:00
+✗ Could not set acme/web#18 to Todo: Resource not accessible by integration            Updated 09:00
 / filter • m mine/all • o open in browser • y copy link • ? toggle help • q quit                    

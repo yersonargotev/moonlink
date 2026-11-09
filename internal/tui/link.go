@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -45,7 +46,7 @@ type linkedMsg struct {
 
 func (m Model) openLinkPicker() (tea.Model, tea.Cmd) {
 	if m.board == nil {
-		m.status = "Select a project first"
+		m.showOutcome("Select a project first")
 		return m, nil
 	}
 	p := &linkPicker{board: *m.board, loading: true, filter: textinput.New()}
@@ -171,12 +172,14 @@ func (m Model) linked(msg linkedMsg) Model {
 	m.relinking--
 	m.settleEdit(msg.edit, msg.err == nil) // a failure drops the edit, reverting it
 	switch {
+	case msg.err != nil && msg.link:
+		m.showError(fmt.Sprintf("Could not link %s to %s: %v", msg.repo, msg.ref, msg.err))
 	case msg.err != nil:
-		m.status = "Error: " + msg.err.Error()
+		m.showError(fmt.Sprintf("Could not unlink %s from %s: %v", msg.repo, msg.ref, msg.err))
 	case msg.link:
-		m.status = "Linked " + msg.repo + " to " + msg.ref
+		m.showOutcome("Linked " + msg.repo + " to " + msg.ref)
 	default:
-		m.status = "Unlinked " + msg.repo + " from " + msg.ref
+		m.showOutcome("Unlinked " + msg.repo + " from " + msg.ref)
 	}
 	return m
 }

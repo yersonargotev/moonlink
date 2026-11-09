@@ -66,13 +66,13 @@ func (m Model) assigned(msg assignedMsg) Model {
 	m.assigning--
 	switch {
 	case msg.err != nil:
-		m.status = fmt.Sprintf("Could not assign %s: %v", msg.key, msg.err)
+		m.showError(fmt.Sprintf("Could not assign %s: %v", msg.key, msg.err))
 	case !msg.res.Changed:
-		m.status = fmt.Sprintf("%s is already assigned to %s", msg.key, msg.res.User)
+		m.showOutcome(fmt.Sprintf("%s is already assigned to %s", msg.key, msg.res.User))
 	default:
 		assignees := msg.res.Item.Assignees
 		m.editItem(msg.ref, msg.res.Item.ID, func(it *app.Item) { it.Assignees = assignees })
-		m.status = fmt.Sprintf("Assigned %s to %s", msg.res.User, msg.key)
+		m.showOutcome(fmt.Sprintf("Assigned %s to %s", msg.res.User, msg.key))
 	}
 	return m
 }
@@ -82,14 +82,14 @@ func (m Model) assigned(msg assignedMsg) Model {
 func (m Model) commented(msg commentedMsg) Model {
 	m.sending = false
 	if msg.err != nil {
-		m.status = fmt.Sprintf("Could not comment on %s: %v", m.commentOn.Item.Key(), msg.err)
+		m.showError(fmt.Sprintf("Could not comment on %s: %v", m.commentOn.Item.Key(), msg.err))
 		return m
 	}
 	m.composing = false
 	m.composer.Blur()
 	comments := msg.item.Comments
 	m.editItem(msg.ref, msg.item.ID, func(it *app.Item) { it.Comments = comments })
-	m.status = fmt.Sprintf("Commented on %s: %s", msg.item.Key(), msg.url)
+	m.showOutcome(fmt.Sprintf("Commented on %s: %s", msg.item.Key(), msg.url))
 	return m
 }
 
@@ -130,7 +130,7 @@ func (m Model) updateComposer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.composing = false
 		m.composer.Blur()
-		m.status = "Comment discarded"
+		m.showOutcome("Comment discarded")
 		return m, nil
 	case "ctrl+s":
 		m.sending = true

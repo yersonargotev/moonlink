@@ -57,15 +57,3 @@ func (m Model) spun() (Model, tea.Cmd) {
 // glyph is the current frame in the muted style. Dot frames end in a
 // space, which separates the glyph from the text after it.
 func (m Model) glyph() string { return muted.Render(dots.Frames[m.frame]) }
-
-// showInFlight puts text in the status line as work in flight: it carries
-// the glyph until another status replaces it.
-func (m *Model) showInFlight(text string) { m.status, m.inFlight = text, text }
-
-// statusText is the left status with the glyph while it is in flight.
-func (m Model) statusText() string {
-	if m.status != "" && m.status == m.inFlight && m.busy() {
-		return m.glyph() + m.text(m.status)
-	}
-	return m.text(m.status)
-}

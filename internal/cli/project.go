@@ -49,7 +49,10 @@ func newProjectLinkCmd(a *app.App, link bool) *cobra.Command {
 			}
 			changed, err := relink(cmd.Context(), a, b, repo)
 			if err != nil {
-				return err
+				if link {
+					return fmt.Errorf("link %s to %s: %w", repo, b.Ref(), err)
+				}
+				return fmt.Errorf("unlink %s from %s: %w", repo, b.Ref(), err)
 			}
 			msg := done
 			if !changed {

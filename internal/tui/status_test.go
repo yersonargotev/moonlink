@@ -69,7 +69,7 @@ func TestAFailedStatusChangeRevertsAndShowsTheError(t *testing.T) {
 		gh.FailStatusChanges(errors.New("Resource not accessible by integration"))
 	})
 	press(tm, "skk\r")
-	waitFor(t, tm, "not accessible")
+	waitFor(t, tm, "Could not set acme/web#18 to Todo")
 	quitAndGolden(t, tm)
 }
 
