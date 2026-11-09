@@ -44,7 +44,8 @@ func (m Model) rows() []today.Row {
 }
 
 // listRows are an item tab's rows with their place in the tree: on the
-// Issues tab the tree, less what collapsed parents hide; on the PRs tab
+// Issues tab the tree, less what collapsed parents hide or, while a filter
+// is in use, the matches and their ancestors (see tree.go); on the PRs tab
 // the items, flat.
 func (m Model) listRows() []listRow {
 	kind := tabs[m.tab].kind
@@ -53,17 +54,13 @@ func (m Model) listRows() []listRow {
 	}
 	q := m.query()
 	q.Kind = kind
-	items := m.board.Select(q)
-	rows := make([]today.Row, len(items))
-	for i, it := range items {
-		rows[i] = today.Row{Board: *m.board, Item: it}
-	}
 	if m.tab == tabIssues {
-		return m.tree(rows)
+		return m.tree(*m.board, q)
 	}
-	out := make([]listRow, len(rows))
-	for i, r := range rows {
-		out[i] = listRow{Row: r, up: -1}
+	items := m.board.Select(q)
+	out := make([]listRow, len(items))
+	for i, it := range items {
+		out[i] = listRow{Row: today.Row{Board: *m.board, Item: it}, up: -1}
 	}
 	return out
 }
@@ -312,8 +309,11 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time)
 			line += "  " + v
 		}
 		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
-		if i == sel {
+		switch {
+		case i == sel:
 			line = selectedRow.Render(line)
+		case decos != nil && decos[i].faint:
+			line = muted.Render(ansi.Strip(line))
 		}
 		out = append(out, line)
 	}

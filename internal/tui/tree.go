@@ -8,11 +8,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
 // The Issues tab is a tree: each issue nests under its parent issue when
-// the parent is in the same list (the narrowed, scoped, filtered items),
+// the parent is in the same list (the narrowed, scoped items),
 // at any depth, in a different repository or not. An issue whose parent is
 // not in the list is a root with a "↳ #<n>" hint naming its parent. Roots
 // keep the list's order and children follow their parent in that order.
@@ -25,6 +26,11 @@ import (
 // session only. The indent is two columns per level, capped at three
 // levels in a terminal narrower than sidebarHidesBelow. Pull requests stay
 // flat, and Today flat with the hint on every sub-issue (today.go).
+//
+// While a text filter is in use the tree shows each matching issue with
+// its ancestors for context, the ancestors that do not match faint. The
+// fold keys do nothing then and every parent shows expanded, so no match
+// is hidden; clearing the filter brings back what was collapsed.
 
 // narrowTreeDepth is the deepest level indented below sidebarHidesBelow.
 const narrowTreeDepth = 3
@@ -36,6 +42,7 @@ type listRow struct {
 	depth    int  // 0 for a root
 	children bool // it has children in the list
 	up       int  // index in the rows of its parent, or -1 for a root
+	context  bool // shown, though it does not match the filter, for a match under it
 }
 
 // foldKey names r's issue in Model.collapsed.
@@ -43,13 +50,36 @@ func foldKey(r today.Row) string {
 	return r.Board.Ref() + " " + strings.ToLower(r.Item.Key())
 }
 
-// collapsedRow reports whether r is a collapsed parent.
-func (m Model) collapsedRow(r listRow) bool { return r.children && m.collapsed[foldKey(r.Row)] }
+// collapsedRow reports whether r is a collapsed parent; while a filter is
+// in use none is.
+func (m Model) collapsedRow(r listRow) bool {
+	return r.children && !m.filtered() && m.collapsed[foldKey(r.Row)]
+}
 
-// tree orders rows as the Issues tab's tree, leaving out the descendants
-// of collapsed parents. An issue that no root reaches (a cycle of parents,
-// which GitHub does not allow) is shown as a root, so none disappears.
-func (m Model) tree(rows []today.Row) []listRow {
+// filtered reports whether a text filter is in use.
+func (m Model) filtered() bool { return strings.TrimSpace(m.filter.Value()) != "" }
+
+// tree orders b's items that q selects as the Issues tab's tree. Without a
+// text filter it leaves out the descendants of collapsed parents. With one
+// it ignores what is collapsed and keeps each match with its ancestors,
+// marking the ancestors that do not match as context (see pruneToMatches).
+// An issue that no root reaches (a cycle of parents, which GitHub does not
+// allow) is shown as a root, so none disappears.
+func (m Model) tree(b board.Board, q board.Query) []listRow {
+	filtering := strings.TrimSpace(q.Text) != ""
+	var matched map[string]bool
+	if filtering {
+		matched = map[string]bool{}
+		for _, it := range b.Select(q) {
+			matched[strings.ToLower(it.Key())] = true
+		}
+		q.Text = ""
+	}
+	items := b.Select(q)
+	rows := make([]today.Row, len(items))
+	for i, it := range items {
+		rows[i] = today.Row{Board: b, Item: it}
+	}
 	index := make(map[string]int, len(rows))
 	for i, r := range rows {
 		index[strings.ToLower(r.Item.Key())] = i
@@ -75,7 +105,7 @@ func (m Model) tree(rows []today.Row) []listRow {
 			at = len(out)
 			out = append(out, listRow{Row: rows[i], depth: depth, children: len(children[i]) > 0, up: up})
 		}
-		hidden = hidden || m.collapsed[foldKey(rows[i])]
+		hidden = hidden || (!filtering && m.collapsed[foldKey(rows[i])])
 		for _, c := range children[i] {
 			if !seen[c] {
 				walk(c, depth+1, at, hidden)
@@ -90,13 +120,49 @@ func (m Model) tree(rows []today.Row) []listRow {
 			walk(i, 0, -1, false)
 		}
 	}
+	if filtering {
+		return pruneToMatches(out, matched)
+	}
+	return out
+}
+
+// pruneToMatches keeps the rows of a whole tree (rows, every parent before
+// its children) whose issue is in matched, by lowercase key, or is an
+// ancestor of one; an ancestor not in matched is context. A kept row has
+// children when one of its children is kept.
+func pruneToMatches(rows []listRow, matched map[string]bool) []listRow {
+	match := func(r listRow) bool { return matched[strings.ToLower(r.Item.Key())] }
+	keep := make([]bool, len(rows))
+	for i := len(rows) - 1; i >= 0; i-- {
+		keep[i] = keep[i] || match(rows[i])
+		if keep[i] && rows[i].up >= 0 {
+			keep[rows[i].up] = true
+		}
+	}
+	at := make([]int, len(rows))
+	var out []listRow
+	for i, r := range rows {
+		if !keep[i] {
+			continue
+		}
+		if r.up >= 0 {
+			r.up = at[r.up]
+			out[r.up].children = true
+		}
+		r.children, r.context = false, !match(r)
+		at[i] = len(out)
+		out = append(out, r)
+	}
 	return out
 }
 
 // titleDeco is what a tree row draws around its title: the indent and
 // fold marker, then the parent hint, before it; the sub-issue progress
-// after it.
-type titleDeco struct{ prefix, hint, progress string }
+// after it. A faint row (context for a filter's match) is muted whole.
+type titleDeco struct {
+	prefix, hint, progress string
+	faint                  bool
+}
 
 // treeDecos are rows' title decorations: none when no row nests or hints,
 // so a flat list looks as before.
@@ -119,7 +185,7 @@ func (m Model) treeDecos(rows []listRow) []titleDeco {
 		if depthCap >= 0 {
 			depth = min(depth, depthCap)
 		}
-		d := titleDeco{prefix: strings.Repeat("  ", depth)}
+		d := titleDeco{prefix: strings.Repeat("  ", depth), faint: r.context}
 		if folds {
 			switch {
 			case m.collapsedRow(r):
@@ -145,10 +211,11 @@ func (m Model) treeDecos(rows []listRow) []titleDeco {
 func parentHint(p app.IssueRef) string { return fmt.Sprintf("↳ #%d", p.Number) }
 
 // foldItem handles l/→ (expand) and h/← (collapse) on the Issues list's
-// highlighted row.
+// highlighted row. While a filter is in use they do nothing, so that no
+// match is hidden and clearing the filter restores the folds.
 func (m *Model) foldItem(expand bool) {
 	rows := m.listRows()
-	if len(rows) == 0 {
+	if len(rows) == 0 || m.filtered() {
 		return
 	}
 	i := min(m.sel[m.tab], len(rows)-1)
@@ -169,7 +236,7 @@ func (m *Model) foldItem(expand bool) {
 // listFoldKey is the fold key that acts on the Issues list's highlighted
 // row, if any.
 func (m Model) listFoldKey() (key.Binding, bool) {
-	if m.tab != tabIssues || m.focus != focusList {
+	if m.tab != tabIssues || m.focus != focusList || m.filtered() {
 		return key.Binding{}, false
 	}
 	rows := m.listRows()
