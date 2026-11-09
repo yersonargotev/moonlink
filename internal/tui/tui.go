@@ -5,7 +5,8 @@
 //
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
-// border. In the list, enter focuses the highlighted item's detail pane,
+// border. Below 100 columns the sidebar shows only while focused, and below
+// 60x16 the screen says the terminal is too small (see layout.go). In the list, enter focuses the highlighted item's detail pane,
 // where j/k and pgup/pgdn scroll the detail, and enter or esc returns to
 // the list. In the sidebar, j/k move the cursor (›) and enter makes the
 // highlighted pin the current project (●) and shows its board. On start
@@ -90,7 +91,10 @@ const (
 	focusDetail // the highlighted item's detail, under the list
 )
 
-const sidebarWidth = 28
+const (
+	sidebarWidth      = 28  // the sidebar's width, borders included, while shown
+	sidebarHidesBelow = 100 // terminal width under which the sidebar shows only while focused
+)
 
 var (
 	pane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
@@ -288,6 +292,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // update handles msg; Update wraps it to keep the detail viewport in sync.
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.tooSmall() {
+		if next, cmd, handled := m.updateTooSmall(msg); handled {
+			return next, cmd
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -476,7 +485,7 @@ func (m Model) bodyHeight() int {
 }
 
 // listWidth is the width of the list and detail panes, right of the sidebar.
-func (m Model) listWidth() int { return max(m.width-sidebarWidth, 10) }
+func (m Model) listWidth() int { return max(m.width-m.sidebarShown(), 10) }
 
 func (m Model) View() tea.View {
 	tabBar := m.viewTabs()
@@ -484,14 +493,23 @@ func (m Model) View() tea.View {
 	bodyHeight := m.bodyHeight()
 
 	var body string
-	if m.help.ShowAll {
+	switch {
+	case m.tooSmall():
+		v := tea.NewView(m.viewTooSmall())
+		v.AltScreen = true
+		v.MouseMode = tea.MouseModeCellMotion
+		return v
+	case m.help.ShowAll:
 		overlay := pane.Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
 			"\n\n" + muted.Render(mouseHelp))
 		body = lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center, overlay)
-	} else {
+	default:
 		listWidth := m.listWidth()
-		sidebar := m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
-			Render(strings.Join(m.sidebarLines(sidebarWidth-4), "\n"))
+		var sidebar string
+		if m.sidebarShown() > 0 {
+			sidebar = m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
+				Render(strings.Join(m.sidebarLines(sidebarWidth-4), "\n"))
+		}
 		var main string
 		switch {
 		case m.form != nil:

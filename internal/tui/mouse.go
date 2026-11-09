@@ -35,7 +35,7 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if y >= height {
 		return m, nil
 	}
-	inSidebar := x < sidebarWidth
+	inSidebar := x < m.sidebarShown()
 	inList := !inSidebar && m.listTab() && y < listHeight(height)
 
 	if _, ok := msg.(tea.MouseWheelMsg); ok {
