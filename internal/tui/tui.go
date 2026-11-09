@@ -31,7 +31,8 @@
 // `y` copies links (copy.go): a menu for the highlighted item, or the
 // highlighted project's URL in the sidebar.
 //
-// `n` opens the new issue form (create.go) for the current project.
+// `n` opens the new issue form (create.go) for the current project, and `L`
+// the picker that links repositories to it (link.go).
 //
 // The mouse works too (mouse.go): clicking a tab, a sidebar project, or a
 // list row selects it and focuses its pane; the wheel moves the cursor or
@@ -123,6 +124,7 @@ type Model struct {
 	spinning      bool // a spinner tick is pending
 	assigning     int  // assigns in flight
 	settingStatus int  // Status changes in flight
+	relinking     int  // repository links and unlinks in flight
 
 	cfg     config.Config
 	pins    []config.Pin // grouped by owner
@@ -158,6 +160,7 @@ type Model struct {
 	picker  *statusPicker // open Status picker; keys go to it
 	copying *copyMenu     // open copy menu; keys go to it (copy.go)
 	form    *createForm   // new issue form, while open (create.go)
+	linking *linkPicker   // repository picker, while open (link.go)
 
 	composer  textarea.Model // comment being written (assign_comment.go)
 	composing bool           // keys go to the composer
@@ -327,6 +330,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.spun()
 	case createdMsg:
 		return m.created(msg), nil
+	case reposMsg:
+		m = m.gotRepos(msg)
+	case linkedMsg:
+		m = m.linked(msg)
 	case openedMsg:
 		m.status = "Opened " + msg.url
 		if msg.err != nil {
@@ -354,6 +361,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.composer, cmd = m.composer.Update(msg)
 			return m, cmd
 		}
+		if m.linking != nil && m.linking.confirm == "" {
+			p := *m.linking
+			var cmd tea.Cmd
+			p.filter, cmd = p.filter.Update(msg)
+			p.cursor = 0
+			m.linking = &p
+			return m, cmd
+		}
 	case tea.KeyPressMsg:
 		if m.composing {
 			return m.updateComposer(msg)
@@ -366,6 +381,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.form != nil {
 			return m.updateCreate(msg)
+		}
+		if m.linking != nil {
+			return m.updateLinkPicker(msg)
 		}
 		if m.filtering {
 			return m.updateFilter(msg)
@@ -432,6 +450,8 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.clearFilter()
 	case key.Matches(msg, m.keys.New):
 		return m.openCreate()
+	case key.Matches(msg, m.keys.Link):
+		return m.openLinkPicker()
 	case key.Matches(msg, m.keys.Open):
 		if r, ok := m.highlighted(); ok {
 			return m, m.open(r.Item.URL)
@@ -531,6 +551,8 @@ func (m Model) View() tea.View {
 		switch {
 		case m.form != nil:
 			main = m.viewCreate(listWidth, bodyHeight)
+		case m.linking != nil:
+			main = m.viewLinkPicker(listWidth, bodyHeight)
 		case m.listTab():
 			main = m.viewList(listWidth, bodyHeight, m.listContent(listWidth-4))
 		default:

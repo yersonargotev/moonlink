@@ -20,6 +20,8 @@ Usage: moonlink-verify <command> [args]
   cli <label> -- <moonlink args> run the binary; record cmd/stdout/stderr/exit as evidence/<label>.*
   gh-status <owner>/<repo>#<n>  print the item's Status in the sandbox project, read through gh
   snapshot <owner>/<repo>#<n>   record the item's Status so cleanup restores it (do this before a TUI status change)
+  gh-links                      print the sandbox project's linked repositories, read through gh
+  snapshot-links                record the linked repositories so cleanup restores them (do this before a TUI link change)
   tui start [--ssh]             launch the TUI in a private tmux server (120x40); --ssh fakes an SSH session
   tui keys <key>...             send tmux keys (e.g. j, Enter, Escape, 3, s, q)
   tui click <col> <row>         left-click a screen cell (0-based, as counted in a capture)
@@ -37,7 +39,7 @@ Environment:
   MOONLINK_VERIFY_HOST     GitHub host (default github.com)
   MOONLINK_VERIFY_RUN_ID   the run to act on; setup prints it
   MOONLINK_VERIFY_ROOT     state root (default $TMPDIR/moonlink-verify)
-  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create
+  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create,link
 EOF
 }
 
@@ -150,8 +152,16 @@ guard() {
     issue/assign | pr/assign) mutation=assign ;;
     issue/comment | pr/comment) mutation=comment ;;
     issue/create) mutation=create ;;
+    project/link | project/unlink) mutation="link" ;;
   esac
   [[ -n "$mutation" ]] || return 0
+  if [[ "$mutation" == link ]]; then
+    [[ ",${MOONLINK_VERIFY_ALLOW:-}," == *",link,"* ]] ||
+      die "refusing 'project $verb': add link to MOONLINK_VERIFY_ALLOW to permit it in $V_PROJECT"
+    [[ "${3:-}" == "$V_PROJECT" ]] || die "refusing 'project $verb' on ${3:-?}: only $V_PROJECT, the sandbox"
+    snapshot_links
+    return 0
+  fi
   if [[ "$mutation" != status && ",${MOONLINK_VERIFY_ALLOW:-}," != *",$mutation,"* ]]; then
     die "refusing '$sub $verb': add $mutation to MOONLINK_VERIFY_ALLOW to permit it in $V_PROJECT"
   fi
@@ -173,6 +183,25 @@ snapshot_status() {
   s="$(item_status "$item")" || die "cannot read $item's Status before changing it"
   printf '%s\t%s\n' "$item" "$s" >"$f"
   printf '%s\t%s\n' "$item" "$s" >>"$V_EVIDENCE/original-statuses.tsv"
+}
+
+# linked_repos prints the sandbox project's linked repositories, one per
+# line, sorted, read through gh.
+linked_repos() {
+  ghu api graphql -f login="${V_PROJECT%/*}" -F number="${V_PROJECT#*/}" -f query='
+    query($login: String!, $number: Int!) { repositoryOwner(login: $login) { ... on ProjectV2Owner {
+      projectV2(number: $number) { repositories(first: 100) { nodes { nameWithOwner } } } } } }' \
+    --jq '.data.repositoryOwner.projectV2.repositories.nodes[].nameWithOwner' | LC_ALL=C sort -f
+}
+
+# snapshot_links records the linked repositories once per run, so cleanup can
+# restore them even if the journey fails halfway.
+snapshot_links() {
+  local f="$RUN_DIR/original-links.txt"
+  [[ -f "$f" ]] && return 0
+  linked_repos >"$f.tmp" || die "cannot read $V_PROJECT's linked repositories before changing them"
+  mv "$f.tmp" "$f"
+  cp "$f" "$V_EVIDENCE/original-links.txt"
 }
 
 item_status() {
@@ -209,6 +238,38 @@ cmd_gh_status() {
 # cmd_snapshot records an item's Status before a TUI journey changes it
 # (the cli command does this itself for `issue status`).
 cmd_snapshot() { load_run; snapshot_status "${1:?item}"; cat "$RUN_DIR/original-status/$(printf '%s' "$1" | tr '/#' '__')"; }
+
+cmd_gh_links() {
+  load_run
+  local out
+  out="$(linked_repos)"
+  { date +%H:%M:%S; printf '%s\n' "$out"; } >>"$V_EVIDENCE/gh-links.log"
+  [[ -z "$out" ]] || printf '%s\n' "$out"
+}
+
+cmd_snapshot_links() { load_run; snapshot_links; cat "$RUN_DIR/original-links.txt"; }
+
+# restore_links links and unlinks repositories until the project matches the
+# snapshot, then checks it through gh.
+restore_links() {
+  local want="$RUN_DIR/original-links.txt" got r
+  got="$(linked_repos)" || { echo "FAIL  cannot read $V_PROJECT's linked repositories"; return 1; }
+  while IFS= read -r r; do
+    [[ -n "$r" ]] || continue
+    grep -qixF "$r" "$want" || { echo "unlinking $r"; ml project unlink "$V_PROJECT" "$r" || true; }
+  done <<<"$got"
+  while IFS= read -r r; do
+    [[ -n "$r" ]] || continue
+    printf '%s\n' "$got" | grep -qixF "$r" || { echo "linking $r"; ml project link "$V_PROJECT" "$r" || true; }
+  done <"$want"
+  got="$(linked_repos)"
+  printf '%s\n' "$got" >"$V_EVIDENCE/restored-links.txt"
+  if [[ "$got" == "$(cat "$want")" ]]; then
+    echo "ok    $V_PROJECT linked repositories restored ($(printf '%s' "$got" | grep -c . || true))"
+  else
+    echo "FAIL  $V_PROJECT linked repositories are:"; printf '%s\n' "$got"; echo "want:"; cat "$want"; return 1
+  fi
+}
 
 cmd_tui() {
   load_run
@@ -318,6 +379,7 @@ cmd_cleanup() {
       printf '%s\t%s\t%s\n' "$item" "$want" "$got" >>"$V_EVIDENCE/restored-statuses.tsv"
     done
   fi
+  if [[ -f "$RUN_DIR/original-links.txt" ]]; then restore_links || rc=1; fi
   if [[ "$rc" != 0 ]]; then
     echo "kept $RUN_DIR so you can fix the Status with: moonlink-verify cli fix -- issue status <item> <status> --project $V_PROJECT; then rerun cleanup"
   elif [[ "$RUN_DIR" == "$ROOT/runs/"* ]]; then
@@ -334,6 +396,8 @@ case "${1:-}" in
   cli) shift; cmd_cli "$@" ;;
   gh-status) shift; cmd_gh_status "$@" ;;
   snapshot) shift; cmd_snapshot "$@" ;;
+  gh-links) cmd_gh_links ;;
+  snapshot-links) cmd_snapshot_links ;;
   tui) shift; cmd_tui "$@" ;;
   config) shift; cmd_config "$@" ;;
   cleanup) cmd_cleanup ;;

@@ -71,6 +71,7 @@ Lists start in the `mine` scope: issues assigned to you and pull requests you au
 | `a` | Assign yourself |
 | `c` | Comment |
 | `n` | New issue in the current project |
+| `L` | Link or unlink a repository: type to filter, `enter` links it, or asks to unlink one already linked |
 | `r` | Refresh now |
 | `?` | Show all keys |
 | `q` | Quit |
@@ -102,6 +103,8 @@ moonlink issue assign <owner>/<repo>#<number>
 moonlink issue comment <owner>/<repo>#<number>
 moonlink project list [--json]
 moonlink project pin|unpin <owner>/<number>
+moonlink project link|unlink <owner>/<number> <owner>/<repo>
+moonlink project repos <owner>/<number> [--json]
 ```
 
 Run `moonlink <command> --help` for details.

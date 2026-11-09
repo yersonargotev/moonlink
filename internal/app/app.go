@@ -76,6 +76,16 @@ type GitHub interface {
 	// AddToProject adds the issue or pull request contentID to project
 	// projectID and returns the project item ID (PVTI_...).
 	AddToProject(ctx context.Context, auth Auth, projectID, contentID string) (string, error)
+	// Repositories lists the "<owner>/<name>" of every non-archived
+	// repository owned by owner (an organization or user login) that auth
+	// can read, sorted by name.
+	Repositories(ctx context.Context, auth Auth, owner string) ([]string, error)
+	// LinkRepo links repository repo ("<owner>/<name>") to project
+	// projectID (linkProjectV2ToRepository).
+	LinkRepo(ctx context.Context, auth Auth, projectID, repo string) error
+	// UnlinkRepo unlinks repository repo ("<owner>/<name>") from project
+	// projectID (unlinkProjectV2FromRepository).
+	UnlinkRepo(ctx context.Context, auth Auth, projectID, repo string) error
 }
 
 // NewIssue is the input of GitHub.CreateIssue.
@@ -100,6 +110,7 @@ type StatusChange struct {
 type Board struct {
 	Project Project
 	Status  StatusField // zero when the project has no "Status" single-select field
+	Linked  []string    // linked repositories, "<owner>/<name>", sorted
 	Items   []Item
 }
 

@@ -31,7 +31,7 @@ If any of these is missing, ask the user for it. Do not guess a project; a mutat
 
 Safety rules:
 
-- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
+- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. The [link](features/link.md) journeys also link and unlink repositories on `MOONLINK_VERIFY_PROJECT` and restore its original links. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`. It refuses `project link` and `project unlink` unless `link` is in `MOONLINK_VERIFY_ALLOW` and the project is `MOONLINK_VERIFY_PROJECT`; the first one snapshots the linked repositories, and `cleanup` restores them. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
 - Never run the binary without the helper: a bare `moonlink` reads the user's real config and cache.
 - Leave `GH_CONFIG_DIR` and the user's dotfiles alone. The helper reads gh's config dir from your environment and passes it through unchanged.
 
@@ -108,6 +108,8 @@ Second views of GitHub state, read through gh as the sandbox user:
 ```sh
 scripts/moonlink-verify gh-status "$MOONLINK_VERIFY_ITEM"   # prints the Status, logs to gh-status.log
 scripts/moonlink-verify snapshot "$MOONLINK_VERIFY_ITEM"    # record the original Status before a TUI change
+scripts/moonlink-verify gh-links                             # the project's linked repositories, logs to gh-links.log
+scripts/moonlink-verify snapshot-links                       # record the linked repositories before a TUI change
 ```
 
 `cli ... issue status` takes the snapshot automatically.
@@ -124,6 +126,7 @@ Evidence goes to `$ROOT/evidence/<id>/`, outside the run dir, so cleanup keeps i
 - `tui-keys.log`, every key sent to the TUI.
 - `gh-status.log`, the second-view reads.
 - `original-statuses.tsv` and `restored-statuses.tsv`.
+- `gh-links.log`, `original-links.txt`, and `restored-links.txt`, when a journey changes linked repositories.
 
 Proof standards:
 
@@ -144,14 +147,15 @@ scripts/moonlink-verify cleanup
 1. Kills the run's own tmux server, and nothing else.
 2. Restores every snapshotted Status through `moonlink issue status`.
 3. Verifies each restored Status through gh and prints `ok` or `FAIL` for each item.
-4. Deletes `$ROOT/runs/<id>`, unless a restore failed.
-5. Lists the evidence it kept.
+4. Restores the snapshotted linked repositories through `moonlink project link`/`unlink`, and verifies them through gh.
+5. Deletes `$ROOT/runs/<id>`, unless a restore failed.
+6. Lists the evidence it kept.
 
 Run it after every attempt, failed ones included. A `FAIL` line means an item's Status is still wrong, and the run dir is kept: fix it with `scripts/moonlink-verify cli fix -- issue status <item> <status> --project $MOONLINK_VERIFY_PROJECT`, then rerun `cleanup`. An item that had no Status cannot be cleared through MoonLink; clear it in the project's web UI.
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop`, `config clear`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop`, `config clear`, and `cleanup`.
 
 ## Maintenance
 

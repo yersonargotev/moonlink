@@ -19,6 +19,7 @@ type keyMap struct {
 	Refresh  key.Binding
 	Status   key.Binding
 	New      key.Binding
+	Link     key.Binding
 	Assign   key.Binding
 	Comment  key.Binding
 	Issues   key.Binding
@@ -44,6 +45,7 @@ func defaultKeyMap() keyMap {
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		Status:   key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "change status")),
 		New:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new issue")),
+		Link:     key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "link repos")),
 		Assign:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "assign me")),
 		Comment:  key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "comment")),
 		Issues:   key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "issues")),
@@ -63,7 +65,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.PageUp, k.PageDown, k.Select, k.Focus},
-		{k.Filter, k.Clear, k.Scope, k.Open, k.Copy, k.Status, k.New, k.Assign, k.Comment},
+		{k.Filter, k.Clear, k.Scope, k.Open, k.Copy, k.Status, k.New, k.Link, k.Assign, k.Comment},
 		{k.Issues, k.PRs, k.Today},
 		{k.Refresh, k.Help, k.Quit},
 	}

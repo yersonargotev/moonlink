@@ -222,6 +222,7 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
         status: field(name: "Status") {
           ... on ProjectV2SingleSelectField { id options { id name } }
         }
+        repositories(first: 100) { nodes { nameWithOwner } }
         items(first: 100, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes {
@@ -267,6 +268,9 @@ type boardResponse struct {
 			Status *struct {
 				ID      string
 				Options []app.StatusOption
+			}
+			Repositories struct {
+				Nodes []struct{ NameWithOwner string }
 			}
 			Items struct {
 				PageInfo struct {
@@ -338,6 +342,10 @@ func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number 
 			if p.Status != nil {
 				b.Status = app.StatusField{ID: p.Status.ID, Options: p.Status.Options}
 			}
+			for _, r := range p.Repositories.Nodes {
+				b.Linked = append(b.Linked, r.NameWithOwner)
+			}
+			sortRepos(b.Linked)
 		}
 		for _, n := range p.Items.Nodes {
 			if n.IsArchived || n.Content == nil {

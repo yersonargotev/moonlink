@@ -118,6 +118,7 @@ type GitHub struct {
 	numbers   map[string]int           // last issue number per repo
 	failures  map[string]error         // by method name, see FailMutation
 	holds     map[string]chan struct{} // by call prefix, see HoldMutation
+	repos     map[orgKey][]string      // see SetRepositories
 }
 
 type createdIssue struct {
@@ -273,6 +274,7 @@ func NewGitHub() *GitHub {
 		numbers:   map[string]int{},
 		failures:  map[string]error{},
 		holds:     map[string]chan struct{}{},
+		repos:     map[orgKey][]string{},
 	}
 }
 
@@ -354,6 +356,7 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 		return app.Board{}, fmt.Errorf("fake: project %s/%d not found on %s for this token", owner, number, auth.Host)
 	}
 	b.Items = slices.Clone(b.Items)
+	b.Linked = slices.Clone(b.Linked)
 	return b, nil
 }
 
@@ -448,7 +451,8 @@ func (g *GitHub) Mutations() []string {
 }
 
 // FailMutation makes every later call to the mutation method (for example
-// "CreateIssue", "AddToProject", "AddAssignee", or "AddComment") return err. For SetItemStatus use
+// "CreateIssue", "AddToProject", "AddAssignee", "AddComment", "LinkRepo", or
+// "UnlinkRepo") return err. For SetItemStatus use
 // FailStatusChanges.
 func (g *GitHub) FailMutation(method string, err error) {
 	g.mu.Lock()
@@ -456,11 +460,12 @@ func (g *GitHub) FailMutation(method string, err error) {
 	g.failures[method] = err
 }
 
-// HoldMutation makes later AddAssignee, AddComment, and CreateIssue calls
-// whose "<Method> <args...>" starts with prefix wait until release is
-// called, so a test can observe the UI before GitHub answers. Args are
-// "<contentID> <login>" for AddAssignee, "<contentID>" for AddComment, and
-// "<repo>" for CreateIssue; a bare method name holds every call of it.
+// HoldMutation makes later AddAssignee, AddComment, CreateIssue, LinkRepo,
+// and UnlinkRepo calls whose "<Method> <args...>" starts with prefix wait
+// until release is called, so a test can observe the UI before GitHub
+// answers. Args are "<contentID> <login>" for AddAssignee, "<contentID>" for
+// AddComment, and "<repo>" for the others; a bare method name holds every
+// call of it.
 func (g *GitHub) HoldMutation(prefix string) (release func()) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -541,6 +546,66 @@ func (g *GitHub) AddToProject(_ context.Context, auth app.Auth, projectID, conte
 	b.Items = append(slices.Clone(b.Items), it)
 	g.boards[k] = b
 	return it.ID, nil
+}
+
+// SetRepositories scripts the repositories owner has, as seen by token on
+// host. Repositories for unscripted combinations fail as not found.
+func (g *GitHub) SetRepositories(host, token, owner string, repos ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.repos[orgKey{host, token, owner}] = slices.Clone(repos)
+}
+
+func (g *GitHub) Repositories(_ context.Context, auth app.Auth, owner string) ([]string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.failures["Repositories"]; err != nil {
+		return nil, err
+	}
+	rs, ok := g.repos[orgKey{auth.Host, auth.Token, owner}]
+	if !ok {
+		return nil, fmt.Errorf("fake: no owner %q on %s visible to this token", owner, auth.Host)
+	}
+	return slices.Clone(rs), nil
+}
+
+// LinkRepo adds repo to the Linked repositories of the scripted board whose
+// project ID is projectID, as seen by auth.
+func (g *GitHub) LinkRepo(_ context.Context, auth app.Auth, projectID, repo string) error {
+	return g.relink(auth, "LinkRepo", projectID, repo, func(linked []string) []string {
+		if slices.Contains(linked, repo) {
+			return linked
+		}
+		linked = append(linked, repo)
+		slices.Sort(linked)
+		return linked
+	})
+}
+
+// UnlinkRepo removes repo from the Linked repositories of the scripted board
+// whose project ID is projectID, as seen by auth.
+func (g *GitHub) UnlinkRepo(_ context.Context, auth app.Auth, projectID, repo string) error {
+	return g.relink(auth, "UnlinkRepo", projectID, repo, func(linked []string) []string {
+		return slices.DeleteFunc(linked, func(r string) bool { return r == repo })
+	})
+}
+
+func (g *GitHub) relink(auth app.Auth, method, projectID, repo string, f func([]string) []string) error {
+	g.awaitHolds(method + " " + repo)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mutations = append(g.mutations, fmt.Sprintf("%s %s %s %s", auth.Token, method, projectID, repo))
+	if err := g.failures[method]; err != nil {
+		return err
+	}
+	k, ok := g.boardByID(auth, projectID)
+	if !ok {
+		return fmt.Errorf("fake: project %s not found on %s for this token", projectID, auth.Host)
+	}
+	b := g.boards[k]
+	b.Linked = f(slices.Clone(b.Linked))
+	g.boards[k] = b
+	return nil
 }
 
 func (g *GitHub) boardByID(auth app.Auth, projectID string) (boardKey, bool) {

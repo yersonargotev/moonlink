@@ -45,4 +45,5 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope and its empty-mine hint, detail focus, wrapping and scrolling, mouse clicks and wheel, the responsive layout (collapsed sidebar, column priorities, too-small screen), the work-in-progress spinner, worst-case titles (control characters, bidi, ZWJ emoji), the help, and quitting.
 - [Copy links](./copy.md) covers the TUI `y` copy menu, the sidebar project copy, native and OSC 52 copying, and the expiring status message.
 - [Change status](./status.md) covers the `issue status` CLI round-trip and the TUI `s` picker round-trip, both checked through gh.
+- [Link repositories](./link.md) covers `project link`, `project unlink`, and `project repos` (table and JSON), the TUI `L` picker (filter, link, confirm and unlink), and linked repositories in the new-issue form, all checked through gh and restored.
 - [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.

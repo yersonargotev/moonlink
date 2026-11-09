@@ -19,7 +19,7 @@ Shift-drag (Option-drag in some macOS terminals) selects text.`
 // without focusing it. While a form, picker,
 // composer, filter, or the help is open, the mouse is ignored.
 func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if m.composing || m.picker != nil || m.form != nil || m.filtering || m.help.ShowAll {
+	if m.composing || m.picker != nil || m.form != nil || m.linking != nil || m.filtering || m.help.ShowAll {
 		return m, nil
 	}
 	mouse := msg.Mouse()
