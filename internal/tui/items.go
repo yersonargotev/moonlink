@@ -251,7 +251,8 @@ func plural(n int, noun string) string {
 // viewDetail describes it: title, key, state, review, status and comment
 // count, project, repo, assignees, and linked branches and pull requests. A
 // pull request shows its author in place of linked pull requests. Every
-// line is wrapped to width, a field's value under its value column.
+// line is wrapped to width, a field's value under its value column (or
+// under its label when the pane is too narrow for one).
 func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	const labelW = 11
 	wrap := func(s string, w int) []string { return strings.Split(ansi.Wrap(s, max(w, 1), ""), "\n") }
@@ -263,6 +264,9 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		v := strings.Join(values, ", ")
 		if v == "" {
 			v = "—"
+		}
+		if width-labelW < 8 { // too narrow for a value column: the value goes under the label
+			return append([]string{muted.Render(name)}, wrap(v, width)...)
 		}
 		lines := wrap(v, width-labelW)
 		for i := range lines {

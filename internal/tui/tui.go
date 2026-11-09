@@ -7,10 +7,9 @@
 // the tab list. `tab` moves focus between them; the focused pane has a thick
 // border. In the list, enter focuses the highlighted item's detail pane,
 // where j/k and pgup/pgdn scroll the detail, and enter or esc returns to
-// the list. In
-// the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●) and shows its board. On start the
-// first pin in sidebar order is the current project.
+// the list. In the sidebar, j/k move the cursor (›) and enter makes the
+// highlighted pin the current project (●) and shows its board. On start
+// the first pin in sidebar order is the current project.
 //
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
@@ -22,8 +21,9 @@
 // kind through board.Select, with a mine/all scope (`m`; starting from the
 // config's default_scope), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
-// below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open the highlighted item through app.System, and `s` to
-// change its project Status through a picker (see status.go).
+// below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
+// the highlighted item through app.System, and `s` to change its project
+// Status through a picker (see status.go).
 //
 // `y` copies links (copy.go): a menu for the highlighted item, or the
 // highlighted project's URL in the sidebar.
@@ -139,7 +139,7 @@ type Model struct {
 	sel       [3]int          // highlighted row per tab
 
 	detail   viewport.Model // highlighted item's detail, scrolled by key and wheel (items.go)
-	detailOf string         // current project and item key the detail's scroll belongs to
+	detailOf string         // current project and item reference the detail's scroll belongs to
 
 	picker  *statusPicker // open Status picker; keys go to it
 	copying *copyMenu     // open copy menu; keys go to it (copy.go)
@@ -286,6 +286,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// update handles msg; Update wraps it to keep the detail viewport in sync.
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -386,7 +387,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scrollDetail(1)
 	case m.focus == focusDetail && key.Matches(msg, m.keys.PageUp):
 		m.scrollDetail(-m.detailPage())
-	case m.focus == focusDetail && key.Matches(msg, m.keys.PageDn):
+	case m.focus == focusDetail && key.Matches(msg, m.keys.PageDown):
 		m.scrollDetail(m.detailPage())
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)

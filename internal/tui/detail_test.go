@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,7 @@ func detailLines(view string) []string {
 	return out
 }
 
+// finalView quits and returns the last screen, ANSI stripped.
 func finalView(t *testing.T, tm *teatest.TestModel) string {
 	t.Helper()
 	tm.Type("q")
@@ -176,4 +178,17 @@ func TestTheDetailScrollResets(t *testing.T) {
 		waitText(t, tm, "Updated 09:00")
 		quitAndGolden(t, tm)
 	})
+}
+
+// When the pane is too narrow for the label column, a field's value goes
+// on the lines under its label instead of being cut.
+func TestANarrowDetailStacksFieldValuesUnderTheirLabels(t *testing.T) {
+	tm, _ := startLong(t)
+	tm.Send(tea.WindowSizeMsg{Width: 44, Height: 24}) // 12 inner cells
+	pressScroll(tm, "\tj\r\x01")                      // #41's detail, one page down
+	view := finalView(t, tm)
+	lines := detailLines(view)
+	if i := slices.Index(lines, "Repo"); i < 0 || i+1 >= len(lines) || lines[i+1] != "acme/search" {
+		t.Errorf("want Repo over its value acme/search, got %q\n%s", lines, view)
+	}
 }
