@@ -512,14 +512,28 @@ func (m *Model) clearFilter() {
 
 // footer is the status line (if any) over the help line.
 func (m Model) footer() string {
-	footer := m.help.View(m.keys)
-	if m.help.ShowAll {
-		footer = m.help.ShortHelpView([]key.Binding{m.keys.Help, m.keys.Quit})
-	}
+	footer := m.helpLine()
 	if status := m.statusLine(); status != "" {
 		footer = ansi.Truncate(status, m.width, "…") + "\n" + footer
 	}
 	return footer
+}
+
+// helpLine is the footer's keys in one line of the terminal's width: the
+// tail whole when it fits, the keys before it truncated with "…". (help
+// truncates too, but overflows when even its ellipsis does not fit.)
+func (m Model) helpLine() string {
+	keys, tail := m.footerKeys()
+	line := m.help.ShortHelpView(keys)
+	if len(tail) == 0 {
+		return ansi.Truncate(line, m.width, "…")
+	}
+	end := m.help.ShortHelpView(tail)
+	sep := m.help.Styles.ShortSeparator.Render(m.help.ShortSeparator)
+	if room := m.width - ansi.StringWidth(end) - ansi.StringWidth(sep); line != "" && room > 0 {
+		end = ansi.Truncate(line, room, "…") + sep + end
+	}
+	return ansi.Truncate(end, m.width, "…")
 }
 
 // bodyHeight is the height of the panes between the tab bar and the footer.

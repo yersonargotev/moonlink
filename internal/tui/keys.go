@@ -2,8 +2,9 @@ package tui
 
 import "charm.land/bubbles/v2/key"
 
-// keyMap is the single definition of MoonLink's TUI key bindings. The help
-// view renders it, so a binding added here shows up in `?` automatically.
+// keyMap is the single definition of MoonLink's TUI key bindings. The full
+// help (`?`) renders FullHelp; the footer shows footerKeys, the subset that
+// acts in the current context.
 type keyMap struct {
 	Up       key.Binding
 	Down     key.Binding
@@ -56,9 +57,47 @@ func defaultKeyMap() keyMap {
 	}
 }
 
-// ShortHelp implements help.KeyMap.
-func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Filter, k.Scope, k.Open, k.Copy, k.Help, k.Quit}
+// hint is k with its help text replaced by desc, for a footer context where
+// the key does something more specific than its general description.
+func hint(k key.Binding, desc string) key.Binding {
+	return key.NewBinding(key.WithKeys(k.Keys()...), key.WithHelp(k.Help().Key, desc))
+}
+
+// footerKeys are the keys the footer shows: only those that act where the
+// focus is, item actions first, then tail, which the footer keeps visible
+// when a narrow terminal truncates the rest. Navigation lives in the full
+// help (`?`). An open picker, menu, form, or composer shows its own hint,
+// so the footer shows none.
+func (m Model) footerKeys() (keys, tail []key.Binding) {
+	k := m.keys
+	tail = []key.Binding{hint(k.Help, "more"), k.Quit}
+	switch {
+	case m.help.ShowAll:
+		return []key.Binding{hint(k.Help, "close help"), k.Quit}, nil
+	case m.composing || m.picker != nil || m.copying != nil || m.form != nil || m.linking != nil:
+		return nil, nil
+	case m.filtering:
+		return []key.Binding{
+			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "keep filter")),
+			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),
+		}, nil
+	case m.focus == focusSidebar:
+		return []key.Binding{hint(k.Select, "select project"), hint(k.Copy, "copy project link"), k.Link, k.New}, tail
+	}
+	if m.focus == focusDetail {
+		keys = append(keys, hint(k.Clear, "back"), key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
+	}
+	if _, ok := m.highlighted(); ok {
+		keys = append(keys, hint(k.Status, "status"), k.Assign, k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"))
+	}
+	if m.focus == focusList {
+		keys = append(keys, k.Filter)
+		if m.filter.Value() != "" {
+			keys = append(keys, k.Clear)
+		}
+		keys = append(keys, k.Scope)
+	}
+	return keys, tail
 }
 
 // FullHelp implements help.KeyMap. Each inner slice is one column.
