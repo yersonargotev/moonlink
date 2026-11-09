@@ -46,13 +46,16 @@ func (m Model) viewTooSmall() string {
 // terminal, never under 5.
 func detailHeight(body int) int { return max(5, min(9, body-12)) }
 
+// detailHeight is the current detail pane's height.
+func (m Model) detailHeight() int { return detailHeight(m.bodyHeight()) }
+
 // listHeight is the list pane's height, borders included, in a body of
 // height rows; the detail pane takes the rest.
 func listHeight(body int) int { return body - detailHeight(body) }
 
-// sidebarShown is the sidebar's on-screen width: 0 while it is hidden, in a
+// sidebarOnScreen is the sidebar's on-screen width: 0 while it is hidden, in a
 // terminal narrower than sidebarHidesBelow with the focus elsewhere.
-func (m Model) sidebarShown() int {
+func (m Model) sidebarOnScreen() int {
 	if m.width < sidebarHidesBelow && m.focus != focusSidebar {
 		return 0
 	}
@@ -106,7 +109,7 @@ func fitColumns(avail int, cols []column) (widths []int, title int) {
 			}
 		}
 		if deficit <= 0 || next < 0 {
-			return widths, max(avail-used, 1)
+			return widths, max(avail-used, 1) // under minTitleWidth only when nothing is left to hide
 		}
 		hidden[next] = true
 	}

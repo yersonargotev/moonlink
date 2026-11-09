@@ -90,9 +90,8 @@ func todayRows(rows []today.Row, sel, width int) []string {
 		}
 		if widths[1] >= 0 {
 			marker := pad(r.Marker, widths[1])
-			if style, ok := stateStyles[r.Marker]; ok && i != sel {
-				trimmed := strings.TrimRight(marker, " ")
-				marker = style.Render(trimmed) + marker[len(trimmed):]
+			if i != sel {
+				marker = styleState(marker, r.Marker)
 			}
 			line += "  " + marker
 		}

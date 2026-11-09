@@ -6,8 +6,9 @@
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
 // border. Below 100 columns the sidebar shows only while focused, and below
-// 60x16 the screen says the terminal is too small (see layout.go). In the list, enter focuses the highlighted item's detail pane,
-// where j/k and pgup/pgdn scroll the detail, and enter or esc returns to
+// 60x16 the screen says the terminal is too small (see layout.go). In the
+// list, enter focuses the highlighted item's detail pane, where j/k and
+// pgup/pgdn scroll the detail, and enter or esc returns to
 // the list. In the sidebar, j/k move the cursor (›) and enter makes the
 // highlighted pin the current project (●) and shows its board. On start
 // the first pin in sidebar order is the current project.
@@ -485,7 +486,7 @@ func (m Model) bodyHeight() int {
 }
 
 // listWidth is the width of the list and detail panes, right of the sidebar.
-func (m Model) listWidth() int { return max(m.width-m.sidebarShown(), 10) }
+func (m Model) listWidth() int { return max(m.width-m.sidebarOnScreen(), 10) }
 
 func (m Model) View() tea.View {
 	tabBar := m.viewTabs()
@@ -495,10 +496,6 @@ func (m Model) View() tea.View {
 	var body string
 	switch {
 	case m.tooSmall():
-		v := tea.NewView(m.viewTooSmall())
-		v.AltScreen = true
-		v.MouseMode = tea.MouseModeCellMotion
-		return v
 	case m.help.ShowAll:
 		overlay := pane.Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
 			"\n\n" + muted.Render(mouseHelp))
@@ -506,7 +503,7 @@ func (m Model) View() tea.View {
 	default:
 		listWidth := m.listWidth()
 		var sidebar string
-		if m.sidebarShown() > 0 {
+		if m.sidebarOnScreen() > 0 {
 			sidebar = m.paneFor(focusSidebar).Width(sidebarWidth).Height(bodyHeight).
 				Render(strings.Join(m.sidebarLines(sidebarWidth-4), "\n"))
 		}
@@ -523,7 +520,11 @@ func (m Model) View() tea.View {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, main)
 	}
 
-	v := tea.NewView(lipgloss.JoinVertical(lipgloss.Left, tabBar, body, footer))
+	screen := lipgloss.JoinVertical(lipgloss.Left, tabBar, body, footer)
+	if m.tooSmall() {
+		screen = m.viewTooSmall()
+	}
+	v := tea.NewView(screen)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	return v

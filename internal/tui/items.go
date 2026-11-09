@@ -114,7 +114,7 @@ func (m Model) viewList(width, height int, c listContent) string {
 		detail = m.detailView()
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
-		m.paneFor(focusDetail).Width(width).Height(detailHeight(height)).Render(clipLines(detail, detailHeight(height)-2)))
+		m.paneFor(focusDetail).Width(width).Height(m.detailHeight()).Render(clipLines(detail, m.detailHeight()-2)))
 }
 
 // listContent is the current list tab's content at inner width.
@@ -177,6 +177,17 @@ var stateStyles = map[string]lipgloss.Style{
 	"closed": lipgloss.NewStyle().Foreground(lipgloss.Red),
 }
 
+// styleState styles cell, value padded to its column, by stateStyles,
+// leaving the padding unstyled; a value without a style is returned as is.
+func styleState(cell, value string) string {
+	style, ok := stateStyles[value]
+	if !ok {
+		return cell
+	}
+	trimmed := strings.TrimRight(cell, " ")
+	return style.Render(trimmed) + cell[len(trimmed):]
+}
+
 // itemRows lays rows out in columns: number, title, repo, then (pull
 // requests only) state and review, then status. The title takes the space
 // the other columns leave; fitColumns hides Repo, then Review, then State
@@ -184,9 +195,10 @@ var stateStyles = map[string]lipgloss.Style{
 // Repo is hidden too when every row shares it. The highlighted row is
 // plain reverse video.
 func itemRows(rows []app.Item, sel, width int) []string {
-	type col struct {
+	type itemColumn struct {
 		column
-		cap    int
+		cap    int // widest the column grows
+		floor  int // narrowest it shrinks to; 0 when it does not shrink
 		value  func(app.Item) string
 		styled bool // values are styled by stateStyles
 	}
@@ -194,15 +206,15 @@ func itemRows(rows []app.Item, sel, width int) []string {
 	for i, it := range rows {
 		repos[i] = it.Repo
 	}
-	var cols []col
+	var cols []itemColumn
 	if !allSame(repos) {
-		cols = append(cols, col{column: column{drop: 1}, cap: 20, value: func(it app.Item) string { return it.Repo }})
+		cols = append(cols, itemColumn{column: column{drop: 1}, cap: 20, value: func(it app.Item) string { return it.Repo }})
 	}
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
-		cols = append(cols, col{column: column{drop: 3}, cap: 6, value: app.Item.StateLabel, styled: true},
-			col{column: column{drop: 2}, cap: 8, value: app.Item.ReviewLabel})
+		cols = append(cols, itemColumn{column: column{drop: 3}, cap: 6, value: app.Item.StateLabel, styled: true},
+			itemColumn{column: column{drop: 2}, cap: 8, value: app.Item.ReviewLabel})
 	}
-	cols = append(cols, col{cap: 14, value: func(it app.Item) string { return it.Status }})
+	cols = append(cols, itemColumn{cap: 14, floor: statusFloor, value: func(it app.Item) string { return it.Status }})
 
 	numW := 0
 	for _, it := range rows {
@@ -213,9 +225,9 @@ func itemRows(rows []app.Item, sel, width int) []string {
 	}
 	fit := make([]column, len(cols))
 	for c := range cols {
-		cols[c].min = cols[c].w // only Status shrinks, down to its floor
-		if cols[c].drop == 0 {
-			cols[c].min = min(statusFloor, cols[c].w)
+		cols[c].min = cols[c].w
+		if cols[c].floor > 0 {
+			cols[c].min = min(cols[c].floor, cols[c].w)
 		}
 		fit[c] = cols[c].column
 	}
@@ -233,9 +245,8 @@ func itemRows(rows []app.Item, sel, width int) []string {
 				continue
 			}
 			v := pad(col.value(it), widths[c])
-			if style, ok := stateStyles[col.value(it)]; ok && col.styled && i != sel {
-				trimmed := strings.TrimRight(v, " ")
-				v = style.Render(trimmed) + v[len(trimmed):]
+			if col.styled && i != sel {
+				v = styleState(v, col.value(it))
 			}
 			line += "  " + v
 		}
@@ -322,7 +333,7 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 func (m *Model) syncDetail() {
 	inner := m.listWidth() - 4
 	m.detail.SetWidth(inner)
-	dh := detailHeight(m.bodyHeight())
+	dh := m.detailHeight()
 	m.detail.SetHeight(dh - 2)
 	m.composer.SetHeight(composerHeight(dh))
 	var lines []string
