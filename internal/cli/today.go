@@ -30,7 +30,8 @@ func newTodayCmd(a *app.App) *cobra.Command {
 				return err
 			}
 			snap, failed := board.Refresh(cmd.Context(), a, cfg, board.Snapshot{})
-			s := today.Build(cfg, snap.Boards, a.Clock.Now(), board.Query{All: allScope(cmd, cfg, all)})
+			q := board.Query{All: allScope(cmd, cfg, all)}
+			s := today.Build(cfg, snap.Boards, a.Clock.Now(), func(board.Board) board.Query { return q })
 			if asJSON {
 				err = writeTodayJSON(cmd.OutOrStdout(), s)
 			} else {

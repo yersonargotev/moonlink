@@ -107,3 +107,23 @@ func TestTheNarrowingIsDroppedWhenItsRepositoryHasNoItems(t *testing.T) {
 		t.Errorf("cursor should be on the current project, without acme/web:\n%s", view)
 	}
 }
+
+// Narrowing a project to a repository narrows only that project's Today
+// rows: another pinned project's rows stay.
+func TestTodayNarrowingLeavesOtherProjectsRowsAlone(t *testing.T) {
+	gh := treeGitHub()
+	gh.SetBoard("github.com", "tok-alice", app.Board{
+		Project: app.Project{ID: "PVT_4", Owner: "alice", Number: 4, Title: "Reading list"},
+		Items: []app.Item{{ID: "PVTI_41", Kind: app.KindIssue, Repo: "alice/notes", Number: 1, Title: "Read SICP",
+			State: app.StateOpen, Status: "In Progress", Assignees: []string{"alice"}}},
+	})
+	tm := startTreeOn(t, gh, fake.NewClock(fake.Epoch))
+	press(tm, "jj\r3m") // Roadmap › acme/web, Today, every item
+	view := finalView(t, tm)
+	if !strings.Contains(view, "Read SICP") {
+		t.Errorf("Today should keep the other project's rows:\n%s", view)
+	}
+	if !strings.Contains(view, "Fix login") || strings.Contains(view, "Rate limit search") {
+		t.Errorf("Today should narrow Roadmap's rows to acme/web:\n%s", view)
+	}
+}

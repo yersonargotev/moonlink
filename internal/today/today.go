@@ -69,9 +69,9 @@ func GroupOf(cfg config.Config, ref, status string) app.StatusGroup {
 	return defaults[strings.ToLower(strings.TrimSpace(status))]
 }
 
-// Build groups the items of boards selected by q (q.Kind is ignored) as of
-// now, in board order and then project order.
-func Build(cfg config.Config, boards []board.Board, now time.Time, q board.Query) Summary {
+// Build groups the items of each board selected by query(board) (its Kind
+// is ignored) as of now, in board order and then project order.
+func Build(cfg config.Config, boards []board.Board, now time.Time, query func(board.Board) board.Query) Summary {
 	s := Summary{Since: Since(now)}
 	byID := map[app.StatusGroup]*Group{}
 	for _, id := range app.StatusGroups {
@@ -80,8 +80,9 @@ func Build(cfg config.Config, boards []board.Board, now time.Time, q board.Query
 	for i := range s.Groups {
 		byID[s.Groups[i].ID] = &s.Groups[i]
 	}
-	q.Kind = ""
 	for _, b := range boards {
+		q := query(b)
+		q.Kind = ""
 		for _, it := range b.Select(q) {
 			g, marker := place(cfg, b, it, s.Since)
 			if g != "" {
