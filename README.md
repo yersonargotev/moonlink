@@ -53,6 +53,8 @@ To try it without installing, use `go run ./cmd/moonlink` in place of `moonlink`
 
 A sidebar tree of pinned projects grouped by owner, each expandable into its project repositories (the repositories its items come from, with their item counts), the **Issues**, **PRs**, and **Today** tabs, a list, and a detail pane for the highlighted item.
 
+The Issues tab is a tree: each sub-issue is indented under its parent issue when the parent is in the list, and each parent shows its sub-issue progress (`completed/total`, counting sub-issues outside the project). A sub-issue whose parent is not in the list (outside the project, narrowed out, or hidden by `mine`) is a top-level row marked `↳ #<n>`, naming its parent; Today marks every sub-issue the same way. A parent shows `▾` while expanded and `▸` while collapsed. Every parent starts expanded, and what you collapse is kept for the session only. While a text filter is in use, each match shows with its ancestors (faint) and nothing can be collapsed.
+
 Lists start in the `mine` scope: issues assigned to you and pull requests you authored. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
 
 ### Keys
@@ -63,8 +65,8 @@ The bottom line shows the keys that act where the focus is; `?` lists them all.
 |---|---|
 | `tab` | Move focus between the sidebar and the list |
 | `j`/`k` or `↓`/`↑` | Move the cursor or highlight |
-| `→`/`l`, `←`/`h` | Sidebar: expand or collapse the highlighted project; on a project repository, `←`/`h` moves up to its project |
-| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items). List: focus the detail pane |
+| `→`/`l`, `←`/`h` | Sidebar: expand or collapse the highlighted project; on a project repository, `←`/`h` moves up to its project. Issues list: expand or collapse the highlighted parent issue; on a sub-issue, `←`/`h` collapses its parent and moves the highlight to it |
+| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and the project's rows in Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items or is the project's only one). List: focus the detail pane |
 | `1` `2` `3` | Issues, PRs, Today |
 | `m` | Switch between `mine` and `all` |
 | `/` | Filter the list; `esc` clears the filter |
@@ -109,6 +111,11 @@ moonlink project pin|unpin <owner>/<number>
 moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
+
+`issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
+
+- `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
+- `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
 
 Run `moonlink <command> --help` for details.
 

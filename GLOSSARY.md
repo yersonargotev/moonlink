@@ -25,7 +25,7 @@ The short form `<owner>/<repo>#<number>` that names one item, which GitHub links
 _Avoid_: Ref, key, ID
 
 **Project repository**:
-A repository that has at least one item in a pinned project; choosing one in the sidebar narrows every list to that repository's items.
+A repository that has at least one item in a pinned project; choosing one in the sidebar narrows every list to that repository's items (in Today, only that project's rows).
 _Avoid_: Linked repo (that is GitHub's separate, often incomplete, list), repo filter
 
 **Sub-issue**:

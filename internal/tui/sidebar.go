@@ -22,9 +22,11 @@ import (
 // repository climbs to its project. enter (or a click) on a project makes
 // it current (●), expands it, and clears the narrowing; on a project
 // repository it makes that project current narrowed to the repository
-// (also ●), so every list shows only that repository's items (Model.query)
-// and the list heading reads "<project> › <repo>". The narrowing outlives
-// refreshes until its repository has no items left (revalidateNarrowing);
+// (also ●), so Issues and PRs show only that repository's items
+// (Model.query), as do the project's rows in Today (other projects' rows
+// stay whole), and the list heading reads "<project> › <repo>". The
+// narrowing outlives refreshes until its repository has no items left or
+// is the project's only one (revalidateNarrowing);
 // `n` proposes it as the new issue's repository, and `y` on a project
 // repository copies the repository's URL.
 
