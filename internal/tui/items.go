@@ -115,8 +115,8 @@ func (m Model) viewList(width, height int, c listContent) string {
 		detail = m.viewCopyMenu(inner)
 	} else if m.composing {
 		detail = m.viewComposer(inner)
-	} else if r, ok := m.highlighted(); ok {
-		detail = m.viewDetail(r.Board, r.Item, inner)
+	} else if _, ok := m.highlighted(); ok {
+		detail = m.detailView()
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, list,
 		m.paneFor(focusDetail).Width(width).Height(detailHeight).Render(detail))
@@ -250,37 +250,97 @@ func plural(n int, noun string) string {
 
 // viewDetail describes it: title, key, state, review, status and comment
 // count, project, repo, assignees, and linked branches and pull requests. A
-// pull request shows its author in place of linked pull requests.
-func (m Model) viewDetail(b board.Board, it app.Item, width int) string {
+// pull request shows its author in place of linked pull requests. Every
+// line is wrapped to width, a field's value under its value column (or
+// under its label when the pane is too narrow for one).
+func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
+	const labelW = 11
+	wrap := func(s string, w int) []string { return strings.Split(ansi.Wrap(s, max(w, 1), ""), "\n") }
 	prs := make([]string, 0, len(it.PullRequests))
 	for _, p := range it.PullRequests {
 		prs = append(prs, p.Key())
 	}
-	field := func(name string, values []string) string {
+	field := func(name string, values []string) []string {
 		v := strings.Join(values, ", ")
 		if v == "" {
 			v = "—"
 		}
-		return muted.Render(pad(name, 11)) + v
+		if width-labelW < 8 { // too narrow for a value column: the value goes under the label
+			return append([]string{muted.Render(name)}, wrap(v, width)...)
+		}
+		lines := wrap(v, width-labelW)
+		for i := range lines {
+			label := strings.Repeat(" ", labelW)
+			if i == 0 {
+				label = muted.Render(pad(name, labelW))
+			}
+			lines[i] = label + lines[i]
+		}
+		return lines
 	}
 	summary := []string{it.Key(), it.StateLabel()}
 	if r := it.ReviewLabel(); r != "" {
 		summary = append(summary, r)
 	}
-	lines := []string{
-		heading.Render(it.Title),
-		strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "),
-		field("Project", []string{b.Ref() + " " + b.Project.Title}),
-		field("Repo", []string{it.Repo}),
-		field("Assignees", it.Assignees),
-		field("Branch", it.Branches),
-		field("PRs", prs),
+	var lines []string
+	for _, l := range wrap(it.Title, width) {
+		lines = append(lines, heading.Render(l))
 	}
+	lines = append(lines, wrap(strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "), width)...)
+	lines = append(lines, field("Project", []string{b.Ref() + " " + b.Project.Title})...)
+	lines = append(lines, field("Repo", []string{it.Repo})...)
+	lines = append(lines, field("Assignees", it.Assignees)...)
+	lines = append(lines, field("Branch", it.Branches)...)
 	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs
-		lines[len(lines)-1] = field("Author", []string{it.Author})
+		return append(lines, field("Author", []string{it.Author})...)
 	}
-	for i, l := range lines {
-		lines[i] = ansi.Truncate(l, width, "…")
+	return append(lines, field("PRs", prs)...)
+}
+
+// syncDetail loads the highlighted item's detail into the detail viewport,
+// sized to the detail pane, and scrolls it to the top when the item or the
+// current project changed. Update calls it after every message, so the
+// viewport always matches what the pane shows.
+func (m *Model) syncDetail() {
+	inner := m.listWidth() - 4
+	m.detail.SetWidth(inner)
+	m.detail.SetHeight(detailHeight - 2)
+	var lines []string
+	of := ""
+	if r, ok := m.highlighted(); ok && m.listTab() {
+		lines = m.viewDetail(r.Board, r.Item, inner)
+		of = r.Item.Key()
+		if m.current >= 0 {
+			of = m.pins[m.current].Ref() + " " + of
+		}
+	}
+	m.detail.SetContentLines(lines)
+	if of != m.detailOf {
+		m.detailOf = of
+		m.detail.GotoTop()
+	}
+}
+
+// scrollDetail scrolls the detail by n lines (up when negative).
+func (m *Model) scrollDetail(n int) {
+	if n < 0 {
+		m.detail.ScrollUp(-n)
+	} else {
+		m.detail.ScrollDown(n)
+	}
+}
+
+// detailPage is how far pgup/pgdn scroll: the lines visible above the
+// "↓ N more" line.
+func (m Model) detailPage() int { return max(m.detail.Height()-1, 1) }
+
+// detailView is the visible part of the detail. When lines are hidden
+// below, the last line says how many.
+func (m Model) detailView() string {
+	lines := strings.Split(m.detail.View(), "\n")
+	h := m.detail.Height()
+	if hidden := m.detail.TotalLineCount() - m.detail.YOffset() - h; hidden > 0 && len(lines) >= h {
+		lines = append(lines[:h-1], muted.Render(fmt.Sprintf("↓ %d more", hidden+1)))
 	}
 	return strings.Join(lines, "\n")
 }

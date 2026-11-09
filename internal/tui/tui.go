@@ -5,11 +5,11 @@
 //
 // Layout: a sidebar of pinned projects (from config) grouped by owner, and
 // the tab list. `tab` moves focus between them; the focused pane has a thick
-// border. In the list, enter focuses the highlighted item's detail pane
-// (j/k still move the highlight) and enter or esc returns to the list. In
-// the sidebar, j/k move the cursor (›) and enter makes the
-// highlighted pin the current project (●) and shows its board. On start the
-// first pin in sidebar order is the current project.
+// border. In the list, enter focuses the highlighted item's detail pane,
+// where j/k and pgup/pgdn scroll the detail, and enter or esc returns to
+// the list. In the sidebar, j/k move the cursor (›) and enter makes the
+// highlighted pin the current project (●) and shows its board. On start
+// the first pin in sidebar order is the current project.
 //
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
@@ -21,8 +21,9 @@
 // kind through board.Select, with a mine/all scope (`m`; starting from the
 // config's default_scope), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
-// below, `o` to open the highlighted item through app.System, and `s` to
-// change its project Status through a picker (see status.go).
+// below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
+// the highlighted item through app.System, and `s` to change its project
+// Status through a picker (see status.go).
 //
 // `y` copies links (copy.go): a menu for the highlighted item, or the
 // highlighted project's URL in the sidebar.
@@ -31,7 +32,7 @@
 //
 // The mouse works too (mouse.go): clicking a tab, a sidebar project, or a
 // list row selects it and focuses its pane; the wheel moves the cursor or
-// highlight under the pointer.
+// highlight under the pointer, or scrolls the detail.
 //
 // `a` assigns the profile user to the highlighted item (on an item tab or
 // Today) and `c` writes a comment on it (assign_comment.go); both go
@@ -49,6 +50,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -136,6 +138,9 @@ type Model struct {
 	filtering bool            // keys go to the filter
 	sel       [3]int          // highlighted row per tab
 
+	detail   viewport.Model // highlighted item's detail, scrolled by key and wheel (items.go)
+	detailOf string         // current project and item reference the detail's scroll belongs to
+
 	picker  *statusPicker // open Status picker; keys go to it
 	copying *copyMenu     // open copy menu; keys go to it (copy.go)
 	form    *createForm   // new issue form, while open (create.go)
@@ -153,6 +158,7 @@ func New(a *app.App) Model {
 	m.filter = textinput.New()
 	m.filter.Prompt = "/ "
 	m.composer = newComposer()
+	m.detail = viewport.New()
 	cfg, err := config.Load(a.System)
 	var notFound *config.NotFoundError
 	switch {
@@ -172,6 +178,7 @@ func New(a *app.App) Model {
 		m.current = 0 // the first pin in sidebar order, so work shows at once
 		m.syncBoard()
 	}
+	m.syncDetail()
 	return m
 }
 
@@ -273,6 +280,14 @@ func (m Model) open(url string) tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	m = next.(Model)
+	m.syncDetail()
+	return m, cmd
+}
+
+// update handles msg; Update wraps it to keep the detail viewport in sync.
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -366,6 +381,14 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case m.focus == focusDetail && (key.Matches(msg, m.keys.Select) || key.Matches(msg, m.keys.Clear)):
 		m.focus = focusList
+	case m.focus == focusDetail && key.Matches(msg, m.keys.Up):
+		m.scrollDetail(-1)
+	case m.focus == focusDetail && key.Matches(msg, m.keys.Down):
+		m.scrollDetail(1)
+	case m.focus == focusDetail && key.Matches(msg, m.keys.PageUp):
+		m.scrollDetail(-m.detailPage())
+	case m.focus == focusDetail && key.Matches(msg, m.keys.PageDown):
+		m.scrollDetail(m.detailPage())
 	case !inSidebar && key.Matches(msg, m.keys.Up):
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):

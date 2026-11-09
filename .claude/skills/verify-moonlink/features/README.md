@@ -42,7 +42,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Today summary](./today.md) covers `today` as a table and as JSON, in the mine and all scopes.
 - [Issue list](./issue-list.md) covers `issue list` and `pr list` as tables and JSON, in the mine and all scopes.
 - [First run and init](./init.md) covers `moonlink init` (write, refuse, decline), the missing-config hint, and the TUI's no-config and no-pins sidebar.
-- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope and its empty-mine hint, detail focus, mouse clicks and wheel, the help, and quitting.
+- [TUI launch and browsing](./tui.md) covers startup from an empty cache, project auto-selection, tabs, scope and its empty-mine hint, detail focus, wrapping and scrolling, mouse clicks and wheel, the help, and quitting.
 - [Copy links](./copy.md) covers the TUI `y` copy menu, the sidebar project copy, native and OSC 52 copying, and the expiring status message.
 - [Change status](./status.md) covers the `issue status` CLI round-trip and the TUI `s` picker round-trip, both checked through gh.
 - [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.

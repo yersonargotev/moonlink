@@ -245,7 +245,17 @@ cmd_tui() {
     capture)
       local label="${1:?label}"
       # The renderer may jump with hard tabs; expand them so columns line up.
-      tm capture-pane -p -t "$SESSION" | expand >"$V_EVIDENCE/$label.txt"
+      # Like the terminal (and unlike expand), a tab stops at the last column.
+      local width
+      width=$(tm display-message -p -t "$SESSION" '#{pane_width}')
+      tm capture-pane -p -t "$SESSION" |
+        W="$width" perl -CSD -ne '
+          chomp; my $o = "";
+          for my $ch (split //) {
+            if ($ch eq "\t") { my $c = length $o; my $t = $c + 8 - $c % 8; $t = $ENV{W} - 1 if $t >= $ENV{W}; $o .= " " x ($t - $c) }
+            else { $o .= $ch }
+          }
+          print "$o\n"' >"$V_EVIDENCE/$label.txt"
       tm capture-pane -p -e -t "$SESSION" >"$V_EVIDENCE/$label.ansi"
       cat "$V_EVIDENCE/$label.txt"
       echo "[evidence $V_EVIDENCE/$label.txt]" >&2

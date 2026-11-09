@@ -1,23 +1,23 @@
  [ Issues ]  PRs    Today                                                                           
                                                                                                     
                                                                                                     
-         ╭────────────────────────────────────────────────────────────────────────────────╮         
-         │ Keys                                                                           │         
-         │                                                                                │         
-         │ k/↑   up               /   filter             1 issues           r refresh     │         
-         │ j/↓   down             esc clear filter       2 pull requests    ? toggle help │         
-         │ enter select/detail    m   mine/all           3 today            q quit        │         
-         │ tab   sidebar/list     o   open in browser                                     │         
-         │                        y   copy link                                           │         
-         │                        s   change status                                       │         
-         │                        n   new issue                                           │         
-         │                        a   assign me                                           │         
-         │                        c   comment                                             │         
-         │                                                                                │         
-         │ Mouse: click a tab, project, or row to select it;                              │         
-         │ the wheel moves through the pane under the pointer.                            │         
-         │ Shift-drag (Option-drag in some macOS terminals) selects text.                 │         
-         ╰────────────────────────────────────────────────────────────────────────────────╯         
+       ╭───────────────────────────────────────────────────────────────────────────────────╮        
+       │ Keys                                                                              │        
+       │                                                                                   │        
+       │ k/↑   up                  /   filter             1 issues           r refresh     │        
+       │ j/↓   down                esc clear filter       2 pull requests    ? toggle help │        
+       │ pgup  page up detail      m   mine/all           3 today            q quit        │        
+       │ pgdn  page down detail    o   open in browser                                     │        
+       │ enter select/detail       y   copy link                                           │        
+       │ tab   sidebar/list        s   change status                                       │        
+       │                           n   new issue                                           │        
+       │                           a   assign me                                           │        
+       │                           c   comment                                             │        
+       │                                                                                   │        
+       │ Mouse: click a tab, project, or row to select it;                                 │        
+       │ the wheel moves through the pane under the pointer.                               │        
+       │ Shift-drag (Option-drag in some macOS terminals) selects text.                    │        
+       ╰───────────────────────────────────────────────────────────────────────────────────╯        
                                                                                                     
                                                                                                     
                                                                                                     

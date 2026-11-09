@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮╭──────────────────────────────────────────────────────────────────────╮
+│ Projects                 ││ Issues · acme/12 Roadmap                                  [mine 2/2] │
+│ acme                     ││ › #40  Migrate the search indexer to the …  acme/search  In Progress │
+│ ›● Roadmap #12           ││   #41  Short one                            acme/search              │
+│    Platform with a titl… ││                                                                      │
+│ alice                    ││                                                                      │
+│    Reading list #4       ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          │╰──────────────────────────────────────────────────────────────────────╯
+│                          │┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│                          │┃ Migrate the search indexer to the new event pipeline without         ┃
+│                          │┃ dropping documents that arrive while the old consumer drains its     ┃
+│                          │┃ backlog                                                              ┃
+│                          │┃ acme/search#40 · open · In Progress · 0 comments                     ┃
+│                          │┃ Project    acme/12 Roadmap                                           ┃
+│                          │┃ Repo       acme/search                                               ┃
+│                          │┃ ↓ 5 more                                                             ┃
+╰──────────────────────────╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+Updated 09:00                                                                                       
+/ filter • m mine/all • o open in browser • y copy link • ? toggle help • q quit                    

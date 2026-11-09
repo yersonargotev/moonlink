@@ -15,7 +15,8 @@ Shift-drag (Option-drag in some macOS terminals) selects text.`
 // updateMouse handles a left click or a wheel turn. Clicking a tab opens
 // it; clicking a sidebar project makes it current; clicking a list row
 // highlights it; clicking a pane focuses it. The wheel moves the sidebar
-// cursor or the list highlight under the pointer. While a form, picker,
+// cursor or the list highlight under the pointer, or scrolls the detail
+// without focusing it. While a form, picker,
 // composer, filter, or the help is open, the mouse is ignored.
 func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.composing || m.picker != nil || m.form != nil || m.filtering || m.help.ShowAll {
@@ -48,8 +49,10 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case inSidebar:
 			m.cursor = max(min(m.cursor+step, len(m.pins)-1), 0)
-		case m.listTab():
+		case inList:
 			m.sel[m.tab] = max(min(m.sel[m.tab]+step, len(m.rows())-1), 0)
+		case m.listTab() && m.copying == nil:
+			m.scrollDetail(step)
 		}
 		return m, nil
 	}
