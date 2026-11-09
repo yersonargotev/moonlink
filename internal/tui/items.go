@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -162,7 +163,7 @@ func (m Model) itemTabContent(inner int) listContent {
 			c.rowOf[i] = i
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
-		c.body = itemRows(items, c.selLine, inner)
+		c.body = itemRows(items, c.selLine, inner, m.app.Clock.Now())
 	}
 	return c
 }
@@ -189,18 +190,20 @@ func styleState(cell, value string) string {
 }
 
 // itemRows lays rows out in columns: number, title, repo, then (pull
-// requests only) state and review, then status. The title takes the space
-// the other columns leave; fitColumns hides Repo, then Review, then State
-// to keep it usable, and Status shrinks to 8 cells but is never hidden.
-// Repo is hidden too when every row shares it. The highlighted row is
-// plain reverse video.
-func itemRows(rows []app.Item, sel, width int) []string {
+// requests only) state and review, then status, then updated (each row's
+// age at now, right-aligned and muted). The title takes the space the
+// other columns leave; fitColumns hides Updated, then Repo, then Review,
+// then State to keep it usable, and Status shrinks to 8 cells but is never
+// hidden. Repo is hidden too when every row shares it. The highlighted row
+// is plain reverse video.
+func itemRows(rows []app.Item, sel, width int, now time.Time) []string {
 	type itemColumn struct {
 		column
-		cap    int // widest the column grows
-		floor  int // narrowest it shrinks to; 0 when it does not shrink
-		value  func(app.Item) string
-		styled bool // values are styled by stateStyles
+		cap   int // widest the column grows
+		floor int // narrowest it shrinks to; 0 when it does not shrink
+		value func(app.Item) string
+		style func(cell, value string) string // styles an unselected row's cell; nil leaves it plain
+		right bool                            // values are right-aligned in a column always cap wide
 	}
 	repos := make([]string, len(rows))
 	for i, it := range rows {
@@ -208,19 +211,26 @@ func itemRows(rows []app.Item, sel, width int) []string {
 	}
 	var cols []itemColumn
 	if !allSame(repos) {
-		cols = append(cols, itemColumn{column: column{drop: 1}, cap: 20, value: func(it app.Item) string { return it.Repo }})
+		cols = append(cols, itemColumn{column: column{drop: 2}, cap: 20, value: func(it app.Item) string { return it.Repo }})
 	}
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
-		cols = append(cols, itemColumn{column: column{drop: 3}, cap: 6, value: app.Item.StateLabel, styled: true},
-			itemColumn{column: column{drop: 2}, cap: 8, value: app.Item.ReviewLabel})
+		cols = append(cols, itemColumn{column: column{drop: 4}, cap: 6, value: app.Item.StateLabel, style: styleState},
+			itemColumn{column: column{drop: 3}, cap: 8, value: app.Item.ReviewLabel})
 	}
-	cols = append(cols, itemColumn{cap: 14, floor: statusFloor, value: func(it app.Item) string { return it.Status }})
+	cols = append(cols, itemColumn{cap: 14, floor: statusFloor, value: func(it app.Item) string { return it.Status }},
+		itemColumn{column: column{drop: 1}, cap: 3, value: func(it app.Item) string { return age(now, it.UpdatedAt) },
+			style: func(cell, value string) string { return strings.TrimSuffix(cell, value) + muted.Render(value) }, right: true})
 
 	numW := 0
 	for _, it := range rows {
 		numW = max(numW, ansi.StringWidth(fmt.Sprintf("#%d", it.Number)))
 		for c := range cols {
 			cols[c].w = max(cols[c].w, min(ansi.StringWidth(cols[c].value(it)), cols[c].cap))
+		}
+	}
+	for c := range cols {
+		if cols[c].right && cols[c].w > 0 {
+			cols[c].w = cols[c].cap
 		}
 	}
 	fit := make([]column, len(cols))
@@ -244,9 +254,14 @@ func itemRows(rows []app.Item, sel, width int) []string {
 			if widths[c] < 0 {
 				continue
 			}
-			v := pad(col.value(it), widths[c])
-			if col.styled && i != sel {
-				v = styleState(v, col.value(it))
+			value := col.value(it)
+			v := pad(value, widths[c])
+			if col.right {
+				value = ansi.Truncate(value, widths[c], "…")
+				v = strings.Repeat(" ", widths[c]-ansi.StringWidth(value)) + value
+			}
+			if col.style != nil && i != sel {
+				v = col.style(v, value)
 			}
 			line += "  " + v
 		}
@@ -375,4 +390,28 @@ func (m Model) detailView() string {
 		lines = append(lines[:h-1], muted.Render(fmt.Sprintf("↓ %d more", hidden+1)))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// age is how long before now updated was, rounded down to one unit: now,
+// Nm, Nh, Nd, Nw, or Ny (365 days, at least 1 past 52 weeks). A time
+// after now is "now"; the zero time is blank.
+func age(now, updated time.Time) string {
+	if updated.IsZero() {
+		return ""
+	}
+	const day = 24 * time.Hour
+	d := now.Sub(updated)
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", d/time.Minute)
+	case d < day:
+		return fmt.Sprintf("%dh", d/time.Hour)
+	case d < 7*day:
+		return fmt.Sprintf("%dd", d/day)
+	case d < 52*7*day:
+		return fmt.Sprintf("%dw", d/(7*day))
+	}
+	return fmt.Sprintf("%dy", max(d/(365*day), 1))
 }
