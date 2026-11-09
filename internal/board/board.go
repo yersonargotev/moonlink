@@ -60,14 +60,19 @@ type Query struct {
 
 // Select returns the items matching q, in project order.
 func (b Board) Select(q Query) []app.Item {
-	text := strings.ToLower(strings.TrimSpace(q.Text))
 	var out []app.Item
 	for _, it := range b.Items {
-		if (q.Kind == "" || it.Kind == q.Kind) && (q.Repo == "" || strings.EqualFold(it.Repo, q.Repo)) && (q.All || Mine(it, b.Profile.User)) && matches(it, text) {
+		if b.Selects(q, it) {
 			out = append(out, it)
 		}
 	}
 	return out
+}
+
+// Selects reports whether q selects it, one of b's items.
+func (b Board) Selects(q Query, it app.Item) bool {
+	return (q.Kind == "" || it.Kind == q.Kind) && (q.Repo == "" || strings.EqualFold(it.Repo, q.Repo)) &&
+		(q.All || Mine(it, b.Profile.User)) && matches(it, strings.ToLower(strings.TrimSpace(q.Text)))
 }
 
 // ProjectRepo is a project repository with its number of items.

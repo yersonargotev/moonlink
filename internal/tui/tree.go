@@ -45,10 +45,12 @@ type listRow struct {
 	context  bool // shown, though it does not match the filter, for a match under it
 }
 
+// itemKey is k's key ("<owner>/<name>#<number>") folded to lower case,
+// as GitHub compares repositories case-insensitively.
+func itemKey(k interface{ Key() string }) string { return strings.ToLower(k.Key()) }
+
 // foldKey names r's issue in Model.collapsed.
-func foldKey(r today.Row) string {
-	return r.Board.Ref() + " " + strings.ToLower(r.Item.Key())
-}
+func foldKey(r today.Row) string { return r.Board.Ref() + " " + itemKey(r.Item) }
 
 // collapsedRow reports whether r is a collapsed parent; while a filter is
 // in use none is.
@@ -66,29 +68,23 @@ func (m Model) filtered() bool { return strings.TrimSpace(m.filter.Value()) != "
 // An issue that no root reaches (a cycle of parents, which GitHub does not
 // allow) is shown as a root, so none disappears.
 func (m Model) tree(b board.Board, q board.Query) []listRow {
-	filtering := strings.TrimSpace(q.Text) != ""
-	var matched map[string]bool
-	if filtering {
-		matched = map[string]bool{}
-		for _, it := range b.Select(q) {
-			matched[strings.ToLower(it.Key())] = true
-		}
-		q.Text = ""
-	}
-	items := b.Select(q)
+	filtering := m.filtered()
+	all := q
+	all.Text = ""
+	items := b.Select(all)
 	rows := make([]today.Row, len(items))
 	for i, it := range items {
 		rows[i] = today.Row{Board: b, Item: it}
 	}
 	index := make(map[string]int, len(rows))
 	for i, r := range rows {
-		index[strings.ToLower(r.Item.Key())] = i
+		index[itemKey(r.Item)] = i
 	}
 	children := map[int][]int{}
 	var roots []int
 	for i, r := range rows {
 		if p := r.Item.Parent; p != nil {
-			if j, ok := index[strings.ToLower(p.Key())]; ok && j != i {
+			if j, ok := index[itemKey(p)]; ok && j != i {
 				children[j] = append(children[j], i)
 				continue
 			}
@@ -121,20 +117,19 @@ func (m Model) tree(b board.Board, q board.Query) []listRow {
 		}
 	}
 	if filtering {
-		return pruneToMatches(out, matched)
+		return pruneToMatches(out, func(it app.Item) bool { return b.Selects(q, it) })
 	}
 	return out
 }
 
 // pruneToMatches keeps the rows of a whole tree (rows, every parent before
-// its children) whose issue is in matched, by lowercase key, or is an
-// ancestor of one; an ancestor not in matched is context. A kept row has
-// children when one of its children is kept.
-func pruneToMatches(rows []listRow, matched map[string]bool) []listRow {
-	match := func(r listRow) bool { return matched[strings.ToLower(r.Item.Key())] }
+// its children) whose issue matches, or is an ancestor of one that does;
+// an ancestor that does not match is context. A kept row has children when
+// one of its children is kept.
+func pruneToMatches(rows []listRow, matches func(app.Item) bool) []listRow {
 	keep := make([]bool, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
-		keep[i] = keep[i] || match(rows[i])
+		keep[i] = keep[i] || matches(rows[i].Item)
 		if keep[i] && rows[i].up >= 0 {
 			keep[rows[i].up] = true
 		}
@@ -149,7 +144,7 @@ func pruneToMatches(rows []listRow, matched map[string]bool) []listRow {
 			r.up = at[r.up]
 			out[r.up].children = true
 		}
-		r.children, r.context = false, !match(r)
+		r.children, r.context = false, !matches(r.Item)
 		at[i] = len(out)
 		out = append(out, r)
 	}
@@ -210,50 +205,48 @@ func (m Model) treeDecos(rows []listRow) []titleDeco {
 // parentHint is "↳ #<n>", naming a sub-issue's parent.
 func parentHint(p app.IssueRef) string { return fmt.Sprintf("↳ #%d", p.Number) }
 
-// foldItem handles l/→ (expand) and h/← (collapse) on the Issues list's
-// highlighted row. While a filter is in use they do nothing, so that no
+// listFold decides what l/→ (expand) or h/← does on the Issues list's
+// highlighted row: expand a collapsed parent, collapse an expanded one, or,
+// h/← on an issue under a parent, collapse that parent and move the
+// highlight to it. While a filter is in use they do nothing, so that no
 // match is hidden and clearing the filter restores the folds.
-func (m *Model) foldItem(expand bool) {
-	rows := m.listRows()
-	if len(rows) == 0 || m.filtered() {
-		return
+func (m Model) listFold(expand bool) (foldMove, bool) {
+	if m.tab != tabIssues || m.focus != focusList || m.filtered() {
+		return foldMove{}, false
 	}
-	i := min(m.sel[m.tab], len(rows)-1)
-	r := rows[i]
+	rows := m.listRows()
+	if len(rows) == 0 {
+		return foldMove{}, false
+	}
+	r := rows[min(m.sel[m.tab], len(rows)-1)]
+	collapsed := m.collapsedRow(r)
 	switch {
+	case expand && collapsed:
+		return foldMove{do: func(m *Model) { delete(m.collapsed, foldKey(r.Row)) }}, true
 	case expand:
-		if r.children {
-			delete(m.collapsed, foldKey(r.Row))
-		}
-	case r.children && !m.collapsedRow(r):
-		m.collapsed[foldKey(r.Row)] = true
+		return foldMove{}, false
+	case r.children && !collapsed:
+		return foldMove{do: func(m *Model) { m.collapsed[foldKey(r.Row)] = true }}, true
 	case r.up >= 0:
-		m.collapsed[foldKey(rows[r.up].Row)] = true
-		m.sel[m.tab] = r.up
+		return foldMove{help: "collapse parent", do: func(m *Model) {
+			m.collapsed[foldKey(rows[r.up].Row)] = true
+			m.sel[m.tab] = r.up
+		}}, true
+	}
+	return foldMove{}, false
+}
+
+// foldItem handles l/→ (expand) and h/← on the Issues list's highlighted
+// row.
+func (m *Model) foldItem(expand bool) {
+	if f, ok := m.listFold(expand); ok {
+		f.do(m)
 	}
 }
 
 // listFoldKey is the fold key that acts on the Issues list's highlighted
 // row, if any.
-func (m Model) listFoldKey() (key.Binding, bool) {
-	if m.tab != tabIssues || m.focus != focusList || m.filtered() {
-		return key.Binding{}, false
-	}
-	rows := m.listRows()
-	if len(rows) == 0 {
-		return key.Binding{}, false
-	}
-	r := rows[min(m.sel[m.tab], len(rows)-1)]
-	switch {
-	case m.collapsedRow(r):
-		return m.keys.Expand, true
-	case r.children:
-		return m.keys.Collapse, true
-	case r.up >= 0:
-		return hint(m.keys.Collapse, "collapse parent"), true
-	}
-	return key.Binding{}, false
-}
+func (m Model) listFoldKey() (key.Binding, bool) { return m.foldBinding(m.listFold) }
 
 // decorate is title with d around it, exactly w cells wide; the hint and
 // progress are muted when styled. The decorations are kept while the title

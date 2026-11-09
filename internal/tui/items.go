@@ -27,6 +27,13 @@ func (m Model) query() board.Query {
 	return board.Query{All: m.all, Text: m.filter.Value(), Repo: m.narrow}
 }
 
+// itemQuery is query for the current item tab's kind.
+func (m Model) itemQuery() board.Query {
+	q := m.query()
+	q.Kind = tabs[m.tab].kind
+	return q
+}
+
 // rows are the current list tab's rows: on an item tab, the board's items
 // of the tab's kind in the current scope, matching the filter, in tree
 // order on the Issues tab (see tree.go); on Today, the summary's rows,
@@ -48,12 +55,10 @@ func (m Model) rows() []today.Row {
 // is in use, the matches and their ancestors (see tree.go); on the PRs tab
 // the items, flat.
 func (m Model) listRows() []listRow {
-	kind := tabs[m.tab].kind
-	if m.board == nil || kind == "" {
+	q := m.itemQuery()
+	if m.board == nil || q.Kind == "" {
 		return nil
 	}
-	q := m.query()
-	q.Kind = kind
 	if m.tab == tabIssues {
 		return m.tree(*m.board, q)
 	}
@@ -165,7 +170,7 @@ func (m Model) listContent(inner int) listContent {
 // emptyLines explain an empty list tab: when the mine scope hides every
 // one of total items, how to show them; otherwise the tab's empty text.
 func (m Model) emptyLines(total, width int) []string {
-	if m.all || m.filter.Value() != "" || total == 0 {
+	if m.all || m.filtered() || total == 0 {
 		return []string{muted.Render(tabs[m.tab].empty)}
 	}
 	hint := fmt.Sprintf("None of the %d %s are yours. Press m to show all.", total, tabs[m.tab].noun)
@@ -180,10 +185,11 @@ func (m Model) itemTabContent(inner int) listContent {
 	rows := m.listRows()
 	tag, total := "", 0
 	if m.board != nil {
-		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true, Repo: m.narrow}))
-		q := m.query()
-		q.Kind = tabs[m.tab].kind
-		tag = m.tag(len(m.board.Select(q)), total) // folding hides rows, not items: they still count
+		q := m.itemQuery()
+		shown := len(m.board.Select(q)) // folding hides rows, not items: they still count
+		q.All, q.Text = true, ""
+		total = len(m.board.Select(q))
+		tag = m.tag(shown, total)
 	}
 	c := listContent{lines: []string{m.listHead(m.title(), tag, inner)}}
 	switch {
