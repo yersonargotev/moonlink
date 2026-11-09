@@ -82,7 +82,7 @@ func TestASubIssueWhoseParentIsNarrowedOutIsARootWithAHint(t *testing.T) {
 // is collapsed outlives switching tabs and a refresh.
 func TestFoldKeysCollapseAndExpandParentsInTheIssuesList(t *testing.T) {
 	left, right := tea.KeyPressMsg{Code: tea.KeyLeft}, tea.KeyPressMsg{Code: tea.KeyRight}
-	collapsed18 := []string{"› #18  ▸ Login revamp 1/3", "  #30    ↳ #1 Dark mode"}
+	collapsed18 := []string{"[mine 14/15]", "› #18  ▸ Login revamp 1/3", "  #30    ↳ #1 Dark mode"}
 	for _, tc := range []struct {
 		name      string
 		keys      func(t *testing.T, tm *teatest.TestModel, gh *fake.GitHub)

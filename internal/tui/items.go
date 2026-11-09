@@ -184,7 +184,9 @@ func (m Model) itemTabContent(inner int) listContent {
 	tag, total := "", 0
 	if m.board != nil {
 		total = len(m.board.Select(board.Query{Kind: tabs[m.tab].kind, All: true, Repo: m.narrow}))
-		tag = m.tag(len(rows), total)
+		q := m.query()
+		q.Kind = tabs[m.tab].kind
+		tag = m.tag(len(m.board.Select(q)), total) // folding hides rows, not items: they still count
 	}
 	c := listContent{lines: []string{m.listHead(m.title(), tag, inner)}}
 	switch {
