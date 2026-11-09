@@ -132,7 +132,7 @@ func TestTheNewIssueFormOffersLinkedRepositories(t *testing.T) {
 	waitFor(t, tm, "Linked acme/docs")
 	press(tm, "n")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyRight}) // acme/api → acme/docs
-	waitFor(t, tm, "docs ›") // only the changed cells redraw
+	waitFor(t, tm, "docs ›")                     // only the changed cells redraw
 	ctrlCAndGolden(t, tm)
 }
 

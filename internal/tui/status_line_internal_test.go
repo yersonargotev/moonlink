@@ -7,10 +7,12 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/fake"
 	"github.com/moonlink-cli/moonlink/internal/issue"
 	"github.com/moonlink-cli/moonlink/internal/today"
@@ -79,6 +81,8 @@ func (h *harness) quiet() {
 // shown is the left status as rendered, without styles.
 func (h *harness) shown() string { return ansi.Strip(h.m.statusText()) }
 
+var red = lipgloss.NewStyle().Foreground(lipgloss.Red)
+
 var row = today.Row{Item: app.Item{Repo: "acme/web", Number: 18}}
 
 // Every outcome, success or neutral notice, stays for statusFor on the app
@@ -113,6 +117,11 @@ func TestOutcomesExpireAfterStatusFor(t *testing.T) {
 			h.send(createdMsg{item: app.Item{Repo: "acme/web", Number: 100, URL: "https://x/100"}})
 		}, "Created acme/web#100 https://x/100"},
 		{"Linked", func(h *harness) { h.send(linkedMsg{ref: "acme/12", repo: "acme/web", link: true}) }, "Linked acme/web to acme/12"},
+		{"Unlinked", func(h *harness) { h.send(linkedMsg{ref: "acme/12", repo: "acme/web"}) }, "Unlinked acme/web from acme/12"},
+		{"ProjectNotLoadedYet", func(h *harness) {
+			h.m.pins = []config.Pin{{Owner: "acme", Number: 12}}
+			h.send(tea.KeyPressMsg{Code: 'y', Text: "y"}) // the sidebar has focus
+		}, "Project acme/12 is not loaded yet"},
 		{"SelectAProjectFirst", func(h *harness) { h.send(tea.KeyPressMsg{Code: 'n', Text: "n"}) }, "Select a project first"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,7 +204,7 @@ func TestErrorsStayUntilTheNextStatus(t *testing.T) {
 			if got := h.shown(); got != want {
 				t.Fatalf("status %q, want %q", got, want)
 			}
-			if styled := h.m.statusText(); !strings.HasPrefix(styled, failed.Render("✗ ")) {
+			if styled := h.m.statusText(); !strings.HasPrefix(styled, red.Render("✗ ")) {
 				t.Errorf("✗ not styled red: %q", styled)
 			}
 			h.clock.Advance(10 * statusFor)
@@ -211,6 +220,23 @@ func TestErrorsStayUntilTheNextStatus(t *testing.T) {
 	}
 }
 
+// Work in flight keeps its status past statusFor: only its outcome
+// replaces it.
+func TestInFlightStatusDoesNotExpire(t *testing.T) {
+	h := newHarness(t)
+	h.m.composing, h.m.commentOn = true, row
+	h.send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	h.clock.WaitTimers(t, 1) // the spinner's tick
+	time.Sleep(50 * time.Millisecond)
+	if n := h.clock.Timers(); n != 1 {
+		t.Fatalf("%d timers pending, want only the spinner's", n)
+	}
+	h.clock.Advance(statusFor)
+	if got := h.shown(); !strings.HasSuffix(got, "Commenting on acme/web#18") {
+		t.Errorf("status %q after statusFor, want it still in flight", got)
+	}
+}
+
 // A failed refresh shows the red ✗ on the right of the status line.
 func TestAFailedRefreshShowsTheCross(t *testing.T) {
 	h := newHarness(t)
@@ -218,7 +244,7 @@ func TestAFailedRefreshShowsTheCross(t *testing.T) {
 	if got := ansi.Strip(h.m.statusLine()); !strings.Contains(got, "✗ Refresh failed: boom") {
 		t.Errorf("status line %q, want ✗ Refresh failed", got)
 	}
-	if got := h.m.statusLine(); !strings.Contains(got, failed.Render("✗ ")) {
+	if got := h.m.statusLine(); !strings.Contains(got, red.Render("✗ ")) {
 		t.Errorf("✗ not styled red: %q", got)
 	}
 }

@@ -18,12 +18,14 @@ import (
 // statusFor is how long an outcome stays in the status line.
 const statusFor = 4 * time.Second
 
+// noteKind is what a note reports, which decides how it shows and whether
+// it expires.
 type noteKind int
 
 const (
-	outcome noteKind = iota
-	inFlight
-	failure
+	outcome  noteKind = iota // a success or neutral notice; expires
+	inFlight                 // work in flight; shows the glyph
+	failure                  // an error; shows the ✗ and stays
 )
 
 // note is the left status.
@@ -36,12 +38,13 @@ type note struct {
 // statusExpiredMsg clears the status line if it still shows note gen.
 type statusExpiredMsg struct{ gen int }
 
-// failed styles the ✗ before errors, red like closed items.
-var failed = stateStyles["closed"]
+// crossStyle styles the ✗ before errors, red like closed items.
+var crossStyle = stateStyles["closed"]
 
 // cross is the red ✗ prefix of errors.
-func cross() string { return failed.Render("✗ ") }
+func cross() string { return crossStyle.Render("✗ ") }
 
+// show replaces the status with a new note of kind.
 func (m *Model) show(kind noteKind, text string) {
 	m.status = note{text: text, kind: kind, gen: m.status.gen + 1}
 }
