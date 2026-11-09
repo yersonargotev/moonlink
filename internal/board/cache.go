@@ -63,6 +63,18 @@ type (
 		ClosedAt       time.Time `json:"closedAt"`
 		MergedAt       time.Time `json:"mergedAt"`
 		UpdatedAt      time.Time `json:"updatedAt"`
+		// Added after version 1 shipped: a cache without them decodes
+		// with no parent and no sub-issues.
+		Parent    *cacheIssueRef `json:"parent,omitempty"`
+		SubIssues cacheProgress  `json:"subIssues"`
+	}
+	cacheIssueRef struct {
+		Repo   string `json:"repo"`
+		Number int    `json:"number"`
+	}
+	cacheProgress struct {
+		Completed int `json:"completed"`
+		Total     int `json:"total"`
 	}
 	cachePR struct {
 		Repo   string `json:"repo"`
@@ -127,6 +139,10 @@ func toCache(b Board) cacheBoard {
 			Title: it.Title, URL: it.URL, State: string(it.State), Draft: it.Draft, ReviewDecision: it.ReviewDecision,
 			Status: it.Status, StatusOptionID: it.StatusOptionID, Author: it.Author, Assignees: it.Assignees,
 			Comments: it.Comments, Branches: it.Branches, ClosedAt: it.ClosedAt, MergedAt: it.MergedAt, UpdatedAt: it.UpdatedAt,
+			SubIssues: cacheProgress{Completed: it.SubIssues.Completed, Total: it.SubIssues.Total},
+		}
+		if p := it.Parent; p != nil {
+			ci.Parent = &cacheIssueRef{Repo: p.Repo, Number: p.Number}
 		}
 		for _, pr := range it.PullRequests {
 			ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
@@ -154,6 +170,10 @@ func (c cacheBoard) board() Board {
 			Title: ci.Title, URL: ci.URL, State: app.ItemState(ci.State), Draft: ci.Draft, ReviewDecision: ci.ReviewDecision,
 			Status: ci.Status, StatusOptionID: ci.StatusOptionID, Author: ci.Author, Assignees: ci.Assignees,
 			Comments: ci.Comments, Branches: ci.Branches, ClosedAt: ci.ClosedAt, MergedAt: ci.MergedAt, UpdatedAt: ci.UpdatedAt,
+			SubIssues: app.SubIssueProgress{Completed: ci.SubIssues.Completed, Total: ci.SubIssues.Total},
+		}
+		if p := ci.Parent; p != nil {
+			it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
 		}
 		for _, pr := range ci.PullRequests {
 			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
