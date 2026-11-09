@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -112,10 +113,11 @@ type GitHub struct {
 	calls     int           // Board calls so far
 	changes   []StatusChange
 	changeErr error
-	hold      chan struct{}           // when set, SetItemStatus waits for it to close
-	issues    map[string]createdIssue // by content ID
-	numbers   map[string]int          // last issue number per repo
-	failures  map[string]error        // by method name, see FailMutation
+	hold      chan struct{}            // when set, SetItemStatus waits for it to close
+	issues    map[string]createdIssue  // by content ID
+	numbers   map[string]int           // last issue number per repo
+	failures  map[string]error         // by method name, see FailMutation
+	holds     map[string]chan struct{} // by call prefix, see HoldMutation
 }
 
 type createdIssue struct {
@@ -270,6 +272,7 @@ func NewGitHub() *GitHub {
 		issues:    map[string]createdIssue{},
 		numbers:   map[string]int{},
 		failures:  map[string]error{},
+		holds:     map[string]chan struct{}{},
 	}
 }
 
@@ -375,9 +378,13 @@ func (g *GitHub) Issue(_ context.Context, auth app.Auth, repo string, number int
 // AddAssignee adds login to the assignees of content contentID in every
 // board scripted for token on host, so later reads reflect it.
 func (g *GitHub) AddAssignee(_ context.Context, auth app.Auth, contentID, login string) ([]string, error) {
+	g.awaitHolds("AddAssignee " + contentID + " " + login)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.mutations = append(g.mutations, fmt.Sprintf("%s AddAssignee %s %s", auth.Token, contentID, login))
+	if err := g.failures["AddAssignee"]; err != nil {
+		return nil, err
+	}
 	var assignees []string
 	found := g.updateContent(auth, contentID, func(it *app.Item) {
 		if !slices.Contains(it.Assignees, login) {
@@ -394,9 +401,13 @@ func (g *GitHub) AddAssignee(_ context.Context, auth app.Auth, contentID, login 
 // AddComment counts a comment on content contentID in every board scripted
 // for token on host and returns "<item URL>#issuecomment-<new count>".
 func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body string) (string, error) {
+	g.awaitHolds("AddComment " + contentID)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.mutations = append(g.mutations, fmt.Sprintf("%s AddComment %s %q", auth.Token, contentID, body))
+	if err := g.failures["AddComment"]; err != nil {
+		return "", err
+	}
 	var url string
 	found := g.updateContent(auth, contentID, func(it *app.Item) {
 		it.Comments++
@@ -437,7 +448,7 @@ func (g *GitHub) Mutations() []string {
 }
 
 // FailMutation makes every later call to the mutation method (for example
-// "CreateIssue" or "AddToProject") return err. For SetItemStatus use
+// "CreateIssue", "AddToProject", "AddAssignee", or "AddComment") return err. For SetItemStatus use
 // FailStatusChanges.
 func (g *GitHub) FailMutation(method string, err error) {
 	g.mu.Lock()
@@ -445,9 +456,38 @@ func (g *GitHub) FailMutation(method string, err error) {
 	g.failures[method] = err
 }
 
+// HoldMutation makes later AddAssignee, AddComment, and CreateIssue calls
+// whose "<Method> <args...>" starts with prefix wait until release is
+// called, so a test can observe the UI before GitHub answers. Args are
+// "<contentID> <login>" for AddAssignee, "<contentID>" for AddComment, and
+// "<repo>" for CreateIssue; a bare method name holds every call of it.
+func (g *GitHub) HoldMutation(prefix string) (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := make(chan struct{})
+	g.holds[prefix] = h
+	return sync.OnceFunc(func() { close(h) })
+}
+
+// awaitHolds waits for every hold whose prefix call starts with.
+func (g *GitHub) awaitHolds(call string) {
+	g.mu.Lock()
+	var holds []chan struct{}
+	for prefix, h := range g.holds {
+		if strings.HasPrefix(call, prefix) {
+			holds = append(holds, h)
+		}
+	}
+	g.mu.Unlock()
+	for _, h := range holds {
+		<-h
+	}
+}
+
 // CreateIssue numbers issues per repository from 100 and records them so
 // AddToProject can add them to a scripted board.
 func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app.Item, error) {
+	g.awaitHolds("CreateIssue " + n.Repo)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.failures["CreateIssue"]; err != nil {

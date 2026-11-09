@@ -42,7 +42,7 @@ func TestCorruptCacheIsIgnored(t *testing.T) {
 	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	waitText(t, tm, "Loading…")
+	waitText(t, tm, "Loading")
 	release()
 	waitText(t, tm, "Updated 09:00")
 	quitAndGolden(t, tm)
@@ -60,7 +60,7 @@ func TestCacheInAnOlderFormatIsIgnored(t *testing.T) {
 	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
-	waitText(t, tm, "Loading…")
+	waitText(t, tm, "Loading")
 	tm.Type("q")
 	fm := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second))
 	if view := fm.View().Content; strings.Contains(view, "Stale cached title") {
@@ -105,7 +105,7 @@ func TestARefreshDoesNotClobberAPendingStatusChange(t *testing.T) {
 	releaseBoards := gh.HoldBoards()
 	t.Cleanup(releaseBoards)
 	press(tm, "r")
-	waitFor(t, tm, "Refreshing…")
+	waitFor(t, tm, "Refreshing")
 	releaseBoards()
 	waitFor(t, tm, "Updated 09:00")
 	ctrlCAndGolden(t, tm)
@@ -130,7 +130,7 @@ func TestRefreshesAutomaticallyAtTheConfiguredInterval(t *testing.T) {
 			b := roadmapBoard()
 			b.Items[0].Title = "Fix login on Safari"
 			gh.SetBoard("github.com", "tok-alice", b)
-			clock.WaitTimers(t, 1)
+			clock.WaitTimers(t, 2) // the refresh timer and the startup spinner's last tick
 			clock.Advance(tc.every - time.Second)
 			if n := clock.Timers(); n != 1 {
 				t.Fatalf("refresh timer fired a second early (%d pending)", n)
@@ -149,7 +149,7 @@ func TestRRefreshesAndConcurrentRequestsCoalesce(t *testing.T) {
 	release := gh.HoldBoards()
 	t.Cleanup(release)
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(pinnedSystem(t, pinnedConfig)), fake.WithGitHub(gh)))
-	waitText(t, tm, "Loading…")
+	waitText(t, tm, "Loading")
 	press(tm, "rrr")
 	release()
 	waitText(t, tm, "Updated 09:00")

@@ -63,6 +63,7 @@ func (m Model) comment(r today.Row, body string) tea.Cmd {
 }
 
 func (m Model) assigned(msg assignedMsg) Model {
+	m.assigning--
 	switch {
 	case msg.err != nil:
 		m.status = fmt.Sprintf("Could not assign %s: %v", msg.key, msg.err)
@@ -133,7 +134,7 @@ func (m Model) updateComposer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+s":
 		m.sending = true
-		m.status = "Commenting on " + m.commentOn.Item.Key() + "…"
+		m.showInFlight("Commenting on " + m.commentOn.Item.Key())
 		return m, m.comment(m.commentOn, m.composer.Value())
 	}
 	var cmd tea.Cmd

@@ -19,7 +19,7 @@ func (m Model) summary(q board.Query) today.Summary {
 
 // todayContent is the Today tab's list: each group under a
 // "<title> (<count>)" heading, one row per item (key, title, project,
-// marker). Pins without a board yet show Loading… while a refresh runs;
+// marker). Pins without a board yet show Loading (with the spinner) while a refresh runs;
 // pins whose last refresh failed show their error.
 func (m Model) todayContent(inner int) listContent {
 	s := m.summary(m.query())
@@ -29,7 +29,7 @@ func (m Model) todayContent(inner int) listContent {
 	total := m.summary(all).Count()
 	lines := []string{headLine(head, m.tag(s.Count(), total), inner)}
 	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
-		lines = append(lines, muted.Render("Loading…"))
+		lines = append(lines, m.glyph()+muted.Render("Loading"))
 	}
 	for _, p := range m.cfg.Pinned {
 		if err := m.failed[p.Ref()]; err != nil {

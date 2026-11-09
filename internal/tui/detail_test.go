@@ -172,7 +172,7 @@ func TestTheDetailScrollResets(t *testing.T) {
 		press(tm, "\t\rjj")
 		release := gh.HoldBoards()
 		press(tm, "r")
-		waitText(t, tm, "Refreshing…")
+		waitText(t, tm, "Refreshing")
 		release()
 		waitText(t, tm, "Updated 09:00")
 		quitAndGolden(t, tm)

@@ -149,7 +149,7 @@ func (m Model) itemTabContent(inner int) listContent {
 	c := listContent{lines: []string{headLine(m.title(), tag, inner)}}
 	switch {
 	case m.loading:
-		c.lines = append(c.lines, muted.Render("Loading…"))
+		c.lines = append(c.lines, m.glyph()+muted.Render("Loading"))
 	case m.loadErr != nil:
 		c.lines = append(c.lines, ansi.Wrap("Error: "+m.loadErr.Error(), inner, ""))
 	case len(rows) == 0:
