@@ -112,7 +112,7 @@ func (m Model) viewPicker(width int) string {
 		name := m.text(o.Name)
 		line := "  " + name
 		if i == p.cursor {
-			line = selectedRow.Render("› " + name)
+			line = activeRow.Render("› " + name)
 		}
 		if strings.EqualFold(o.Name, p.item.Status) {
 			line += muted.Render(" (current)")

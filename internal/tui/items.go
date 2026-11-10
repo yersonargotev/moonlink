@@ -16,8 +16,6 @@ import (
 // statusFloor is the narrowest the Status column shrinks to.
 const statusFloor = 8
 
-var selectedRow = lipgloss.NewStyle().Reverse(true)
-
 // listTab reports whether the current tab lists items: an item tab or
 // Today. List tabs share the scope, the filter, j/k, detail, o, and s.
 func (m Model) listTab() bool { return tabs[m.tab].kind != "" || m.tab == tabToday }
@@ -142,7 +140,17 @@ func (m Model) viewList(width, height int, c listContent) string {
 	inner := width - 4
 	lines, start := m.window(c, lh, inner)
 	visible := max(lh-2-len(lines), 1)
-	lines = append(lines, c.body[min(start, len(c.body)):min(start+visible, len(c.body))]...)
+	end := min(start+visible, len(c.body))
+	firstRow := len(lines)
+	lines = append(lines, c.body[min(start, end):end]...)
+	if c.selLine >= start && c.selLine < end && c.rowOf[c.selLine] >= 0 {
+		style := selectedRow
+		if m.visibleFocus() == focusList {
+			style = activeRow
+		}
+		i := firstRow + c.selLine - start
+		lines[i] = style.Width(inner).Render(lines[i])
+	}
 	list := m.paneFor(focusList).Width(width).Height(lh).Render(strings.Join(lines, "\n"))
 
 	detail := muted.Render("No item selected")
@@ -215,11 +223,11 @@ func (m Model) itemTabContent(inner int) listContent {
 // stateStyles style pull request state labels so merged, open, draft, and
 // closed rows are told apart at a glance.
 var stateStyles = map[string]lipgloss.Style{
-	"open":   lipgloss.NewStyle().Foreground(lipgloss.Green),
-	"draft":  lipgloss.NewStyle().Faint(true).Italic(true),
-	"merged": lipgloss.NewStyle().Foreground(lipgloss.Magenta),
-	"done":   lipgloss.NewStyle().Foreground(lipgloss.Magenta),
-	"closed": lipgloss.NewStyle().Foreground(lipgloss.Red),
+	"open":   lipgloss.NewStyle().Foreground(mochaGreen),
+	"draft":  muted.Italic(true),
+	"merged": lipgloss.NewStyle().Foreground(mochaMauve),
+	"done":   lipgloss.NewStyle().Foreground(mochaMauve),
+	"closed": lipgloss.NewStyle().Foreground(mochaRed),
 }
 
 // styleState styles cell, value padded to its column, by stateStyles,
@@ -239,7 +247,7 @@ func styleState(cell, value string) string {
 // other columns leave; fitColumns hides Updated, then Repo, then Review,
 // then State to keep it usable, and Status shrinks to 8 cells but is never
 // hidden. Repo is hidden too when every row shares it. The highlighted row
-// is plain reverse video. decos, when not nil, decorate each row's title
+// leaves cell colors to viewList. decos, when not nil, decorate each row's title
 // (see decorate in tree.go).
 func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time) []string {
 	type itemColumn struct {
@@ -315,11 +323,8 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time)
 			line += "  " + v
 		}
 		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
-		switch {
-		case i == sel:
-			line = selectedRow.Render(line)
-		case decos != nil && decos[i].faint:
-			line = muted.Render(ansi.Strip(line))
+		if i != sel && decos != nil && decos[i].faint {
+			line = lipgloss.NewStyle().Faint(true).Render(ansi.Strip(line))
 		}
 		out = append(out, line)
 	}

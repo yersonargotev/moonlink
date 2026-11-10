@@ -81,7 +81,7 @@ func (h *harness) quiet() {
 // shown is the left status as rendered, without styles.
 func (h *harness) shown() string { return ansi.Strip(h.m.statusText()) }
 
-var red = lipgloss.NewStyle().Foreground(lipgloss.Red)
+var red = lipgloss.NewStyle().Foreground(lipgloss.Color("#f38ba8"))
 
 var row = today.Row{Item: app.Item{Repo: "acme/web", Number: 18}}
 

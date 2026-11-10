@@ -59,9 +59,9 @@ func newCreateForm(b *board.Board, repo string) *createForm {
 	for _, o := range b.Status.Options {
 		f.statuses = append(f.statuses, o.Name)
 	}
-	f.title = textinput.New()
+	f.title = newTextInput()
 	f.title.Prompt = ""
-	f.body = textarea.New()
+	f.body = newTextArea()
 	f.body.Prompt = ""
 	f.body.ShowLineNumbers = false
 	f.body.SetHeight(4)

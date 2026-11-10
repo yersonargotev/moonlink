@@ -38,7 +38,7 @@ type commentedMsg struct {
 }
 
 func newComposer() textarea.Model {
-	ta := textarea.New()
+	ta := newTextArea()
 	ta.ShowLineNumbers = false
 	ta.Placeholder = "Write a comment…"
 	return ta

@@ -5,13 +5,13 @@
 //
 // Layout: a sidebar tree of pinned projects (from config) grouped by owner,
 // each expandable into its project repositories (sidebar.go), and the tab
-// list. l/→ and h/← move the focus between them (see below); the focused pane has a thick
-// border. Below 100 columns the sidebar shows only while focused, and below
+// list. l/→ and h/← move the focus between them (see below). The focused pane has a
+// thick blue border. Below 100 columns the sidebar shows only while focused, and below
 // 60x16 the screen says the terminal is too small (see layout.go). In the
 // list, enter focuses the highlighted item's detail pane, where j/k and
 // pgup/pgdn scroll the detail, and enter or esc returns to the list. In
 // the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
-// the highlighted pin the current project (●) and shows its board, or
+// the highlighted pin the current project (shown with a row background), or
 // narrows it to the highlighted project repository, and moves the focus to
 // the list. On start the first pin in sidebar order is the current project.
 //
@@ -108,15 +108,6 @@ const (
 	sidebarHidesBelow = 100 // terminal width under which the sidebar shows only while focused
 )
 
-var (
-	pane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
-	focusedPane = pane.Border(lipgloss.ThickBorder())
-	activeTab   = lipgloss.NewStyle().Bold(true).Reverse(true)
-	inactiveTab = lipgloss.NewStyle().Faint(true)
-	heading     = lipgloss.NewStyle().Bold(true)
-	muted       = lipgloss.NewStyle().Faint(true)
-)
-
 // Model is the root TUI model.
 type Model struct {
 	app    *app.App
@@ -146,6 +137,7 @@ type Model struct {
 	collapsed map[string]bool // issues collapsed in the Issues tree, by foldKey (tree.go)
 
 	graphemes bool // the terminal reported mode 2027, so the renderer measures by grapheme width (text.go)
+	hasColor  bool // the renderer's profile supports color
 
 	base       board.Snapshot   // every pinned project's board as fetched: cached, then refreshed
 	snap       board.Snapshot   // base with the local edits applied; what the views show
@@ -183,8 +175,8 @@ type Model struct {
 // New builds the root model from the wired app, reading pinned projects
 // from the config. A missing config just means no pins.
 func New(a *app.App) Model {
-	m := Model{app: a, keys: defaultKeyMap(), help: help.New(), width: 80, height: 24, current: -1, expanded: map[string]bool{}, collapsed: map[string]bool{}}
-	m.filter = textinput.New()
+	m := Model{app: a, keys: defaultKeyMap(), help: newHelp(), width: 80, height: 24, current: -1, expanded: map[string]bool{}, collapsed: map[string]bool{}}
+	m.filter = newTextInput()
 	m.filter.Prompt = "/ "
 	m.composer = newComposer()
 	m.detail = viewport.New()
@@ -333,6 +325,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch msg := msg.(type) {
+	case tea.ColorProfileMsg:
+		m.hasColor = msg.Convert(mochaBase) != nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.help.SetWidth(msg.Width)
@@ -583,7 +577,7 @@ func (m Model) View() tea.View {
 	switch {
 	case m.tooSmall():
 	case m.help.ShowAll:
-		overlay := pane.Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
+		overlay := pane.BorderForeground(mochaBlue).Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
 			"\n\n" + muted.Render(mouseHelp))
 		body = lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center, overlay)
 	default:
@@ -616,6 +610,9 @@ func (m Model) View() tea.View {
 	v := tea.NewView(screen)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	if m.hasColor {
+		v.BackgroundColor, v.ForegroundColor = mochaBase, mochaText
+	}
 	return v
 }
 
@@ -660,10 +657,22 @@ func (m Model) narrowing() string {
 }
 
 func (m Model) paneFor(f focus) lipgloss.Style {
-	if m.focus == f {
+	if m.visibleFocus() == f {
 		return focusedPane
 	}
 	return pane
+}
+
+// visibleFocus accounts for forms and menus that intercept keys.
+func (m Model) visibleFocus() focus {
+	switch {
+	case m.form != nil || m.linking != nil:
+		return focusList
+	case m.picker != nil || m.copying != nil || m.composing:
+		return focusDetail
+	default:
+		return m.focus
+	}
 }
 
 func (m Model) viewTabs() string {
