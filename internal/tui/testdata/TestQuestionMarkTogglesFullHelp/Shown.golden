@@ -1,24 +1,24 @@
  [ Issues ]  PRs    Today                                                                           
                                                                                                     
                                                                                                     
-       ╭───────────────────────────────────────────────────────────────────────────────────╮        
-       │ Keys                                                                              │        
-       │                                                                                   │        
-       │ k/↑   up                  /   filter             1 issues           r refresh     │        
-       │ j/↓   down                esc clear filter       2 pull requests    ? toggle help │        
-       │ pgup  page up detail      m   mine/all           3 today            q quit        │        
-       │ pgdn  page down detail    o   open in browser                                     │        
-       │ enter select/detail       y   copy link                                           │        
-       │ →/l   expand              s   change status                                       │        
-       │ ←/h   collapse            n   new issue                                           │        
-       │ tab   sidebar/list        L   link repos                                          │        
-       │                           a   assign me                                           │        
-       │                           c   comment                                             │        
-       │                                                                                   │        
-       │ Mouse: click a tab, project, repository, or row to select it;                     │        
-       │ the wheel moves through the pane under the pointer.                               │        
-       │ Shift-drag (Option-drag in some macOS terminals) selects text.                    │        
-       ╰───────────────────────────────────────────────────────────────────────────────────╯        
+   ╭────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │ Keys                                                                                       │   
+   │                                                                                            │   
+   │ k/↑   up                   /   filter             1         issues           r refresh     │   
+   │ j/↓   down                 esc clear filter       2         pull requests    ? toggle help │   
+   │ pgup  page up detail       m   mine/all           3         today            q quit        │   
+   │ pgdn  page down detail     o   open in browser    tab       next tab                       │   
+   │ enter select/detail        y   copy link          shift+tab prev tab                       │   
+   │ →/l   expand / go in       s   change status                                               │   
+   │ ←/h   collapse / go out    n   new issue                                                   │   
+   │                            L   link repos                                                  │   
+   │                            a   assign me                                                   │   
+   │                            c   comment                                                     │   
+   │                                                                                            │   
+   │ Mouse: click a tab, project, repository, or row to select it;                              │   
+   │ the wheel moves through the pane under the pointer.                                        │   
+   │ Shift-drag (Option-drag in some macOS terminals) selects text.                             │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────╯   
                                                                                                     
                                                                                                     
 ? close help • q quit                                                                               

@@ -91,7 +91,7 @@ TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`
 ```sh
 scripts/moonlink-verify tui start
 scripts/moonlink-verify tui wait 'Updated [0-9]{2}:[0-9]{2}' 45   # first refresh finished
-scripts/moonlink-verify tui keys Tab m                         # tmux key names: Tab Enter Escape j k 1 2 3 s q
+scripts/moonlink-verify tui keys l m                           # tmux key names: Enter Escape Left Right Tab BTab h j k l 1 2 3 s q
 scripts/moonlink-verify tui click 40 4                         # left-click a cell (0-based col and row, as in a capture)
 scripts/moonlink-verify tui wheel down 40 10                   # turn the wheel (up or down) over a cell
 scripts/moonlink-verify tui capture <label>                    # <label>.txt plain, <label>.ansi with colors

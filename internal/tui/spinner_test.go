@@ -78,7 +78,7 @@ func startSpin(t *testing.T, script func(*fake.GitHub)) (*teatest.TestModel, *fa
 		fake.WithGitHub(gh), fake.WithClock(clock)))
 	waitText(t, tm, "Updated 09:00")
 	clock.Advance(spinFPS) // the startup refresh's last tick, which finds no work
-	press(tm, "\t")
+	press(tm, "l")
 	return tm, gh, clock
 }
 

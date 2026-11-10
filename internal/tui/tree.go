@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/bubbles/v2/key"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
@@ -205,48 +204,38 @@ func (m Model) treeDecos(rows []listRow) []titleDeco {
 // parentHint is "↳ #<n>", naming a sub-issue's parent.
 func parentHint(p app.IssueRef) string { return fmt.Sprintf("↳ #%d", p.Number) }
 
-// listFold decides what l/→ (expand) or h/← does on the Issues list's
-// highlighted row: expand a collapsed parent, collapse an expanded one, or,
-// h/← on an issue under a parent, collapse that parent and move the
-// highlight to it. While a filter is in use they do nothing, so that no
-// match is hidden and clearing the filter restores the folds.
-func (m Model) listFold(expand bool) (foldMove, bool) {
-	if m.tab != tabIssues || m.focus != focusList || m.filtered() {
-		return foldMove{}, false
-	}
+// listSide decides l/→ and h/← on the list's highlighted row. In the
+// Issues tree l/→ expands a collapsed parent and h/← collapses an expanded
+// one or, on an issue under a parent, collapses that parent and moves the
+// highlight to it. With nothing to fold, l/→ crosses to the detail and h/←
+// to the sidebar. While a filter is in use nothing folds, so that no match
+// is hidden and clearing the filter restores the folds.
+func (m Model) listSide(right bool) (sideMove, bool) {
 	rows := m.listRows()
-	if len(rows) == 0 {
-		return foldMove{}, false
+	if m.tab == tabIssues && !m.filtered() && len(rows) > 0 {
+		r := rows[min(m.sel[m.tab], len(rows)-1)]
+		collapsed := m.collapsedRow(r)
+		switch {
+		case right && collapsed:
+			return sideMove{help: "expand", do: func(m *Model) { delete(m.collapsed, foldKey(r.Row)) }}, true
+		case right:
+		case r.children && !collapsed:
+			return sideMove{help: "collapse", do: func(m *Model) { m.collapsed[foldKey(r.Row)] = true }}, true
+		case r.up >= 0:
+			return sideMove{help: "to parent", do: func(m *Model) {
+				m.collapsed[foldKey(rows[r.up].Row)] = true
+				m.sel[m.tab] = r.up
+			}}, true
+		}
 	}
-	r := rows[min(m.sel[m.tab], len(rows)-1)]
-	collapsed := m.collapsedRow(r)
-	switch {
-	case expand && collapsed:
-		return foldMove{do: func(m *Model) { delete(m.collapsed, foldKey(r.Row)) }}, true
-	case expand:
-		return foldMove{}, false
-	case r.children && !collapsed:
-		return foldMove{do: func(m *Model) { m.collapsed[foldKey(r.Row)] = true }}, true
-	case r.up >= 0:
-		return foldMove{help: "collapse parent", do: func(m *Model) {
-			m.collapsed[foldKey(rows[r.up].Row)] = true
-			m.sel[m.tab] = r.up
-		}}, true
+	if !right {
+		return sideMove{help: "sidebar", do: func(m *Model) { m.focus = focusSidebar }}, true
 	}
-	return foldMove{}, false
+	if _, ok := m.highlighted(); ok {
+		return sideMove{help: "detail", do: func(m *Model) { m.focus = focusDetail }}, true
+	}
+	return sideMove{}, false
 }
-
-// foldItem handles l/→ (expand) and h/← on the Issues list's highlighted
-// row.
-func (m *Model) foldItem(expand bool) {
-	if f, ok := m.listFold(expand); ok {
-		f.do(m)
-	}
-}
-
-// listFoldKey is the fold key that acts on the Issues list's highlighted
-// row, if any.
-func (m Model) listFoldKey() (key.Binding, bool) { return m.foldBinding(m.listFold) }
 
 // decorate is title with d around it, exactly w cells wide; the hint and
 // progress are muted when styled. The decorations are kept while the title

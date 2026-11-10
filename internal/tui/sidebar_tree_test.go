@@ -57,7 +57,9 @@ func TestSidebarArrowKeysFoldTheTree(t *testing.T) {
 		{"HCollapsesTheCurrentProject", "h"},
 		{"LExpandsTheHighlightedProject", "jjjl"},  // acme/api, acme/web, Platform
 		{"HOnARepositoryClimbsToItsProject", "jh"}, // acme/api, back to Roadmap
-		{"LOnAProjectWithoutChildrenDoesNothing", "jjjjl"},
+		{"LOnAProjectWithoutChildrenSelectsItAndFocusesTheList", "jjjjl"},
+		{"LOnARepositoryNarrowsAndFocusesTheList", "jl"},
+		{"LTwiceOnACollapsedProjectExpandsThenSelectsIt", "jjjll"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startTree(t)
@@ -111,7 +113,7 @@ func TestEnterOnAnotherProjectsRepositorySelectsThatProjectNarrowed(t *testing.T
 
 func TestEnterOnTheProjectClearsTheNarrowing(t *testing.T) {
 	tm := startTree(t)
-	press(tm, "jj\r\tkk\rm") // narrow, back to the sidebar, the project
+	press(tm, "jj\r2hkk\r1m") // narrow, back to the sidebar, the project
 	view := finalView(t, tm)
 	if !strings.Contains(view, "Issues · acme/12 Roadmap ") || strings.Contains(view, "Roadmap ›") {
 		t.Errorf("header should name the whole project:\n%s", view)
@@ -134,7 +136,7 @@ func TestEnterOnACollapsedProjectExpandsIt(t *testing.T) {
 // acme, Roadmap, acme/api, acme/web, ...).
 func TestClickingAProjectRepositoryNarrowsLikeEnter(t *testing.T) {
 	tm := startTree(t)
-	press(tm, "\t") // focus the list first, so the click must move it back
+	press(tm, "l")  // focus the list first, so the click must move it back
 	click(tm, 6, 6) // acme/web
 	press(tm, "m")
 	quitAndGolden(t, tm)
@@ -142,10 +144,10 @@ func TestClickingAProjectRepositoryNarrowsLikeEnter(t *testing.T) {
 
 func TestSidebarFooterListsTheFoldKeys(t *testing.T) {
 	for _, tc := range []struct{ name, keys, want, not string }{
-		{"ExpandedProject", "", "←/h collapse", "→/l expand"},
-		{"CollapsedProject", "jjj", "→/l expand", "←/h collapse"},
-		{"Repository", "j", "←/h up", "→/l expand"},
-		{"ProjectWithoutChildren", "jjjj", "enter select project", "→/l"},
+		{"ExpandedProject", "", "→ list • ← collapse", "→ expand"},
+		{"CollapsedProject", "jjj", "→ expand", "←"},
+		{"Repository", "j", "→ list • ← up", "→ expand"},
+		{"ProjectWithoutChildren", "jjjj", "→ list", "←"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startTree(t)

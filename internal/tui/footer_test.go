@@ -27,8 +27,8 @@ func TestTheFooterOffersItemActionsOnlyWhenAnItemIsHighlighted(t *testing.T) {
 	gh.SetBoard("github.com", "tok-alice", fake.RoadmapBoard("bob"))
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Updated 09:00")
-	press(tm, "\t")
-	if got, want := lastLine(t, tm), "/ filter • m mine/all • ? more • q quit"; got != want {
+	press(tm, "l")
+	if got, want := lastLine(t, tm), "← sidebar • / filter • m mine/all • ? more • q quit"; got != want {
 		t.Errorf("footer = %q, want %q", got, want)
 	}
 }

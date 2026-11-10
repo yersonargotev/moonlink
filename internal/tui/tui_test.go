@@ -150,6 +150,49 @@ func TestNumberKeysSwitchTabs(t *testing.T) {
 	}
 }
 
+// tab and shift+tab ("\x03" here) cycle the tabs, wrapping around; the
+// focus stays where it is, except that the detail hands it to the list.
+func TestTabCyclesTabs(t *testing.T) {
+	shiftTab := tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	for _, tc := range []struct {
+		name  string
+		keys  string
+		back  int
+		title string
+	}{
+		{"Next", "\t", 0, "PRs · acme/12 Roadmap"},
+		{"NextTwice", "\t\t", 0, "Today"},
+		{"NextWraps", "\t\t\t", 0, "Issues · acme/12 Roadmap"},
+		{"PreviousWraps", "", 1, "Today"},
+		{"PreviousUndoesNext", "\t", 1, "Issues · acme/12 Roadmap"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm := startPinned(t)
+			press(tm, tc.keys)
+			for range tc.back {
+				tm.Send(shiftTab)
+			}
+			if view := finalView(t, tm); !strings.Contains(view, "┃ "+tc.title) && !strings.Contains(view, "│ "+tc.title) {
+				t.Errorf("want the %q tab:\n%s", tc.title, view)
+			}
+		})
+	}
+	t.Run("FromTheDetailFocusesTheList", func(t *testing.T) {
+		tm := startPinned(t)
+		press(tm, "l\r\t")
+		if view := finalView(t, tm); !strings.Contains(view, "┃ PRs · acme/12 Roadmap") {
+			t.Errorf("the PRs list should have the focus:\n%s", view)
+		}
+	})
+	t.Run("FromTheSidebarKeepsTheFocus", func(t *testing.T) {
+		tm := startPinned(t)
+		press(tm, "\t")
+		if view := finalView(t, tm); !strings.Contains(view, "│ PRs · acme/12 Roadmap") {
+			t.Errorf("the sidebar should keep the focus:\n%s", view)
+		}
+	})
+}
+
 func TestQuestionMarkTogglesFullHelp(t *testing.T) {
 	t.Run("Shown", func(t *testing.T) {
 		tm := start(t)
@@ -208,28 +251,35 @@ func TestStartSelectsTheFirstPinnedProject(t *testing.T) {
 	}
 }
 
-func TestTabMovesFocusBetweenSidebarAndList(t *testing.T) {
+// l/→ crosses inwards (sidebar, list, detail) and h/← back out, when there
+// is nothing to fold under the cursor.
+func TestRightAndLeftMoveFocusBetweenPanes(t *testing.T) {
 	t.Run("ListFocused", func(t *testing.T) {
 		tm := startPinned(t)
-		press(tm, "\t")
+		press(tm, "l")
 		quitAndGolden(t, tm)
 	})
 	t.Run("SidebarKeysIgnoredWhileListFocused", func(t *testing.T) {
 		tm := startPinned(t)
-		press(tm, "\tj\r\tj\r")
+		press(tm, "lj\rhhj\r")
+		quitAndGolden(t, tm)
+	})
+	t.Run("CrossingKeepsTheHighlightAndTheSelection", func(t *testing.T) {
+		tm := startPinned(t)
+		press(tm, "ljhl")
 		quitAndGolden(t, tm)
 	})
 }
 
 // enter in the list focuses the highlighted item's detail (j/k then scroll
-// the detail, not the highlight); enter, esc, or tab gives focus back.
+// the detail, not the highlight); enter, esc, or h/← gives focus back.
 func TestEnterInTheListFocusesTheDetail(t *testing.T) {
 	for _, tc := range []struct{ name, keys string }{
-		{"Focused", "\t\r"},
-		{"JKKeepTheHighlight", "\t\rj"},
-		{"EnterReturnsToTheList", "\t\r\r"},
-		{"EscReturnsToTheList", "\t\r\x1b"},
-		{"TabGoesToTheSidebar", "\t\r\t"},
+		{"Focused", "l\r"},
+		{"JKKeepTheHighlight", "l\rj"},
+		{"EnterReturnsToTheList", "l\r\r"},
+		{"EscReturnsToTheList", "l\r\x1b"},
+		{"LeftReturnsToTheList", "l\rh"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startPinned(t)
@@ -329,7 +379,7 @@ func TestItemListJSONMatchesTheItemTabs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, sys := startBoards(t)
 			press(tm, "\r")
-			press(tm, tc.keys+"\t") // back to the sidebar, so the list has the thin border parsed below
+			press(tm, tc.keys+"h") // back to the sidebar, so the list has the thin border parsed below
 			tm.Type("q")
 			view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
 

@@ -16,7 +16,7 @@ In the TUI, `y` copies links. On a list tab (Issues, PRs, Today), it opens a cop
 ## How to get to it (user POV)
 
 - Open the TUI, highlight an item, and press `y`, then the option's key.
-- Focus the sidebar (`Tab`), highlight a project or a project repository, and press `y`.
+- Focus the sidebar (it has the focus at launch; from the list, `h`/`←` until it does), highlight a project or a project repository, and press `y`.
 
 ## Driving it with moonlink-verify
 
@@ -25,11 +25,11 @@ Preconditions:
 - Baseline preconditions hold, and no TUI is running for this run.
 - macOS for the native path (`pbpaste` is the second view). Copying replaces your clipboard: save it with `pbpaste > <scratch>/clip.txt` first and restore it with `pbcopy < <scratch>/clip.txt` at the end.
 
-- **Menu.** Run `tui start`, `tui wait 'Updated [0-9]{2}:[0-9]{2}' 45`, `tui keys Tab m`, `tui keys y`, `tui wait 'Reference' 10`, and capture `copy-menu`. The detail pane shows `Copy · <item>` with the URL, Reference, Repo, and Project lines.
+- **Menu.** Run `tui start`, `tui wait 'Updated [0-9]{2}:[0-9]{2}' 45`, `tui keys l m`, `tui keys y`, `tui wait 'Reference' 10`, and capture `copy-menu`. The detail pane shows `Copy · <item>` with the URL, Reference, Repo, and Project lines.
 - **Native copy.** Press `y`. Run `tui wait 'Copied ' 10` and capture `copy-url`. The status line reads `Copied https://github.com/<owner>/<repo>/issues/<n>`, and `pbpaste` prints the same URL. Repeat with `y '#'`, `y r`, and `y p`, waiting about 5 seconds between them so the previous message has cleared. Each `pbpaste` matches its status line.
-- **Sidebar.** Run `tui keys Tab y`. The status line reads `Copied https://github.com/<users|orgs>/<owner>/projects/<n>`, and `pbpaste` matches. About 5 seconds later run `tui keys j j`, `tui wait 'copy repo link' 5`, `tui keys y`, `tui wait 'Copied ' 10`, and capture `copy-repo`: the status line reads `Copied https://github.com/<owner>/<repo>` for the second project repository (`yersonargotev/moonlink` on the stock sandbox), and `pbpaste` matches.
+- **Sidebar.** Run `tui keys h h` (the first collapses the highlighted parent `#560`, the second crosses to the sidebar), `tui wait 'copy project link' 5`, and `tui keys y`. The status line reads `Copied https://github.com/<users|orgs>/<owner>/projects/<n>`, and `pbpaste` matches. About 5 seconds later run `tui keys j j`, `tui wait 'copy repo link' 5`, `tui keys y`, `tui wait 'Copied ' 10`, and capture `copy-repo`: the status line reads `Copied https://github.com/<owner>/<repo>` for the second project repository (`yersonargotev/moonlink` on the stock sandbox), and `pbpaste` matches.
 - **Expiry.** About 5 seconds after a copy, capture `copy-expired`. The status line shows only `Updated hh:mm`.
-- **OSC 52.** Run `tui stop`, then `pbcopy` a sentinel value, then `tui start --ssh` (it sets `SSH_CONNECTION`). Wait for `Updated`, run `tui keys Tab m y y`, then `tui wait 'terminal clipboard' 10`, and capture `copy-osc52`. `tui clipboard` prints the item URL (the tmux buffer that OSC 52 created), and `pbpaste` still prints the sentinel, so the OS clipboard was not used.
+- **OSC 52.** Run `tui stop`, then `pbcopy` a sentinel value, then `tui start --ssh` (it sets `SSH_CONNECTION`). Wait for `Updated`, run `tui keys l m y y`, then `tui wait 'terminal clipboard' 10`, and capture `copy-osc52`. `tui clipboard` prints the item URL (the tmux buffer that OSC 52 created), and `pbpaste` still prints the sentinel, so the OS clipboard was not used.
 
 ## Gotchas
 

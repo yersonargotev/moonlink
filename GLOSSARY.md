@@ -39,3 +39,15 @@ _Avoid_: Child task, subtask, nested issue
 **Sub-issue progress**:
 How many of a parent issue's sub-issues are closed out of the total, counting sub-issues outside the project.
 _Avoid_: Completion, percent done
+
+**Pane**:
+One of the three regions of the TUI that can hold the focus: the sidebar, the list, or the detail.
+_Avoid_: Panel, window, view (when meaning a region)
+
+**Tab**:
+One of the three views the list pane can show: Issues, PRs, or Today.
+_Avoid_: Pane, page, screen
+
+**Fold**:
+The collapsed or expanded state of a row that has rows under it: a pinned project over its project repositories, or a parent issue over its sub-issues.
+_Avoid_: Toggle, accordion
