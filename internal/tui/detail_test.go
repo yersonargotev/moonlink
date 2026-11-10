@@ -89,13 +89,13 @@ func finalView(t *testing.T, tm *teatest.TestModel) string {
 
 func TestTheDetailWrapsLongLinesAndSaysWhatIsHiddenBelow(t *testing.T) {
 	tm, _ := startLong(t)
-	press(tm, "\t")
+	press(tm, "l")
 	quitAndGolden(t, tm)
 }
 
 func TestTheDetailWrapsWithoutTruncating(t *testing.T) {
 	tm, _ := startLong(t)
-	press(tm, "\t\r")
+	press(tm, "l\r")
 	view := finalView(t, tm)
 	lines := detailLines(view)
 	if len(lines) == 0 {
@@ -116,12 +116,12 @@ func TestTheDetailWrapsWithoutTruncating(t *testing.T) {
 
 func TestTheFocusedDetailScrollsWithKeys(t *testing.T) {
 	for _, tc := range []struct{ name, keys string }{
-		{"DownOneLine", "\t\rj"},
-		{"ArrowDown", "\t\r\x00"},
-		{"ToTheBottom", "\t\rjjjjjjjjjj"},
-		{"BackUp", "\t\rjjjk"},
-		{"PageDown", "\t\r\x01"},
-		{"PageDownThenUp", "\t\r\x01\x02"},
+		{"DownOneLine", "l\rj"},
+		{"ArrowDown", "l\r\x00"},
+		{"ToTheBottom", "l\rjjjjjjjjjj"},
+		{"BackUp", "l\rjjjk"},
+		{"PageDown", "l\r\x01"},
+		{"PageDownThenUp", "l\r\x01\x02"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startLong(t)
@@ -150,7 +150,7 @@ func pressScroll(tm *teatest.TestModel, keys string) {
 
 func TestTheWheelOverTheDetailScrollsItWithoutFocusingIt(t *testing.T) {
 	tm, _ := startLong(t)
-	press(tm, "\t")
+	press(tm, "l")
 	wheel(tm, 40, 16, tea.MouseWheelDown)
 	wheel(tm, 40, 16, tea.MouseWheelDown)
 	quitAndGolden(t, tm)
@@ -159,17 +159,17 @@ func TestTheWheelOverTheDetailScrollsItWithoutFocusingIt(t *testing.T) {
 func TestTheDetailScrollResets(t *testing.T) {
 	t.Run("OnAnotherItem", func(t *testing.T) {
 		tm, _ := startLong(t)
-		press(tm, "\t\rjj\x1bj") // scroll #40, back to the list, down to #41
+		press(tm, "l\rjj\x1bj") // scroll #40, back to the list, down to #41
 		quitAndGolden(t, tm)
 	})
 	t.Run("OnAnotherProject", func(t *testing.T) {
 		tm, _ := startLong(t)
-		press(tm, "\t\rjj\tj\r") // scroll #40 in Roadmap, then Platform's #40
+		press(tm, "l\rjjhhj\r") // scroll #40 in Roadmap, then Platform's #40
 		quitAndGolden(t, tm)
 	})
 	t.Run("NotOnARefreshOfTheSameItem", func(t *testing.T) {
 		tm, gh := startLong(t)
-		press(tm, "\t\rjj")
+		press(tm, "l\rjj")
 		release := gh.HoldBoards()
 		press(tm, "r")
 		waitText(t, tm, "Refreshing")

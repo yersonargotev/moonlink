@@ -95,7 +95,7 @@ func TestTodayTabMTogglesTheWholeProjects(t *testing.T) {
 
 func TestTodayJKMoveAcrossGroupsAndODetailFollow(t *testing.T) {
 	tm, sys, _ := startToday(t, todayBoards(), "Updated 09:00")
-	press(tm, "\tjjjo")
+	press(tm, "ljjjo")
 	waitFor(t, tm, "Opened")
 
 	if got, want := sys.Opened(), []string{"https://github.com/acme/api/issues/2"}; !slices.Equal(got, want) {
@@ -106,7 +106,7 @@ func TestTodayJKMoveAcrossGroupsAndODetailFollow(t *testing.T) {
 
 func TestChangingStatusInTodayMovesTheItemToItsNewGroup(t *testing.T) {
 	tm, _, gh := startToday(t, todayBoards(), "Updated 09:00")
-	press(tm, "\tsk\r") // acme/web#18: In Progress → Todo
+	press(tm, "lsk\r") // acme/web#18: In Progress → Todo
 	waitFor(t, tm, "Set acme/web#18 to Todo")
 
 	want := []fake.StatusChange{{
@@ -134,7 +134,7 @@ func todayBoardsWithContent() []app.Board {
 // a and c act on the highlighted Today row, whatever its project.
 func TestTodayAAssignsAndCCommentsOnTheHighlightedRow(t *testing.T) {
 	tm, _, gh := startToday(t, todayBoardsWithContent(), "Updated 09:00")
-	press(tm, "\tmjjja") // whole projects: #18, #7, #5, then bob's acme/web#30
+	press(tm, "lmjjja") // whole projects: #18, #7, #5, then bob's acme/web#30
 	waitFor(t, tm, "alice to acme/web#30")
 	press(tm, "kkcNice") // alice/notes#7, on another project
 	ctrlS(tm)

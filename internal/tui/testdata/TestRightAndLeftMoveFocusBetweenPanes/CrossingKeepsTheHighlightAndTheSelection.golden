@@ -1,9 +1,9 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/12 Roadmap › acme/api                       [mine 1/2] ┃
-│ acme                     │┃ › #2  Login audit log                                           Done ┃
-│  ●▾ Roadmap #12          │┃                                                                      ┃
-│ ›●    api              4 │┃                                                                      ┃
+│ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 2/4] ┃
+│ acme                     │┃   #18  Fix login                               acme/web  In Progress ┃
+│ ›●▾ Roadmap #12          │┃ › #2   Login audit log                         acme/api  Done        ┃
+│       api              4 │┃                                                                      ┃
 │       web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
@@ -21,4 +21,4 @@
 │                          ││ PRs        —                                                         │
 ╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
 Updated 09:00                                                                                       
-s status • a assign me • c comment • o open • y copy • / filter • m mine/all • ? more • q quit      
+→ detail • ← sidebar • s status • a assign me • c comment • o open • y copy • / f… • ? more • q quit

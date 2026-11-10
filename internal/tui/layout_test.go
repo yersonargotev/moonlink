@@ -69,7 +69,7 @@ func TestLayoutAtEachSize(t *testing.T) {
 	for _, size := range [][2]int{{100, 24}, {80, 24}, {60, 16}, {58, 15}} {
 		for _, tab := range []struct{ name, key string }{{"Issues", "1"}, {"PRs", "2"}, {"Today", "3"}} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size[0], size[1], tab.name), func(t *testing.T) {
-				tm := startCapped(t, "\t"+tab.key, size[0], size[1])
+				tm := startCapped(t, "l"+tab.key, size[0], size[1])
 				quitAndGolden(t, tm)
 			})
 		}
@@ -81,7 +81,7 @@ func TestLayoutAtEachSize(t *testing.T) {
 func TestUpdatedColumnWhenWide(t *testing.T) {
 	for _, tab := range []struct{ name, key string }{{"Issues", "1"}, {"PRs", "2"}, {"Today", "3"}} {
 		t.Run(tab.name, func(t *testing.T) {
-			tm := startCapped(t, "\t"+tab.key, 140, 24)
+			tm := startCapped(t, "l"+tab.key, 140, 24)
 			quitAndGolden(t, tm)
 		})
 	}
@@ -90,7 +90,7 @@ func TestUpdatedColumnWhenWide(t *testing.T) {
 // Below 60x16 keys and the mouse do nothing but quit, and growing the
 // terminal again restores the UI as it was.
 func TestTooSmallIgnoresInputAndResizingBackRestoresTheState(t *testing.T) {
-	tm := startCapped(t, "\t2j", 59, 24)
+	tm := startCapped(t, "l2j", 59, 24)
 	waitText(t, tm, "Terminal too small: 59x24 (need 60x16)")
 	press(tm, "1k\tm/")
 	click(tm, 30, 4)
@@ -112,7 +112,7 @@ func TestCtrlCQuitsWhenTooSmall(t *testing.T) {
 // sidebar and the list starts at 28.
 func TestClicksBelow100ColumnsHitThePaneOnScreen(t *testing.T) {
 	t.Run("SidebarHidden", func(t *testing.T) {
-		tm := startCapped(t, "\t", 80, 24)
+		tm := startCapped(t, "l", 80, 24)
 		click(tm, 10, 4) // second issue row
 		quitAndGolden(t, tm)
 	})

@@ -11,9 +11,10 @@ type keyMap struct {
 	PageUp   key.Binding
 	PageDown key.Binding
 	Select   key.Binding
-	Expand   key.Binding
-	Collapse key.Binding
-	Focus    key.Binding
+	Right    key.Binding
+	Left     key.Binding
+	NextTab  key.Binding
+	PrevTab  key.Binding
 	Filter   key.Binding
 	Clear    key.Binding
 	Scope    key.Binding
@@ -39,9 +40,10 @@ func defaultKeyMap() keyMap {
 		PageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up detail")),
 		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down detail")),
 		Select:   key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select/detail")),
-		Expand:   key.NewBinding(key.WithKeys("l", "right"), key.WithHelp("→/l", "expand")),
-		Collapse: key.NewBinding(key.WithKeys("h", "left"), key.WithHelp("←/h", "collapse")),
-		Focus:    key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "sidebar/list")),
+		Right:    key.NewBinding(key.WithKeys("l", "right"), key.WithHelp("→/l", "expand / go in")),
+		Left:     key.NewBinding(key.WithKeys("h", "left"), key.WithHelp("←/h", "collapse / go out")),
+		NextTab:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next tab")),
+		PrevTab:  key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "prev tab")),
 		Filter:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Clear:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear filter")),
 		Scope:    key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "mine/all")),
@@ -91,16 +93,12 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		if m.cursor.repo != "" {
 			keys[0], copyLink = hint(k.Select, "narrow to repo"), hint(k.Copy, "copy repo link")
 		}
-		if fold, ok := m.sidebarFoldKey(); ok {
-			keys = append(keys, fold)
-		}
+		keys = append(keys, m.sideKeys()...)
 		return append(keys, copyLink, k.Link, k.New), tail
 	}
-	if fold, ok := m.listFoldKey(); ok {
-		keys = append(keys, fold)
-	}
+	keys = m.sideKeys()
 	if m.focus == focusDetail {
-		keys = append(keys, hint(k.Clear, "back"), key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
+		keys = append(keys, key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
 	}
 	if r, ok := m.highlighted(); ok {
 		if r.Item.InProject() { // a related pull request has no Status
@@ -121,9 +119,9 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 // FullHelp implements help.KeyMap. Each inner slice is one column.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.Up, k.Down, k.PageUp, k.PageDown, k.Select, k.Expand, k.Collapse, k.Focus},
+		{k.Up, k.Down, k.PageUp, k.PageDown, k.Select, k.Right, k.Left},
 		{k.Filter, k.Clear, k.Scope, k.Open, k.Copy, k.Status, k.New, k.Link, k.Assign, k.Comment},
-		{k.Issues, k.PRs, k.Today},
+		{k.Issues, k.PRs, k.Today, k.NextTab, k.PrevTab},
 		{k.Refresh, k.Help, k.Quit},
 	}
 }

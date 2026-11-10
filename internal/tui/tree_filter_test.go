@@ -24,7 +24,7 @@ func requireAbsent(t *testing.T, view string, s ...string) {
 // counter counts the matches only.
 func TestTheFilterShowsMatchesUnderTheirAncestors(t *testing.T) {
 	tm := startIssueTree(t)
-	press(tm, "\t/validate\r")
+	press(tm, "l/validate\r")
 	view := finalView(t, tm)
 	requireLines(t, view,
 		"[mine 1/15]",
@@ -64,7 +64,7 @@ func TestAncestorsShownForAMatchAreFaint(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startIssueTree(t)
-			press(tm, "\t/validate\rj") // the highlight on #19
+			press(tm, "l/validate\rj") // the highlight on #19
 			line := rawLine(t, tm, tc.row)
 			if got := strings.Contains(line, faint+tc.row); got != tc.faint {
 				t.Errorf("faint = %v, want %v: %q", got, tc.faint, line)
@@ -81,15 +81,15 @@ func TestFoldKeysAreInertWhileFiltering(t *testing.T) {
 		name, keys string
 		want, not  []string
 	}{
-		{"CollapsedParentsShowTheirMatches", "\th/validate\r",
+		{"CollapsedParentsShowTheirMatches", "lh/validate\r",
 			[]string{"› #18  ▾ Login revamp", "  #20        Validate"}, []string{"▸"}},
-		{"HCollapsesNothing", "\t/validate\rh",
+		{"HCollapsesNothing", "l/validate\rh",
 			[]string{"› #18  ▾ Login revamp", "  #20        Validate"}, []string{"▸"}},
-		{"HDoesNotClimb", "\t/validate\rjjh",
+		{"HDoesNotClimb", "l/validate\rjjh",
 			[]string{"  #19    ▾ Login form", "› #20        Validate"}, []string{"▸"}},
-		{"ClearingRestoresACollapsedParent", "\th/validate\rl\x1b",
+		{"ClearingRestoresACollapsedParent", "lh/validate\rl\x1b\x1b",
 			[]string{"› #18  ▸ Login revamp"}, []string{"#19", "#20"}},
-		{"ClearingRestoresAnExpandedParent", "\t/validate\rh\x1b",
+		{"ClearingRestoresAnExpandedParent", "l/validate\rh\x1b",
 			[]string{"› #18  ▾ Login revamp", "  #19    ▾ Login form"}, []string{"▸"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,7 +104,7 @@ func TestFoldKeysAreInertWhileFiltering(t *testing.T) {
 
 // The footer names no fold key while a filter is in use.
 func TestTheFooterNamesNoFoldKeyWhileFiltering(t *testing.T) {
-	for _, keys := range []string{"\t/validate\r", "\t/validate\rj"} {
+	for _, keys := range []string{"l/validate\r", "l/validate\rj"} {
 		tm := startIssueTree(t)
 		press(tm, keys)
 		view := finalView(t, tm)

@@ -26,7 +26,7 @@ func requireLines(t *testing.T, view string, lines ...string) {
 // the project, so it is a root with a hint.
 func TestTheIssuesTabNestsSubIssuesUnderTheirParent(t *testing.T) {
 	tm := startSubIssues(t, pinnedSystem(t, pinnedConfig))
-	press(tm, "\t")
+	press(tm, "l")
 	view := finalView(t, tm)
 	requireLines(t, view,
 		"› #18  ▾ Login revamp 1/3",
@@ -59,11 +59,11 @@ func startIssueTreeGH(t *testing.T) (*teatest.TestModel, *fake.GitHub) {
 // whole project nests it again.
 func TestASubIssueWhoseParentIsNotMineIsARootWithAHint(t *testing.T) {
 	tm := startIssueTree(t)
-	press(tm, "\t")
+	press(tm, "l")
 	requireLines(t, finalView(t, tm), "  #51    ↳ #50 Warn before the session")
 
 	tm = startIssueTree(t)
-	press(tm, "\tm")
+	press(tm, "lm")
 	requireLines(t, finalView(t, tm),
 		"  #50  ▾ Session timeout 0/1",
 		"  #51      Warn before the session times out")
@@ -88,18 +88,18 @@ func TestFoldKeysCollapseAndExpandParentsInTheIssuesList(t *testing.T) {
 		keys      func(t *testing.T, tm *teatest.TestModel, gh *fake.GitHub)
 		want, not []string
 	}{
-		{"H", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "\th") },
+		{"H", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "lh") },
 			collapsed18, []string{"Rate limit login", "#19", "#20"}},
-		{"Left", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "\t"); tm.Send(left) },
+		{"Left", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "l"); tm.Send(left) },
 			collapsed18, []string{"#19"}},
-		{"L", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "\thl") },
+		{"L", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "lhl") },
 			[]string{"› #18  ▾ Login revamp 1/3", "  #20        Validate"}, nil},
-		{"Right", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "\th"); tm.Send(right) },
+		{"Right", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "lh"); tm.Send(right) },
 			[]string{"› #18  ▾ Login revamp 1/3", "  #19"}, nil},
-		{"HOnASubIssueCollapsesItsParent", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "\tjjjh") },
+		{"HOnASubIssueCollapsesItsParent", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "ljjjh") },
 			[]string{"  #18  ▾ Login revamp 1/3", "› #19    ▸ Login form 1/1"}, []string{"#20"}},
 		{"KeptAcrossTabsAndRefresh", func(t *testing.T, tm *teatest.TestModel, gh *fake.GitHub) {
-			press(tm, "\th23")
+			press(tm, "lh23")
 			release := gh.HoldBoards()
 			t.Cleanup(release)
 			press(tm, "r")
@@ -127,23 +127,24 @@ func TestFoldKeysCollapseAndExpandParentsInTheIssuesList(t *testing.T) {
 // flat and undecorated.
 func TestTodayHintsAtParentsAndPullRequestsStayFlat(t *testing.T) {
 	tm := startIssueTree(t)
-	press(tm, "3\t")
+	press(tm, "3l")
 	view := finalView(t, tm)
 	requireLines(t, view, "acme/web#51  ↳ #50 Warn before the session times out", "acme/api#60  Level 1 of a")
 
 	tm = startIssueTree(t)
-	press(tm, "2\t")
+	press(tm, "2l")
 	requireLines(t, finalView(t, tm), "› #21  Login form")
 }
 
-// The footer names the fold key that acts on the highlighted issue.
+// The footer names what l/→ and h/← do on the highlighted issue.
 func TestTheIssuesFooterListsTheFoldKeyThatActs(t *testing.T) {
 	for _, tc := range []struct{ name, keys, want, not string }{
-		{"ExpandedParent", "\t", "←/h collapse", "→/l expand"},
-		{"CollapsedParent", "\th", "→/l expand", "←/h collapse"},
-		{"SubIssue", "\tj", "←/h collapse parent", "→/l expand"},
-		{"Root", "\tjjjj", "/ filter", "→/l"},
-		{"PullRequests", "2\t", "/ filter", "→/l"},
+		{"ExpandedParent", "l", "→ detail • ← collapse", "→ expand"},
+		{"CollapsedParent", "lh", "→ expand • ← sidebar", "← collapse"},
+		{"SubIssue", "lj", "→ detail • ← to parent", "→ expand"},
+		{"Root", "ljjjj", "→ detail • ← sidebar", "collapse"},
+		{"PullRequests", "2l", "→ detail • ← sidebar", "collapse"},
+		{"Detail", "l\r", "← list", "→"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startIssueTree(t)
@@ -161,7 +162,7 @@ func TestTheIssuesFooterListsTheFoldKeyThatActs(t *testing.T) {
 // terminal narrower than 100 columns the indent stops at three levels, and
 // no line outgrows the terminal down to the smallest layout.
 func TestDeepNestingIndentsEveryLevelAndCapsItWhenNarrow(t *testing.T) {
-	down := "\t" + strings.Repeat("j", 13) // to acme/api#67, eight levels down
+	down := "l" + strings.Repeat("j", 13) // to acme/api#67, eight levels down
 	for _, tc := range []struct {
 		name          string
 		width, height int

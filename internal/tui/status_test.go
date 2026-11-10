@@ -24,7 +24,7 @@ func startStatus(t *testing.T, script func(*fake.GitHub)) (*teatest.TestModel, *
 	}
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Updated 09:00")
-	press(tm, "\t")
+	press(tm, "l")
 	return tm, gh
 }
 

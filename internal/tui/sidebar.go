@@ -125,63 +125,82 @@ func (m *Model) revalidateNarrowing() {
 	}
 }
 
-// foldMove is what a fold key does where it acts; help, when set, replaces
-// the key's own description in the footer.
-type foldMove struct {
+// sideMove is what l/→ or h/← does where it acts, and help, its
+// description in the footer.
+type sideMove struct {
 	help string
 	do   func(*Model)
 }
 
-// foldBinding is the footer's fold key for decide, a pane's fold
-// decision: l/→ where it acts, else h/← where it acts, else none. The
-// keys themselves run the same decision, so the footer cannot drift from
-// what they do.
-func (m Model) foldBinding(decide func(expand bool) (foldMove, bool)) (key.Binding, bool) {
-	for _, expand := range []bool{true, false} {
-		f, ok := decide(expand)
-		if !ok {
-			continue
-		}
-		k := m.keys.Collapse
-		if expand {
-			k = m.keys.Expand
-		}
-		if f.help != "" {
-			k = hint(k, f.help)
-		}
-		return k, true
+// side decides what l/→ (right) or h/← does in the focused pane. Each
+// first folds what is under the cursor and, with nothing to fold, crosses
+// to the next pane: l/→ inwards (sidebar, list, detail), h/← back out.
+func (m Model) side(right bool) (sideMove, bool) {
+	switch {
+	case m.focus == focusSidebar:
+		return m.sidebarSide(right)
+	case m.focus == focusList:
+		return m.listSide(right)
+	case !right:
+		return sideMove{help: "list", do: func(m *Model) { m.focus = focusList }}, true
 	}
-	return key.Binding{}, false
+	return sideMove{}, false
 }
 
-// sidebarFold decides what l/→ (expand) or h/← does on the sidebar
-// cursor: expand a collapsed project with children, collapse an expanded
-// one, or, h/← on a project repository, climb to its project.
-func (m Model) sidebarFold(expand bool) (foldMove, bool) {
+// moveSide handles l/→ (right) and h/←.
+func (m *Model) moveSide(right bool) {
+	if s, ok := m.side(right); ok {
+		s.do(m)
+	}
+}
+
+// sideKeys are the footer's l/→ and h/← where they act, named by their
+// arrow alone to leave room for the item actions. The keys themselves run
+// the same decision, so the footer cannot drift from what they do.
+func (m Model) sideKeys() []key.Binding {
+	var keys []key.Binding
+	for _, right := range []bool{true, false} {
+		if s, ok := m.side(right); ok {
+			k, arrow := m.keys.Left, "←"
+			if right {
+				k, arrow = m.keys.Right, "→"
+			}
+			keys = append(keys, key.NewBinding(key.WithKeys(k.Keys()...), key.WithHelp(arrow, s.help)))
+		}
+	}
+	return keys
+}
+
+// sidebarSide decides l/→ and h/← on the sidebar cursor. l/→ expands a
+// collapsed project with children, and otherwise crosses to the list,
+// selecting the node as enter does unless it is already what the lists
+// show. h/← collapses an expanded project or, on a project repository,
+// climbs to its project.
+func (m Model) sidebarSide(right bool) (sideMove, bool) {
 	nodes := m.nodes()
 	if len(nodes) == 0 {
-		return foldMove{}, false
+		return sideMove{}, false
 	}
 	n := nodes[m.cursorIndex(nodes)]
 	ref := m.pins[n.pin].Ref()
+	folds := n.repo == "" && n.count > 0
 	switch {
-	case n.repo != "" && !expand:
-		return foldMove{help: "up", do: func(m *Model) { m.cursor = node{pin: n.pin} }}, true
-	case n.repo != "" || n.count == 0 || m.expanded[ref] == expand:
-		return foldMove{}, false
+	case right && folds && !m.expanded[ref]:
+		return sideMove{help: "expand", do: func(m *Model) { m.expanded[ref] = true }}, true
+	case right:
+		return sideMove{help: "list", do: func(m *Model) {
+			if n.pin != m.current || !sameRepo(n.repo, m.narrow) {
+				m.selectNode(n)
+			}
+			m.focus = focusList
+		}}, true
+	case n.repo != "":
+		return sideMove{help: "up", do: func(m *Model) { m.cursor = node{pin: n.pin} }}, true
+	case folds && m.expanded[ref]:
+		return sideMove{help: "collapse", do: func(m *Model) { m.expanded[ref] = false }}, true
 	}
-	return foldMove{do: func(m *Model) { m.expanded[ref] = expand }}, true
+	return sideMove{}, false
 }
-
-// fold handles l/→ (expand) and h/← on the sidebar cursor.
-func (m *Model) fold(expand bool) {
-	if f, ok := m.sidebarFold(expand); ok {
-		f.do(m)
-	}
-}
-
-// sidebarFoldKey is the fold key that acts on the sidebar cursor, if any.
-func (m Model) sidebarFoldKey() (key.Binding, bool) { return m.foldBinding(m.sidebarFold) }
 
 // sidebarLines are the sidebar's lines, truncated to width, and for each
 // line its index in nodes(), or -1 for headings and help text. A project

@@ -65,10 +65,10 @@ The bottom line shows the keys that act where the focus is; `?` lists them all.
 
 | Key | Action |
 |---|---|
-| `tab` | Move focus between the sidebar and the list |
 | `j`/`k` or `↓`/`↑` | Move the cursor or highlight |
-| `→`/`l`, `←`/`h` | Sidebar: expand or collapse the highlighted project; on a project repository, `←`/`h` moves up to its project. Issues list: expand or collapse the highlighted parent issue; on a sub-issue, `←`/`h` collapses its parent and moves the highlight to it |
-| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and the project's rows in Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items or is the project's only one), and move the focus to the list. List: focus the detail pane |
+| `→`/`l`, `←`/`h` | Fold what is highlighted, or with nothing to fold move the focus one pane inwards (`→`/`l`: sidebar, list, detail) or back out (`←`/`h`). Sidebar: `→`/`l` expands a collapsed project, and otherwise selects the highlighted project or project repository as `enter` does and moves to the list; `←`/`h` collapses an expanded project, and on a project repository moves up to its project. List: `→`/`l` expands a collapsed parent issue, and otherwise focuses the detail pane; `←`/`h` collapses an expanded parent issue, on a sub-issue collapses its parent and moves the highlight to it, and otherwise moves to the sidebar. Detail: `←`/`h` returns to the list. The footer names what each does where you are |
+| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and the project's rows in Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items or is the project's only one), and move the focus to the list. List: focus the detail pane. Detail: return to the list (`esc` too) |
+| `tab`, `shift+tab` | Next or previous tab (Issues, PRs, Today), wrapping around |
 | `1` `2` `3` | Issues, PRs, Today |
 | `m` | Switch between `mine` and `all` |
 | `/` | Filter the list; `esc` clears the filter |

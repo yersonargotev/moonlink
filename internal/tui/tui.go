@@ -5,7 +5,7 @@
 //
 // Layout: a sidebar tree of pinned projects (from config) grouped by owner,
 // each expandable into its project repositories (sidebar.go), and the tab
-// list. `tab` moves focus between them; the focused pane has a thick
+// list. l/→ and h/← move the focus between them (see below); the focused pane has a thick
 // border. Below 100 columns the sidebar shows only while focused, and below
 // 60x16 the screen says the terminal is too small (see layout.go). In the
 // list, enter focuses the highlighted item's detail pane, where j/k and
@@ -32,6 +32,10 @@
 // the highlighted item through app.System, and `s` to change its project
 // Status through a picker (see status.go). The Issues tab nests sub-issues
 // under their parent issue, and l/h expand and collapse parents (tree.go).
+//
+// l/→ and h/← fold what is under the cursor and, with nothing to fold,
+// move the focus one pane inwards (sidebar, list, detail) or back out
+// (Model.side); tab and shift+tab cycle the tabs.
 //
 // `y` copies links (copy.go): a menu for the highlighted item, or the
 // highlighted project's URL in the sidebar.
@@ -417,28 +421,23 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Help):
 		m.help.ShowAll = !m.help.ShowAll
 	case key.Matches(msg, m.keys.Issues):
-		m.tab = tabIssues
+		m.showTab(tabIssues)
 	case key.Matches(msg, m.keys.PRs):
-		m.tab = tabPRs
+		m.showTab(tabPRs)
 	case key.Matches(msg, m.keys.Today):
-		m.tab = tabToday
-	case key.Matches(msg, m.keys.Focus):
-		m.focus = focusList
-		if !inSidebar {
-			m.focus = focusSidebar
-		}
+		m.showTab(tabToday)
+	case key.Matches(msg, m.keys.NextTab):
+		m.showTab((m.tab + 1) % tab(len(tabs)))
+	case key.Matches(msg, m.keys.PrevTab):
+		m.showTab((m.tab + tab(len(tabs)) - 1) % tab(len(tabs)))
+	case key.Matches(msg, m.keys.Right):
+		m.moveSide(true)
+	case key.Matches(msg, m.keys.Left):
+		m.moveSide(false)
 	case inSidebar && key.Matches(msg, m.keys.Up):
 		m.moveCursor(-1)
 	case inSidebar && key.Matches(msg, m.keys.Down):
 		m.moveCursor(1)
-	case inSidebar && key.Matches(msg, m.keys.Expand):
-		m.fold(true)
-	case inSidebar && key.Matches(msg, m.keys.Collapse):
-		m.fold(false)
-	case m.focus == focusList && m.tab == tabIssues && key.Matches(msg, m.keys.Expand):
-		m.foldItem(true)
-	case m.focus == focusList && m.tab == tabIssues && key.Matches(msg, m.keys.Collapse):
-		m.foldItem(false)
 	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
 		m.selectNode(m.cursor)
 		m.focus = focusList
@@ -500,6 +499,15 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// showTab opens tab t. The detail belongs to the item it shows, so leaving
+// its tab returns the focus to the list.
+func (m *Model) showTab(t tab) {
+	if t != m.tab && m.focus == focusDetail {
+		m.focus = focusList
+	}
+	m.tab = t
 }
 
 // updateFilter sends keys to the filter input: esc clears it, enter keeps

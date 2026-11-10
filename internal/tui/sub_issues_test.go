@@ -44,10 +44,10 @@ func TestTheDetailNamesTheParentIssueAndSubIssueProgress(t *testing.T) {
 		name, keys        string
 		parent, subIssues string
 	}{
-		{"ParentWithProgressOutsideTheProject", "\t", "", "1/3"},
-		{"CrossRepositoryParent", "\tj", "acme/web#18 Login revamp", ""},
-		{"ParentAndSubIssues", "\tjj", "acme/web#18 Login revamp", "1/1"},
-		{"ParentOutsideTheProject", "\tjjjj", "acme/design#1", ""},
+		{"ParentWithProgressOutsideTheProject", "l", "", "1/3"},
+		{"CrossRepositoryParent", "lj", "acme/web#18 Login revamp", ""},
+		{"ParentAndSubIssues", "ljj", "acme/web#18 Login revamp", "1/1"},
+		{"ParentOutsideTheProject", "ljjjj", "acme/design#1", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startSubIssues(t, pinnedSystem(t, pinnedConfig))
@@ -77,7 +77,7 @@ func TestTheCachedSnapshotKeepsParentAndSubIssueProgress(t *testing.T) {
 	t.Cleanup(gh.HoldBoards())
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Login revamp")
-	press(tm, "\tjj")
+	press(tm, "ljj")
 	view := finalView(t, tm)
 	lines := detailLines(view)
 
@@ -105,7 +105,7 @@ func TestACacheWithoutSubIssueFieldsLoads(t *testing.T) {
 	t.Cleanup(gh.HoldBoards())
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Cached before sub-issues")
-	press(tm, "\t")
+	press(tm, "l")
 	lines := detailLines(finalView(t, tm))
 
 	if detailField(lines, "Parent") != "" || detailField(lines, "Sub-issues") != "" {
@@ -115,7 +115,7 @@ func TestACacheWithoutSubIssueFieldsLoads(t *testing.T) {
 
 func TestAPullRequestDetailHasNoParentOrSubIssues(t *testing.T) {
 	tm := startSubIssues(t, pinnedSystem(t, pinnedConfig))
-	press(tm, "2\t")
+	press(tm, "2l")
 	view := finalView(t, tm)
 	lines := detailLines(view)
 

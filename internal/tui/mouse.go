@@ -27,7 +27,7 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	x, y := mouse.X, mouse.Y-top // y is now relative to the panes
 	if mouse.Y < top {
 		if t, ok := tabAt(x); ok && isClick(msg) {
-			m.tab = t
+			m.showTab(t)
 		}
 		return m, nil
 	}
