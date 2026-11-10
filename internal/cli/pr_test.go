@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -42,11 +43,49 @@ func TestPRListAllShowsEveryPullRequestInProjectOrder(t *testing.T) {
 	}
 }
 
+// pr list also lists the project's related pull requests, after its own
+// and marked as not in the project; issue list and the mine scope work as
+// for any pull request.
+func TestPRListIncludesRelatedPullRequests(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	gh.SetBoard("github.com", "tok-acme", fake.RelatedPullsBoard("alice-acme"))
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+	type listed struct {
+		Key       string `json:"key"`
+		InProject bool   `json:"inProject"`
+	}
+	list := func(args ...string) []listed {
+		t.Helper()
+		code, out, errOut := runApp(t, a, append(args, "--project", "acme/12", "--json")...)
+		if code != 0 {
+			t.Fatalf("exit code %d, stderr %q", code, errOut)
+		}
+		var got []listed
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	mine := []listed{{"acme/web#21", true}, {"acme/web#22", true}, {"acme/api#19", true}, {"acme/web#40", false}}
+	if got := list("pr", "list"); !reflect.DeepEqual(got, mine) {
+		t.Errorf("mine = %+v, want %+v", got, mine)
+	}
+	if got := list("pr", "list", "--all"); len(got) != 7 || got[6] != (listed{"acme/api#41", false}) {
+		t.Errorf("all = %+v, want the 5 project pull requests then acme/web#40 and acme/api#41", got)
+	}
+	for _, it := range list("issue", "list", "--all") {
+		if !it.InProject || strings.HasSuffix(it.Key, "#40") {
+			t.Errorf("issue list has %+v", it)
+		}
+	}
+}
+
 // Issues and pull requests share one JSON schema: every key is always
 // present and no value is null except parent and subIssues, which are null
 // when there is none, so scripts can rely on it.
 func TestItemListJSONHasAStableSchema(t *testing.T) {
-	want := []string{"key", "kind", "repo", "number", "title", "state", "status", "project", "author",
+	want := []string{"key", "kind", "repo", "number", "title", "state", "status", "project", "inProject", "author",
 		"assignees", "branches", "pullRequests", "draft", "reviewDecision", "url", "parent", "subIssues"}
 	for _, cmd := range []string{"issue", "pr"} {
 		t.Run(cmd, func(t *testing.T) {

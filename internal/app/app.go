@@ -53,8 +53,9 @@ type GitHub interface {
 	// user login, that auth can read, including closed ones.
 	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
 	// Board fetches project owner/number with its Status field and every
-	// non-archived issue and pull request item, in project order. Draft
-	// issues and redacted items are left out.
+	// non-archived issue and pull request item, in project order, plus its
+	// related pull requests (Board.Related). Draft issues and redacted
+	// items are left out.
 	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
 	// Issue fetches issue repo#number ("<owner>/<name>") with the same
 	// fields as a Board item. Project fields (ID, Status) are left empty.
@@ -112,6 +113,11 @@ type Board struct {
 	Status  StatusField // zero when the project has no "Status" single-select field
 	Linked  []string    // linked repositories, "<owner>/<name>", sorted
 	Items   []Item
+	// Related are the related pull requests: not items of the project, but
+	// closing one of its issues or open in a repository of its items. They
+	// have no project fields (ID, Status); open ones come first, then the
+	// most recently updated.
+	Related []Item
 }
 
 // StatusField is a project's "Status" single-select field.
@@ -170,6 +176,10 @@ type Item struct {
 	MergedAt       time.Time        // zero unless merged
 	UpdatedAt      time.Time
 }
+
+// InProject reports whether i is an item of a project, not one of its
+// related pull requests (Board.Related) or an issue read on its own.
+func (i Item) InProject() bool { return i.ID != "" }
 
 // Key is the item's "<owner>/<repo>#<number>".
 func (i Item) Key() string { return fmt.Sprintf("%s#%d", i.Repo, i.Number) }

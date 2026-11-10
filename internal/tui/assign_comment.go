@@ -71,7 +71,7 @@ func (m Model) assigned(msg assignedMsg) Model {
 		m.showOutcome(fmt.Sprintf("%s is already assigned to %s", msg.key, msg.res.User))
 	default:
 		assignees := msg.res.Item.Assignees
-		m.editItem(msg.ref, msg.res.Item.ID, func(it *app.Item) { it.Assignees = assignees })
+		m.editItem(msg.ref, msg.res.Item.ContentID, func(it *app.Item) { it.Assignees = assignees })
 		m.showOutcome(fmt.Sprintf("Assigned %s to %s", msg.res.User, msg.key))
 	}
 	return m
@@ -88,21 +88,23 @@ func (m Model) commented(msg commentedMsg) Model {
 	m.composing = false
 	m.composer.Blur()
 	comments := msg.item.Comments
-	m.editItem(msg.ref, msg.item.ID, func(it *app.Item) { it.Comments = comments })
+	m.editItem(msg.ref, msg.item.ContentID, func(it *app.Item) { it.Comments = comments })
 	m.showOutcome(fmt.Sprintf("Commented on %s: %s", msg.item.Key(), msg.url))
 	return m
 }
 
-// editItem shows a succeeded mutation on the item with project item ID id
-// of project ref as a local edit, settled at once: it holds until a refresh
+// editItem shows a succeeded mutation on the item or related pull request
+// with content ID id of project ref as a local edit, settled at once: it holds until a refresh
 // started after now reflects it. set changes only the mutated fields, so it
 // composes with other edits of the same item (a pending status change).
 func (m *Model) editItem(ref, id string, set func(*app.Item)) {
 	e := m.addEdit(ref, func(b board.Board) board.Board {
-		b.Items = slices.Clone(b.Items)
-		for i := range b.Items {
-			if b.Items[i].ID == id {
-				set(&b.Items[i])
+		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
+		for _, items := range [][]app.Item{b.Items, b.Related} {
+			for i := range items {
+				if items[i].ContentID == id {
+					set(&items[i])
+				}
 			}
 		}
 		return b

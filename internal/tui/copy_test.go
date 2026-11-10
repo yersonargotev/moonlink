@@ -23,7 +23,7 @@ func TestYOpensTheCopyMenu(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
-			press(tm, "\r\t")
+			press(tm, "\r")
 			press(tm, tc.keys)
 			waitText(t, tm, "Reference")
 			ctrlCAndGolden(t, tm) // q is not a menu key
@@ -44,7 +44,7 @@ func TestCopyMenuKeysCopyTheirValue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, sys := startBoards(t)
-			press(tm, "\r\t")
+			press(tm, "\r")
 			press(tm, tc.keys)
 			waitText(t, tm, "Copied "+tc.want)
 			if got := sys.Copied(); !slices.Equal(got, []string{tc.want}) {
@@ -59,7 +59,7 @@ func TestCopyMenuKeysCopyTheirValue(t *testing.T) {
 // esc closes the menu without copying, and keys go back to the list.
 func TestEscClosesTheCopyMenu(t *testing.T) {
 	tm, sys := startBoards(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "y\x1bo")
 	waitText(t, tm, "Opened")
 	if got := sys.Copied(); len(got) != 0 {
@@ -101,7 +101,7 @@ func TestCopyFallsBackToOSC52(t *testing.T) {
 			tc.setup(sys)
 			tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(boardsGitHub())))
 			waitText(t, tm, "Updated 09:00")
-			press(tm, "\r\t")
+			press(tm, "\r")
 			press(tm, "yy")
 			var out []byte
 			teatest.WaitFor(t, tm.Output(), func(b []byte) bool {

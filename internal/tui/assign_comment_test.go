@@ -18,7 +18,7 @@ func waitStatus(t *testing.T, tm *teatest.TestModel, text string) {
 // acme/api#5 (assigned to bob) is the second row of the whole project.
 func TestAAssignsTheProfileUserToTheHighlightedIssue(t *testing.T) {
 	tm, _, gh := startBoardsGH(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "mja")
 	waitStatus(t, tm, "alice to acme/api#5") // not "Assigned": the renderer redraws only past "Assign"
 
@@ -30,7 +30,7 @@ func TestAAssignsTheProfileUserToTheHighlightedIssue(t *testing.T) {
 
 func TestAOnAnIssueAlreadyAssignedToMeIsANoOp(t *testing.T) {
 	tm, _, gh := startBoardsGH(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "a") // acme/web#18 is assigned to Alice
 	waitStatus(t, tm, "already assigned")
 
@@ -42,14 +42,14 @@ func TestAOnAnIssueAlreadyAssignedToMeIsANoOp(t *testing.T) {
 
 func TestCOpensAMultilineComposer(t *testing.T) {
 	tm, _ := startBoards(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "cOn it\rq soon")
 	ctrlCAndGolden(t, tm) // q is typed into the comment
 }
 
 func TestCtrlSSubmitsTheCommentAndTheDetailCountsIt(t *testing.T) {
 	tm, _, gh := startBoardsGH(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "cOn it\rsoon")
 	ctrlS(tm)
 	waitStatus(t, tm, "issuecomment-1") // the renderer only redraws what changed after "Commenting…"
@@ -62,7 +62,7 @@ func TestCtrlSSubmitsTheCommentAndTheDetailCountsIt(t *testing.T) {
 
 func TestEscCancelsTheComment(t *testing.T) {
 	tm, _, gh := startBoardsGH(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "cdraft\x1b")
 	ctrlS(tm) // no longer composing: ignored
 
@@ -74,7 +74,7 @@ func TestEscCancelsTheComment(t *testing.T) {
 
 func TestCtrlSOnABlankCommentKeepsTheComposer(t *testing.T) {
 	tm, _, gh := startBoardsGH(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "c \r")
 	ctrlS(tm)
 	waitStatus(t, tm, "comment is empty")

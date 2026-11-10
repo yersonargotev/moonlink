@@ -75,7 +75,7 @@ func TestWorstCaseTitleRendersAsPlainAlignedText(t *testing.T) {
 		for _, v := range views {
 			t.Run(mode.name+"/"+v.name, func(t *testing.T) {
 				tm := startWorstCase(t, mode.graphemes)
-				press(tm, "\r\t"+v.keys) // into the list first
+				press(tm, "\r"+v.keys) // enter moves into the list
 				if v.show != "" {
 					waitText(t, tm, v.show)
 				}

@@ -102,8 +102,11 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 	if m.focus == focusDetail {
 		keys = append(keys, hint(k.Clear, "back"), key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
 	}
-	if _, ok := m.highlighted(); ok {
-		keys = append(keys, hint(k.Status, "status"), k.Assign, k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"))
+	if r, ok := m.highlighted(); ok {
+		if r.Item.InProject() { // a related pull request has no Status
+			keys = append(keys, hint(k.Status, "status"))
+		}
+		keys = append(keys, k.Assign, k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"))
 	}
 	if m.focus == focusList {
 		keys = append(keys, k.Filter)

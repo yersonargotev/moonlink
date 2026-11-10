@@ -52,13 +52,15 @@ func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board
 
 // Query selects items for a view.
 type Query struct {
-	Kind app.ItemKind // "" selects issues and pull requests
+	Kind app.ItemKind // "" selects the project's issues and pull requests; KindPullRequest adds the related pull requests
 	All  bool         // the whole project instead of only the profile user's items
 	Text string       // case-insensitive substring of the key, title, status, or an assignee
 	Repo string       // "" or the project repository ("<owner>/<name>", any case) the items must belong to
 }
 
-// Select returns the items matching q, in project order.
+// Select returns the items matching q, in project order. A query for pull
+// requests also selects the related pull requests (app.Board.Related),
+// after the project's own.
 func (b Board) Select(q Query) []app.Item {
 	var out []app.Item
 	for _, it := range b.Items {
@@ -66,10 +68,18 @@ func (b Board) Select(q Query) []app.Item {
 			out = append(out, it)
 		}
 	}
+	if q.Kind == app.KindPullRequest {
+		for _, it := range b.Related {
+			if b.Selects(q, it) {
+				out = append(out, it)
+			}
+		}
+	}
 	return out
 }
 
-// Selects reports whether q selects it, one of b's items.
+// Selects reports whether q selects it, one of b's items or related pull
+// requests.
 func (b Board) Selects(q Query, it app.Item) bool {
 	return (q.Kind == "" || it.Kind == q.Kind) && (q.Repo == "" || strings.EqualFold(it.Repo, q.Repo)) &&
 		(q.All || Mine(it, b.Profile.User)) && matches(it, strings.ToLower(strings.TrimSpace(q.Text)))

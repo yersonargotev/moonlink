@@ -49,6 +49,21 @@ func RoadmapBoard(user string) app.Board {
 	}
 }
 
+// RelatedPullsBoard is RoadmapBoard with related pull requests, which are
+// not items of the project: acme/web#40, open and authored by user, and
+// acme/api#41, merged and someone else's.
+func RelatedPullsBoard(user string) app.Board {
+	b := RoadmapBoard(user)
+	b.Related = []app.Item{
+		{ContentID: "PR_40", Kind: app.KindPullRequest, Repo: "acme/web", Number: 40, Title: "Fix login cookie",
+			URL: "https://github.com/acme/web/pull/40", State: app.StateOpen, ReviewDecision: "REVIEW_REQUIRED",
+			Author: user, Branches: []string{"18-fix-login"}},
+		{ContentID: "PR_41", Kind: app.KindPullRequest, Repo: "acme/api", Number: 41, Title: "Audit log writer",
+			URL: "https://github.com/acme/api/pull/41", State: app.StateMerged, Author: "bob"},
+	}
+	return b
+}
+
 // SubIssuesBoard is project acme/12 as seen by user, with sub-issues across
 // repositories: acme/web#18 is the parent of acme/api#5 (a cross-repository
 // sub-issue), of acme/web#19, and of acme/web#99, which is not in the

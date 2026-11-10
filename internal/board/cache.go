@@ -25,6 +25,9 @@ type (
 		Status  cacheStatus  `json:"status"`
 		Items   []cacheItem  `json:"items"`
 		Profile cacheProfile `json:"profile"`
+		// Added after version 1 shipped: a cache without it decodes with
+		// no related pull requests.
+		Related []cacheItem `json:"related,omitempty"`
 	}
 	cacheProject struct {
 		ID     string `json:"id"`
@@ -134,22 +137,29 @@ func toCache(b Board) cacheBoard {
 		c.Status.Options = append(c.Status.Options, cacheOption{ID: o.ID, Name: o.Name})
 	}
 	for _, it := range b.Items {
-		ci := cacheItem{
-			ID: it.ID, ContentID: it.ContentID, Kind: string(it.Kind), Repo: it.Repo, Number: it.Number,
-			Title: it.Title, URL: it.URL, State: string(it.State), Draft: it.Draft, ReviewDecision: it.ReviewDecision,
-			Status: it.Status, StatusOptionID: it.StatusOptionID, Author: it.Author, Assignees: it.Assignees,
-			Comments: it.Comments, Branches: it.Branches, ClosedAt: it.ClosedAt, MergedAt: it.MergedAt, UpdatedAt: it.UpdatedAt,
-			SubIssues: cacheProgress{Completed: it.SubIssues.Completed, Total: it.SubIssues.Total},
-		}
-		if p := it.Parent; p != nil {
-			ci.Parent = &cacheIssueRef{Repo: p.Repo, Number: p.Number}
-		}
-		for _, pr := range it.PullRequests {
-			ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
-		}
-		c.Items = append(c.Items, ci)
+		c.Items = append(c.Items, toCacheItem(it))
+	}
+	for _, it := range b.Related {
+		c.Related = append(c.Related, toCacheItem(it))
 	}
 	return c
+}
+
+func toCacheItem(it app.Item) cacheItem {
+	ci := cacheItem{
+		ID: it.ID, ContentID: it.ContentID, Kind: string(it.Kind), Repo: it.Repo, Number: it.Number,
+		Title: it.Title, URL: it.URL, State: string(it.State), Draft: it.Draft, ReviewDecision: it.ReviewDecision,
+		Status: it.Status, StatusOptionID: it.StatusOptionID, Author: it.Author, Assignees: it.Assignees,
+		Comments: it.Comments, Branches: it.Branches, ClosedAt: it.ClosedAt, MergedAt: it.MergedAt, UpdatedAt: it.UpdatedAt,
+		SubIssues: cacheProgress{Completed: it.SubIssues.Completed, Total: it.SubIssues.Total},
+	}
+	if p := it.Parent; p != nil {
+		ci.Parent = &cacheIssueRef{Repo: p.Repo, Number: p.Number}
+	}
+	for _, pr := range it.PullRequests {
+		ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
+	}
+	return ci
 }
 
 func (c cacheBoard) board() Board {
@@ -165,20 +175,27 @@ func (c cacheBoard) board() Board {
 		b.Status.Options = append(b.Status.Options, app.StatusOption{ID: o.ID, Name: o.Name})
 	}
 	for _, ci := range c.Items {
-		it := app.Item{
-			ID: ci.ID, ContentID: ci.ContentID, Kind: app.ItemKind(ci.Kind), Repo: ci.Repo, Number: ci.Number,
-			Title: ci.Title, URL: ci.URL, State: app.ItemState(ci.State), Draft: ci.Draft, ReviewDecision: ci.ReviewDecision,
-			Status: ci.Status, StatusOptionID: ci.StatusOptionID, Author: ci.Author, Assignees: ci.Assignees,
-			Comments: ci.Comments, Branches: ci.Branches, ClosedAt: ci.ClosedAt, MergedAt: ci.MergedAt, UpdatedAt: ci.UpdatedAt,
-			SubIssues: app.SubIssueProgress{Completed: ci.SubIssues.Completed, Total: ci.SubIssues.Total},
-		}
-		if p := ci.Parent; p != nil {
-			it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
-		}
-		for _, pr := range ci.PullRequests {
-			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
-		}
-		b.Items = append(b.Items, it)
+		b.Items = append(b.Items, ci.item())
+	}
+	for _, ci := range c.Related {
+		b.Related = append(b.Related, ci.item())
 	}
 	return b
+}
+
+func (ci cacheItem) item() app.Item {
+	it := app.Item{
+		ID: ci.ID, ContentID: ci.ContentID, Kind: app.ItemKind(ci.Kind), Repo: ci.Repo, Number: ci.Number,
+		Title: ci.Title, URL: ci.URL, State: app.ItemState(ci.State), Draft: ci.Draft, ReviewDecision: ci.ReviewDecision,
+		Status: ci.Status, StatusOptionID: ci.StatusOptionID, Author: ci.Author, Assignees: ci.Assignees,
+		Comments: ci.Comments, Branches: ci.Branches, ClosedAt: ci.ClosedAt, MergedAt: ci.MergedAt, UpdatedAt: ci.UpdatedAt,
+		SubIssues: app.SubIssueProgress{Completed: ci.SubIssues.Completed, Total: ci.SubIssues.Total},
+	}
+	if p := ci.Parent; p != nil {
+		it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
+	}
+	for _, pr := range ci.PullRequests {
+		it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
+	}
+	return it
 }

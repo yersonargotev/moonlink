@@ -268,7 +268,7 @@ func TestSlashFiltersLiveAndEscClears(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
-			press(tm, "\r\t")
+			press(tm, "\r")
 			press(tm, tc.keys)
 			ctrlCAndGolden(t, tm)
 		})
@@ -283,7 +283,7 @@ func TestJKMoveTheHighlightAndTheDetailFollows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
-			press(tm, "\r\t")
+			press(tm, "\r")
 			press(tm, tc.keys)
 			quitAndGolden(t, tm)
 		})
@@ -292,7 +292,7 @@ func TestJKMoveTheHighlightAndTheDetailFollows(t *testing.T) {
 
 func TestOOpensTheHighlightedItemThroughTheSystemPort(t *testing.T) {
 	tm, sys := startBoards(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "mjo")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("Opened")) },
 		teatest.WithDuration(2*time.Second))
@@ -329,7 +329,7 @@ func TestItemListJSONMatchesTheItemTabs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, sys := startBoards(t)
 			press(tm, "\r")
-			press(tm, tc.keys)
+			press(tm, tc.keys+"\t") // back to the sidebar, so the list has the thin border parsed below
 			tm.Type("q")
 			view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
 

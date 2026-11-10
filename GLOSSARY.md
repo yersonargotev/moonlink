@@ -20,6 +20,10 @@ _Avoid_: Filter, view, mode
 An issue or pull request in a project.
 _Avoid_: Card, ticket, task
 
+**Related pull request**:
+A pull request that is not an item of a project but closes one of its issues or is open in one of its project repositories; the PRs views list it after the project's own, without a project Status.
+_Avoid_: Linked PR (that is only the closing kind), external PR
+
 **Item reference**:
 The short form `<owner>/<repo>#<number>` that names one item, which GitHub links automatically in comments.
 _Avoid_: Ref, key, ID

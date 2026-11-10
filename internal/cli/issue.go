@@ -167,6 +167,7 @@ type listedItem struct {
 	State          string   `json:"state"`
 	Status         string   `json:"status"`
 	Project        string   `json:"project"`
+	InProject      bool     `json:"inProject"` // false for a related pull request, which has no Status
 	Author         string   `json:"author"`
 	Assignees      []string `json:"assignees"`
 	Branches       []string `json:"branches"`
@@ -203,7 +204,7 @@ func toListed(b board.Board, it app.Item) listedItem {
 	}
 	l := listedItem{
 		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-		State: string(it.State), Status: it.Status, Project: b.Ref(), Author: it.Author,
+		State: string(it.State), Status: it.Status, Project: b.Ref(), InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
 	}

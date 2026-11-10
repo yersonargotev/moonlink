@@ -73,7 +73,7 @@ func TestASubIssueWhoseParentIsNotMineIsARootWithAHint(t *testing.T) {
 // so #5 is a root with the hint.
 func TestASubIssueWhoseParentIsNarrowedOutIsARootWithAHint(t *testing.T) {
 	tm := startIssueTree(t)
-	press(tm, "j\r\t") // the sidebar's acme/api
+	press(tm, "j\r") // the sidebar's acme/api
 	requireLines(t, finalView(t, tm), "#5     ↳ #18 Rate limit login")
 }
 

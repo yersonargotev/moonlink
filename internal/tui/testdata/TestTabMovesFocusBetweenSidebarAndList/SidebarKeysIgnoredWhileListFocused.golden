@@ -1,24 +1,24 @@
  [ Issues ]  PRs    Today                                                                           
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
-┃ Projects                 ┃│ Issues · acme/12 Roadmap › acme/api                       [mine 1/2] │
-┃ acme                     ┃│ › #2  Login audit log                                           Done │
-┃  ●▾ Roadmap #12          ┃│                                                                      │
-┃ ›●    api              4 ┃│                                                                      │
-┃       web              5 ┃│                                                                      │
-┃     Platform with a tit… ┃│                                                                      │
-┃ alice                    ┃│                                                                      │
-┃     Reading list #4      ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
-┃                          ┃╭──────────────────────────────────────────────────────────────────────╮
-┃                          ┃│ Login audit log                                                      │
-┃                          ┃│ acme/api#2 · closed · Done · 0 comments                              │
-┃                          ┃│ Project    acme/12 Roadmap                                           │
-┃                          ┃│ Repo       acme/api                                                  │
-┃                          ┃│ Assignees  alice                                                     │
-┃                          ┃│ Branch     —                                                         │
-┃                          ┃│ PRs        —                                                         │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ Issues · acme/12 Roadmap › acme/api                       [mine 1/2] ┃
+│ acme                     │┃ › #2  Login audit log                                           Done ┃
+│  ●▾ Roadmap #12          │┃                                                                      ┃
+│ ›●    api              4 │┃                                                                      ┃
+│       web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Login audit log                                                      │
+│                          ││ acme/api#2 · closed · Done · 0 comments                              │
+│                          ││ Project    acme/12 Roadmap                                           │
+│                          ││ Repo       acme/api                                                  │
+│                          ││ Assignees  alice                                                     │
+│                          ││ Branch     —                                                         │
+│                          ││ PRs        —                                                         │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
 Updated 09:00                                                                                       
-enter narrow to repo • ←/h up • y copy repo link • L link repos • n new issue • ? more • q quit     
+s status • a assign me • c comment • o open • y copy • / filter • m mine/all • ? more • q quit      

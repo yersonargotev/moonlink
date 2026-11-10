@@ -83,10 +83,10 @@ func TestSidebarArrowKeysAreTheSameAsHL(t *testing.T) {
 
 func TestEnterOnAProjectRepositoryNarrowsTheLists(t *testing.T) {
 	for _, tc := range []struct{ name, keys string }{
-		{"Issues", "jj\rm"},          // acme/web, whole project
-		{"PRs", "jj\r2m"},            // acme/web pull requests
-		{"Today", "jj\r3m"},          // acme/web items of the whole project
-		{"Filter", "jj\rm\t/dark\r"}, // stacks with the text filter
+		{"Issues", "jj\rm"},        // acme/web, whole project
+		{"PRs", "jj\r2m"},          // acme/web pull requests
+		{"Today", "jj\r3m"},        // acme/web items of the whole project
+		{"Filter", "jj\rm/dark\r"}, // stacks with the text filter
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startTree(t)
@@ -111,7 +111,7 @@ func TestEnterOnAnotherProjectsRepositorySelectsThatProjectNarrowed(t *testing.T
 
 func TestEnterOnTheProjectClearsTheNarrowing(t *testing.T) {
 	tm := startTree(t)
-	press(tm, "jj\rkk\rm")
+	press(tm, "jj\r\tkk\rm") // narrow, back to the sidebar, the project
 	view := finalView(t, tm)
 	if !strings.Contains(view, "Issues · acme/12 Roadmap ") || strings.Contains(view, "Roadmap ›") {
 		t.Errorf("header should name the whole project:\n%s", view)
@@ -180,7 +180,7 @@ func TestSidebarTreeFitsAtTheSmallestWidth(t *testing.T) {
 // repository is truncated, never dropped from the heading.
 func TestTheNarrowingStaysInANarrowHeading(t *testing.T) {
 	tm := startTree(t)
-	press(tm, "jjjlj\rm\t") // acme/3 › acme/platform-infrastructure-…, list focused
+	press(tm, "jjjlj\rm") // acme/3 › acme/platform-infrastructure-…, list focused
 	tm.Send(tea.WindowSizeMsg{Width: 60, Height: 16})
 	view := finalView(t, tm)
 	if !strings.Contains(view, "┃ › acme/platform-infrastructure-terraform-modu… [all 1/1] ┃") {

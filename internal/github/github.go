@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -239,23 +240,27 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
                 assignees(first: 20) { nodes { login } }
                 comments { totalCount }
                 linkedBranches(first: 5) { nodes { ref { name } } }
-                closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+                closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
                 parent { number repository { nameWithOwner } }
                 subIssuesSummary { total completed }
               }
-              ... on PullRequest {
-                id number title url state isDraft mergedAt closedAt updatedAt headRefName reviewDecision
-                repository { nameWithOwner }
-                author { login }
-                assignees(first: 20) { nodes { login } }
-                comments { totalCount }
-              }
+              ...pull
             }
           }
         }
       }
     }
   }
+}` + pullFragment
+
+// pullFragment is the pull request fields an Item carries.
+const pullFragment = `
+fragment pull on PullRequest {
+  __typename id number title url state isDraft mergedAt closedAt updatedAt headRefName reviewDecision
+  repository { nameWithOwner }
+  author { login }
+  assignees(first: 20) { nodes { login } }
+  comments { totalCount }
 }`
 
 type boardResponse struct {
@@ -311,28 +316,24 @@ type boardContent struct {
 	LinkedBranches struct {
 		Nodes []struct{ Ref *struct{ Name string } }
 	}
-	ClosedByPullRequestsReferences struct {
-		Nodes []struct {
-			Number     int
-			URL        string
-			Repository struct{ NameWithOwner string }
-		}
-	}
-	Parent *struct {
+	ClosedByPullRequestsReferences struct{ Nodes []boardContent }
+	Parent                         *struct {
 		Number     int
 		Repository struct{ NameWithOwner string }
 	}
 	SubIssuesSummary struct{ Total, Completed int }
 }
 
-// Board pages through the project's items. Project fields repeat on every
-// page; the first page's are kept.
+// Board pages through the project's items, then adds the related pull
+// requests (see related). Project fields repeat on every page; the first
+// page's are kept.
 func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
 		return app.Board{}, err
 	}
 	var b app.Board
+	var closing []app.Item // pull requests that close the project's issues
 	vars := map[string]any{"login": owner, "number": number, "after": nil}
 	for page := 0; ; page++ {
 		var resp boardResponse
@@ -367,12 +368,101 @@ func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number 
 				it.Status, it.StatusOptionID = n.Status.Name, n.Status.OptionID
 			}
 			b.Items = append(b.Items, it)
+			for i := range n.Content.ClosedByPullRequestsReferences.Nodes {
+				if pr, ok := toItem(&n.Content.ClosedByPullRequestsReferences.Nodes[i]); ok {
+					closing = append(closing, pr)
+				}
+			}
 		}
 		if !p.Items.PageInfo.HasNextPage {
-			return b, nil
+			break
 		}
 		vars["after"] = p.Items.PageInfo.EndCursor
 	}
+	open, err := c.openPulls(ctx, gql, b.Items)
+	if err != nil {
+		return app.Board{}, err
+	}
+	b.Related = related(b.Items, append(closing, open...))
+	return b, nil
+}
+
+// related are the pulls that are not among items, each once: open ones
+// first, then the most recently updated.
+func related(items, pulls []app.Item) []app.Item {
+	seen := map[string]bool{}
+	for _, it := range items {
+		seen[it.ContentID] = true
+	}
+	var out []app.Item
+	for _, pr := range pulls {
+		if !seen[pr.ContentID] {
+			seen[pr.ContentID] = true
+			out = append(out, pr)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y app.Item) int {
+		if xo, yo := x.State == app.StateOpen, y.State == app.StateOpen; xo != yo {
+			if xo {
+				return -1
+			}
+			return 1
+		}
+		return y.UpdatedAt.Compare(x.UpdatedAt)
+	})
+	return out
+}
+
+const (
+	openPullsPerRepo  = 50 // most recently updated open pull requests read per repository
+	openPullsPerQuery = 20 // repositories per request
+)
+
+// openPulls reads the open pull requests of the repositories of items, the
+// most recently updated openPullsPerRepo of each. A repository the token
+// cannot read contributes none.
+func (c *Client) openPulls(ctx context.Context, gql *api.GraphQLClient, items []app.Item) ([]app.Item, error) {
+	var repos []string
+	for _, it := range items {
+		if !slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, it.Repo) }) {
+			repos = append(repos, it.Repo)
+		}
+	}
+	var out []app.Item
+	for chunk := range slices.Chunk(repos, openPullsPerQuery) {
+		var params, fields []string
+		vars := map[string]any{}
+		for i, repo := range chunk {
+			owner, name, _ := strings.Cut(repo, "/")
+			vars[fmt.Sprintf("o%d", i)], vars[fmt.Sprintf("n%d", i)] = owner, name
+			params = append(params, fmt.Sprintf("$o%d: String!, $n%d: String!", i, i))
+			fields = append(fields, fmt.Sprintf(
+				"r%d: repository(owner: $o%d, name: $n%d) { pullRequests(states: OPEN, first: %d, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...pull } } }",
+				i, i, i, openPullsPerRepo))
+		}
+		query := "query(" + strings.Join(params, ", ") + ") {\n  " + strings.Join(fields, "\n  ") + "\n}" + pullFragment
+		var resp map[string]*struct {
+			PullRequests struct{ Nodes []boardContent }
+		}
+		// A repository that is gone or unreadable is an error next to the
+		// other repositories' data, which is kept.
+		var gqlErr *api.GraphQLError
+		if err := gql.DoWithContext(ctx, query, vars, &resp); err != nil && !errors.As(err, &gqlErr) {
+			return nil, err
+		}
+		for i := range chunk {
+			r := resp[fmt.Sprintf("r%d", i)]
+			if r == nil {
+				continue
+			}
+			for j := range r.PullRequests.Nodes {
+				if pr, ok := toItem(&r.PullRequests.Nodes[j]); ok {
+					out = append(out, pr)
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // toItem converts issue or pull request content; anything else (draft
@@ -425,12 +515,12 @@ const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
       assignees(first: 20) { nodes { login } }
       comments { totalCount }
       linkedBranches(first: 5) { nodes { ref { name } } }
-      closedByPullRequestsReferences(first: 5) { nodes { number url repository { nameWithOwner } } }
+      closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
       parent { number repository { nameWithOwner } }
       subIssuesSummary { total completed }
     }
   }
-}`
+}` + pullFragment
 
 // Issue reads one issue with the fields a Board item carries.
 func (c *Client) Issue(ctx context.Context, auth app.Auth, repo string, number int) (app.Item, error) {

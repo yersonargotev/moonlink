@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/exp/teatest/v2"
+
+	"github.com/moonlink-cli/moonlink/internal/fake"
 )
 
 func TestPRsTabListsPullRequestsAuthoredByOrAssignedToMeWithDetail(t *testing.T) {
@@ -30,7 +32,7 @@ func TestPRsTabKeymapMatchesIssues(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm, _ := startBoards(t)
-			press(tm, "\r\t")
+			press(tm, "\r")
 			press(tm, "2"+tc.keys)
 			quitAndGolden(t, tm)
 		})
@@ -39,7 +41,7 @@ func TestPRsTabKeymapMatchesIssues(t *testing.T) {
 
 func TestOOpensTheHighlightedPullRequest(t *testing.T) {
 	tm, sys := startBoards(t)
-	press(tm, "\r\t")
+	press(tm, "\r")
 	press(tm, "2jo")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte("Opened")) },
 		teatest.WithDuration(2*time.Second))
@@ -81,4 +83,79 @@ func TestPRStatesHaveDistinctStyles(t *testing.T) {
 			}
 		}
 	}
+}
+
+// startRelated starts the TUI on fake.RelatedPullsBoard, on the PRs tab
+// with the list focused.
+func startRelated(t *testing.T, sys *fake.System) *teatest.TestModel {
+	t.Helper()
+	gh := boardsGitHub()
+	gh.SetBoard("github.com", "tok-alice", fake.RelatedPullsBoard("alice"))
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, "Updated 09:00")
+	press(tm, "\r2")
+	return tm
+}
+
+// The PRs tab lists the related pull requests after the project's own:
+// they count in the heading, follow the mine scope, and their detail says
+// they are not in the project. Today and the Issues tab leave them out.
+func TestThePRsTabListsRelatedPullRequests(t *testing.T) {
+	t.Run("Mine", func(t *testing.T) {
+		tm := startRelated(t, pinnedSystem(t, pinnedConfig))
+		press(tm, "jjj") // acme/web#40, alice's, after the three project pull requests of hers
+		view := finalView(t, tm)
+		requireLines(t, view, "[mine 4/7]", "› #40  Fix login cookie", "acme/web#40 · open · review · not in project · 0 comments")
+		if strings.Contains(view, "Audit log writer") {
+			t.Errorf("bob's related pull request shows in the mine scope:\n%s", view)
+		}
+	})
+	t.Run("All", func(t *testing.T) {
+		tm := startRelated(t, pinnedSystem(t, pinnedConfig))
+		press(tm, "m")
+		requireLines(t, finalView(t, tm), "[all 7/7]", "#40  Fix login cookie", "#41  Audit log writer")
+	})
+	t.Run("NotInTodayOrIssues", func(t *testing.T) {
+		tm := startRelated(t, pinnedSystem(t, pinnedConfig))
+		press(tm, "m3")
+		today := finalView(t, tm)
+		tm = startRelated(t, pinnedSystem(t, pinnedConfig))
+		press(tm, "m1")
+		for _, view := range []string{today, finalView(t, tm)} {
+			if strings.Contains(view, "Fix login cookie") || strings.Contains(view, "Audit log writer") {
+				t.Errorf("a related pull request shows outside the PRs tab:\n%s", view)
+			}
+		}
+	})
+}
+
+// A related pull request has no project Status: s says so instead of
+// opening the picker, and the footer does not offer it. a still assigns.
+func TestARelatedPullRequestHasNoStatusButCanBeAssigned(t *testing.T) {
+	tm := startRelated(t, pinnedSystem(t, pinnedConfig))
+	press(tm, "jjjs")
+	waitText(t, tm, "acme/web#40 is not in project acme/12")
+	press(tm, "a")
+	waitText(t, tm, "Assigned alice to acme/web#40")
+	view := finalView(t, tm)
+	if strings.Contains(view, "Set status") || strings.Contains(view, "s status") {
+		t.Errorf("a related pull request offers a Status:\n%s", view)
+	}
+	requireLines(t, view, "Assignees  alice")
+}
+
+// The cached snapshot carries the related pull requests, so the next launch
+// shows them before GitHub answers.
+func TestTheCachedSnapshotKeepsRelatedPullRequests(t *testing.T) {
+	sys := pinnedSystem(t, pinnedConfig)
+	first := startRelated(t, sys) // its startup refresh writes the cache
+	first.Type("q")
+	first.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
+
+	gh := fake.NewGitHub()
+	t.Cleanup(gh.HoldBoards())
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, "Fix login")
+	press(tm, "2")
+	requireLines(t, finalView(t, tm), "[mine 4/7]", "#40  Fix login cookie")
 }

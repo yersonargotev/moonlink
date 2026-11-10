@@ -164,7 +164,7 @@ func TestTheDetailScrollResets(t *testing.T) {
 	})
 	t.Run("OnAnotherProject", func(t *testing.T) {
 		tm, _ := startLong(t)
-		press(tm, "\t\rjj\tj\r\t") // scroll #40 in Roadmap, then Platform's #40
+		press(tm, "\t\rjj\tj\r") // scroll #40 in Roadmap, then Platform's #40
 		quitAndGolden(t, tm)
 	})
 	t.Run("NotOnARefreshOfTheSameItem", func(t *testing.T) {
