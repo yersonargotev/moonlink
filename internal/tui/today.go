@@ -106,9 +106,6 @@ func todayRows(rows []today.Row, sel, width int) []string {
 			line += "  " + marker
 		}
 		line = ansi.Truncate(strings.TrimRight(line, " "), width, "…")
-		if i == sel {
-			line = selectedRow.Render(line)
-		}
 		out = append(out, line)
 	}
 	return out

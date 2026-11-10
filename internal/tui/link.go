@@ -49,7 +49,7 @@ func (m Model) openLinkPicker() (tea.Model, tea.Cmd) {
 		m.showOutcome("Select a project first")
 		return m, nil
 	}
-	p := &linkPicker{board: *m.board, loading: true, filter: textinput.New()}
+	p := &linkPicker{board: *m.board, loading: true, filter: newTextInput()}
 	p.filter.Prompt = "/ "
 	p.filter.Placeholder = "filter repositories"
 	m.linking = p
@@ -215,7 +215,7 @@ func (m Model) viewLinkPicker(width, height int) string {
 			name := m.text(shown[i])
 			line := "  " + name
 			if i == p.cursor {
-				line = selectedRow.Render("› " + name)
+				line = activeRow.Render("› " + name)
 			}
 			if b.IsLinked(shown[i]) {
 				line += muted.Render(" (linked)")

@@ -2,7 +2,7 @@
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
 ┃ Projects                 ┃│ Today · since Sun Jan 4                                   [mine 4/5] │
 ┃ acme                     ┃│ Error: load alice/4 (profile work): fake: project alice/4 not found… │
-┃ ›●▾ Roadmap #12          ┃│ In progress (1)                                                      │
+┃ › ▾ Roadmap #12          ┃│ In progress (1)                                                      │
 ┃       api              4 ┃│ › acme/web#18  Fix login                                 In Progress │
 ┃       web              2 ┃│ Up next (1)                                                          │
 ┃ alice                    ┃│   acme/api#5   Rate limit search                         Todo        │

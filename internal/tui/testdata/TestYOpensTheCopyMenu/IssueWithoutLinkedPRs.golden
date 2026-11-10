@@ -1,24 +1,24 @@
  [ Issues ]  PRs    Today                                                                           
-╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 2/4] ┃
-│ acme                     │┃   #18  Fix login                               acme/web  In Progress ┃
-│ ›●▾ Roadmap #12          │┃ › #2   Login audit log                         acme/api  Done        ┃
-│       api              4 │┃                                                                      ┃
-│       web              5 │┃                                                                      ┃
-│     Platform with a tit… │┃                                                                      ┃
-│ alice                    │┃                                                                      ┃
-│     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│                          │╭──────────────────────────────────────────────────────────────────────╮
-│                          ││ Copy · acme/api#2 Login audit log                                esc │
-│                          ││ y  URL       https://github.com/acme/api/issues/2                    │
-│                          ││ #  Reference acme/api#2                                              │
-│                          ││ r  Repo      https://github.com/acme/api                             │
-│                          ││ p  Project   https://github.com/orgs/acme/projects/12                │
+╭──────────────────────────╮╭──────────────────────────────────────────────────────────────────────╮
+│ Projects                 ││ Issues · acme/12 Roadmap                                  [mine 2/4] │
+│ acme                     ││   #18  Fix login                               acme/web  In Progress │
+│ › ▾ Roadmap #12          ││ › #2   Login audit log                         acme/api  Done        │
+│       api              4 ││                                                                      │
+│       web              5 ││                                                                      │
+│     Platform with a tit… ││                                                                      │
+│ alice                    ││                                                                      │
+│     Reading list #4      ││                                                                      │
 │                          ││                                                                      │
 │                          ││                                                                      │
-╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+│                          │╰──────────────────────────────────────────────────────────────────────╯
+│                          │┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│                          │┃ Copy · acme/api#2 Login audit log                                esc ┃
+│                          │┃ y  URL       https://github.com/acme/api/issues/2                    ┃
+│                          │┃ #  Reference acme/api#2                                              ┃
+│                          │┃ r  Repo      https://github.com/acme/api                             ┃
+│                          │┃ p  Project   https://github.com/orgs/acme/projects/12                ┃
+│                          │┃                                                                      ┃
+│                          │┃                                                                      ┃
+╰──────────────────────────╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 Updated 09:00                                                                                       
                                                                                                     

@@ -103,7 +103,7 @@ func TestTheNarrowingIsDroppedWhenItsRepositoryHasNoItems(t *testing.T) {
 	if strings.Contains(view, "Roadmap ›") || !strings.Contains(view, "Rate limit search") {
 		t.Errorf("the lists should show the whole project again:\n%s", view)
 	}
-	if !strings.Contains(view, "›●▾ Roadmap #12") || strings.Contains(view, " web ") {
+	if !strings.Contains(view, "› ▾ Roadmap #12") || strings.Contains(view, " web ") {
 		t.Errorf("cursor should be on the current project, without acme/web:\n%s", view)
 	}
 }
@@ -126,7 +126,7 @@ func TestTheNarrowingIsDroppedWhenItsRepositoryIsTheOnlyOne(t *testing.T) {
 	if strings.Contains(view, "Roadmap ›") {
 		t.Errorf("the narrowing should be dropped:\n%s", view)
 	}
-	if !strings.Contains(view, "›●  Roadmap #12") || strings.Contains(view, " web ") {
+	if !strings.Contains(view, "›   Roadmap #12") || strings.Contains(view, " web ") {
 		t.Errorf("cursor should be on the current project, without children:\n%s", view)
 	}
 }
@@ -153,7 +153,7 @@ func TestTheNarrowingFollowsARepositorySpelledInAnotherCase(t *testing.T) {
 	if !strings.Contains(view, "Roadmap › acme/web") || strings.Contains(view, "Rate limit search") {
 		t.Errorf("the refresh should keep the narrowing:\n%s", view)
 	}
-	if !strings.Contains(view, "›●    Web ") {
+	if !strings.Contains(view, "›     Web ") {
 		t.Errorf("the cursor and the narrowing mark should stay on the repository:\n%s", view)
 	}
 }

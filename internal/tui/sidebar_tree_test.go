@@ -76,7 +76,7 @@ func TestSidebarArrowKeysAreTheSameAsHL(t *testing.T) {
 	press(tm, "kkk")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyLeft}) // collapse Roadmap
 	view := finalView(t, tm)
-	for _, want := range []string{"›●▸ Roadmap #12", "  ▾ Platform with a tit…", "      platform-infras… 1", "      bob/tools        1"} {
+	for _, want := range []string{"› ▸ Roadmap #12", "  ▾ Platform with a tit…", "      platform-infras… 1", "      bob/tools        1"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("sidebar lacks %q:\n%s", want, view)
 		}
@@ -127,7 +127,7 @@ func TestEnterOnACollapsedProjectExpandsIt(t *testing.T) {
 	tm := startTree(t)
 	press(tm, "jjj\r")
 	view := finalView(t, tm)
-	if !strings.Contains(view, "›●▾ Platform") || !strings.Contains(view, "bob/tools") {
+	if !strings.Contains(view, "› ▾ Platform") || !strings.Contains(view, "bob/tools") {
 		t.Errorf("Platform should be current and expanded:\n%s", view)
 	}
 }

@@ -246,7 +246,7 @@ func TestStartSelectsTheFirstPinnedProject(t *testing.T) {
 	tm := startPinned(t)
 	tm.Type("q")
 	view := ansi.Strip(tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content)
-	if !strings.Contains(view, "Issues · acme/12 Roadmap") || !strings.Contains(view, "●▾ Roadmap #12") {
+	if !strings.Contains(view, "Issues · acme/12 Roadmap") || !strings.Contains(view, " ▾ Roadmap #12") {
 		t.Errorf("acme/12 should be the current project:\n%s", view)
 	}
 }

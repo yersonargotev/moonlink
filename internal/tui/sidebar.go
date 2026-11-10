@@ -20,9 +20,9 @@ import (
 // j/k move the cursor (›) over projects and project repositories; l/→
 // expands the highlighted project and h/← collapses it, or on a project
 // repository climbs to its project. enter (or a click) on a project makes
-// it current (●), expands it, and clears the narrowing; on a project
+// it current, expands it, and clears the narrowing; on a project
 // repository it makes that project current narrowed to the repository
-// (also ●), so Issues and PRs show only that repository's items
+// so Issues and PRs show only that repository's items
 // (Model.query), as do the project's rows in Today (other projects' rows
 // stay whole), and the list heading reads "<project> › <repo>". The
 // narrowing outlives refreshes until its repository has no items left or
@@ -204,12 +204,13 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 
 // sidebarLines are the sidebar's lines, truncated to width, and for each
 // line its index in nodes(), or -1 for headings and help text. A project
-// line is the cursor mark, the current mark, the fold marker (▾ expanded,
+// line is the cursor mark, the fold marker (▾ expanded,
 // ▸ collapsed, blank without children), then "<title> #<number>". A
-// project repository line is the cursor mark, the narrowing mark, a
+// project repository line is the cursor mark, a
 // four-cell indent (two past the project's title), then the repository
 // (without its owner when that is the project's owner, whose heading is
-// above) with its item count right-aligned.
+// above) with its item count right-aligned. A background marks the current
+// project and narrowed repository, with blue for the focused cursor.
 func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 	add := func(s string, n int) {
 		lines = append(lines, s)
@@ -228,18 +229,16 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			add(l, -1)
 		}
 	}
-	marks := func(n node) []rune {
-		mark := []rune("  ")
-		if n.is(m.cursor) {
-			mark[0] = '›'
-		}
-		if n.pin == m.current && (n.repo == "" || sameRepo(n.repo, m.narrow)) {
-			mark[1] = '●'
-		}
-		return mark
-	}
-	for i, n := range m.nodes() {
+	nodes := m.nodes()
+	cursor := m.cursorIndex(nodes)
+	sidebarFocused := m.visibleFocus() == focusSidebar
+	for i, n := range nodes {
 		p := m.pins[n.pin]
+		prefix := "  "
+		if i == cursor {
+			prefix = "› "
+		}
+		var line string
 		if n.repo == "" {
 			if n.pin == 0 || !strings.EqualFold(p.Owner, m.pins[n.pin-1].Owner) {
 				add(heading.Render(m.text(p.Owner)), -1)
@@ -252,15 +251,24 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 				}
 			}
 			label := strings.TrimSpace(fmt.Sprintf("%s #%d", m.text(p.Title), p.Number))
-			add(ansi.Truncate(string(marks(n))+string(fold)+" "+label, width, "…"), i)
-			continue
+			line = ansi.Truncate(prefix+string(fold)+" "+label, width, "…")
+		} else {
+			name := n.repo
+			if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
+				name = rest // the owner heading above already names it
+			}
+			const indent = "    "
+			tail := fmt.Sprintf(" %d", n.count)
+			line = prefix + indent + pad(m.text(name), max(width-2-len(indent)-len(tail), 1)) + tail
 		}
-		name := n.repo
-		if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
-			name = rest // the owner heading above already names it
+		current := n.pin == m.current && (n.repo == "" || sameRepo(n.repo, m.narrow))
+		switch {
+		case i == cursor && sidebarFocused:
+			line = activeRow.Bold(current).Width(width).Render(line)
+		case current:
+			line = selectedRow.Bold(true).Width(width).Render(line)
 		}
-		prefix, tail := string(marks(n))+"    ", fmt.Sprintf(" %d", n.count)
-		add(prefix+pad(m.text(name), max(width-len([]rune(prefix))-len(tail), 1))+tail, i)
+		add(line, i)
 	}
 	return lines, nodeOf
 }
