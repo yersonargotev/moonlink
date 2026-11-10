@@ -55,6 +55,8 @@ A sidebar tree of pinned projects grouped by owner, each expandable into its pro
 
 The Issues tab is a tree: each sub-issue is indented under its parent issue when the parent is in the list, and each parent shows its sub-issue progress (`completed/total`, counting sub-issues outside the project). A sub-issue whose parent is not in the list (outside the project, narrowed out, or hidden by `mine`) is a top-level row marked `↳ #<n>`, naming its parent; Today marks every sub-issue the same way. A parent shows `▾` while expanded and `▸` while collapsed. Every parent starts expanded, and what you collapse is kept for the session only. While a text filter is in use, each match shows with its ancestors (faint) and nothing can be collapsed.
 
+The PRs tab lists the project's pull requests and its related pull requests: those that close one of its issues, and the open ones in its project repositories (the 50 most recently updated of each), even when they were never added to the project. A related pull request has no project Status, and its detail says `not in project`.
+
 Lists start in the `mine` scope: issues assigned to you and pull requests you authored. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
 
 ### Keys
@@ -66,13 +68,13 @@ The bottom line shows the keys that act where the focus is; `?` lists them all.
 | `tab` | Move focus between the sidebar and the list |
 | `j`/`k` or `↓`/`↑` | Move the cursor or highlight |
 | `→`/`l`, `←`/`h` | Sidebar: expand or collapse the highlighted project; on a project repository, `←`/`h` moves up to its project. Issues list: expand or collapse the highlighted parent issue; on a sub-issue, `←`/`h` collapses its parent and moves the highlight to it |
-| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and the project's rows in Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items or is the project's only one). List: focus the detail pane |
+| `enter` | Sidebar: make the project current, or narrow it to the highlighted project repository (Issues, PRs, and the project's rows in Today then show only that repository's items, and the heading reads `<project> › <repo>`; the narrowing survives refreshes until that repository has no items or is the project's only one), and move the focus to the list. List: focus the detail pane |
 | `1` `2` `3` | Issues, PRs, Today |
 | `m` | Switch between `mine` and `all` |
 | `/` | Filter the list; `esc` clears the filter |
 | `o` | Open the highlighted item in the browser |
 | `y` | Copy a link: then `y` URL, `#` item reference (`owner/repo#n`), `r` repo, `p` project, `1`–`9` a linked pull request. In the sidebar, copies the project's URL, or on a project repository the repository's URL |
-| `s` | Change the item's project Status |
+| `s` | Change the item's project Status (not on a related pull request, which has none) |
 | `a` | Assign yourself |
 | `c` | Comment |
 | `n` | New issue in the current project (the repository starts at the narrowed project repository, if any) |
@@ -112,7 +114,7 @@ moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
 
-`issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
+`issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, `inProject` (`false` for a related pull request, which `pr list` includes), author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
 
 - `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.

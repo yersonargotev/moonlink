@@ -356,6 +356,7 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 		return app.Board{}, fmt.Errorf("fake: project %s/%d not found on %s for this token", owner, number, auth.Host)
 	}
 	b.Items = slices.Clone(b.Items)
+	b.Related = slices.Clone(b.Related)
 	b.Linked = slices.Clone(b.Linked)
 	return b, nil
 }
@@ -422,19 +423,22 @@ func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body st
 	return url, nil
 }
 
-// updateContent applies f to every item with contentID in the boards
-// scripted for auth and reports whether there was one.
+// updateContent applies f to every item and related pull request with
+// contentID in the boards scripted for auth and reports whether there was
+// one.
 func (g *GitHub) updateContent(auth app.Auth, contentID string, f func(*app.Item)) bool {
 	found := false
 	for k, b := range g.boards {
 		if k.host != auth.Host || k.token != auth.Token {
 			continue
 		}
-		b.Items = slices.Clone(b.Items)
-		for i := range b.Items {
-			if b.Items[i].ContentID == contentID {
-				f(&b.Items[i])
-				found = true
+		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
+		for _, items := range [][]app.Item{b.Items, b.Related} {
+			for i := range items {
+				if items[i].ContentID == contentID {
+					f(&items[i])
+					found = true
+				}
 			}
 		}
 		g.boards[k] = b

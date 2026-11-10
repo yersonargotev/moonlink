@@ -130,8 +130,9 @@ func TestSSHKeysListsAuthenticationAndSigningKeys(t *testing.T) {
 	}
 }
 
-// pages answers successive requests with successive bodies and records each
-// request's GraphQL variables.
+// pages answers successive requests with successive bodies, then with empty
+// data (Board's last request, for open pull requests, when a test has none),
+// and records each request's GraphQL variables.
 type pages struct {
 	bodies []string
 	vars   []map[string]any
@@ -143,8 +144,10 @@ func (p *pages) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	p.vars = append(p.vars, in.Variables)
-	body := p.bodies[0]
-	p.bodies = p.bodies[1:]
+	body := `{"data":{}}`
+	if len(p.bodies) > 0 {
+		body, p.bodies = p.bodies[0], p.bodies[1:]
+	}
 	return &http.Response{
 		StatusCode: 200,
 		Header:     http.Header{"Content-Type": {"application/json"}},
@@ -209,6 +212,9 @@ func TestProjectsReportsUnknownOwner(t *testing.T) {
 	}
 }
 
+// Besides the project's items across pages, Board reads the related pull
+// requests: those closing its issues and the open ones of its items'
+// repositories, each once, without the project's own, newest first.
 func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 	rt := &pages{bodies: []string{
 		`{"data":{"repositoryOwner":{"login":"Acme","projectV2":{
@@ -222,7 +228,9 @@ func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},
 					"assignees":{"nodes":[{"login":"alice"},{"login":"carol"}]},"comments":{"totalCount":3},
 					"linkedBranches":{"nodes":[{"ref":{"name":"18-fix-login"}}]},
-					"closedByPullRequestsReferences":{"nodes":[{"number":21,"url":"https://github.com/acme/web/pull/21","repository":{"nameWithOwner":"acme/web"}}]}}},
+					"closedByPullRequestsReferences":{"nodes":[
+						{"__typename":"PullRequest","id":"PR_1","number":21,"url":"https://github.com/acme/web/pull/21","state":"MERGED","repository":{"nameWithOwner":"acme/web"}},
+						{"__typename":"PullRequest","id":"PR_25","number":25,"title":"Login cookie","url":"https://github.com/acme/web/pull/25","state":"OPEN","isDraft":false,"mergedAt":null,"closedAt":null,"updatedAt":"2026-01-03T09:00:00Z","headRefName":"b25","reviewDecision":"","repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},"assignees":{"nodes":[]},"comments":{"totalCount":0}}]}}},
 				{"id":"PVTI_2","type":"DRAFT_ISSUE","isArchived":false,"status":null,"content":{"__typename":"DraftIssue","id":"DI_1","title":"Idea"}},
 				{"id":"PVTI_3","type":"ISSUE","isArchived":true,"status":null,
 				 "content":{"__typename":"Issue","id":"I_3","number":2,"title":"Archived","url":"u","state":"CLOSED",
@@ -240,6 +248,11 @@ func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 					"repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},
 					"assignees":{"nodes":[]},"comments":{"totalCount":1}}}
 			]}}}}}`,
+		// the open pull requests of the items' repositories; errors next to data are tolerated
+		`{"data":{"r0":{"pullRequests":{"nodes":[
+			{"__typename":"PullRequest","id":"PR_25","number":25,"title":"Login cookie","url":"https://github.com/acme/web/pull/25","state":"OPEN","isDraft":false,"mergedAt":null,"closedAt":null,"updatedAt":"2026-01-03T09:00:00Z","headRefName":"b25","reviewDecision":"","repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},"assignees":{"nodes":[]},"comments":{"totalCount":0}},
+			{"__typename":"PullRequest","id":"PR_30","number":30,"title":"Dark mode","url":"https://github.com/acme/web/pull/30","state":"OPEN","isDraft":false,"mergedAt":null,"closedAt":null,"updatedAt":"2026-01-05T09:00:00Z","headRefName":"b30","reviewDecision":"","repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},"assignees":{"nodes":[]},"comments":{"totalCount":0}}]}}},
+		  "errors":[{"type":"NOT_FOUND","path":["r1"],"message":"Could not resolve to a Repository"}]}`,
 	}}
 	c := github.New(github.WithTransport(rt))
 
@@ -258,19 +271,28 @@ func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 				URL: "https://github.com/acme/web/issues/18", State: app.StateOpen,
 				Status: "In Progress", StatusOptionID: "47fc9ee4", Author: "bob", Assignees: []string{"alice", "carol"},
 				Comments: 3, Branches: []string{"18-fix-login"},
-				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}},
-				UpdatedAt:    at("2026-01-04T10:00:00Z")},
+				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"},
+					{Repo: "acme/web", Number: 25, URL: "https://github.com/acme/web/pull/25"}},
+				UpdatedAt: at("2026-01-04T10:00:00Z")},
 			{ID: "PVTI_4", ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
 				URL: "https://github.com/acme/web/pull/21", State: app.StateMerged, ReviewDecision: "APPROVED",
 				Author: "alice", Comments: 1, Branches: []string{"18-fix-login"},
 				ClosedAt: at("2026-01-04T12:00:00Z"), MergedAt: at("2026-01-04T12:00:00Z"), UpdatedAt: at("2026-01-04T12:00:00Z")},
 		},
+		Related: []app.Item{
+			{ContentID: "PR_30", Kind: app.KindPullRequest, Repo: "acme/web", Number: 30, Title: "Dark mode",
+				URL: "https://github.com/acme/web/pull/30", State: app.StateOpen, Author: "alice", Branches: []string{"b30"},
+				UpdatedAt: at("2026-01-05T09:00:00Z")},
+			{ContentID: "PR_25", Kind: app.KindPullRequest, Repo: "acme/web", Number: 25, Title: "Login cookie",
+				URL: "https://github.com/acme/web/pull/25", State: app.StateOpen, Author: "alice", Branches: []string{"b25"},
+				UpdatedAt: at("2026-01-03T09:00:00Z")},
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Board =\n%+v\nwant\n%+v", got, want)
 	}
-	if len(rt.vars) != 2 || rt.vars[0]["login"] != "acme" || rt.vars[0]["number"] != float64(12) ||
-		rt.vars[0]["after"] != nil || rt.vars[1]["after"] != "C1" {
+	if len(rt.vars) != 3 || rt.vars[0]["login"] != "acme" || rt.vars[0]["number"] != float64(12) ||
+		rt.vars[0]["after"] != nil || rt.vars[1]["after"] != "C1" || rt.vars[2]["o0"] != "acme" || rt.vars[2]["n0"] != "web" {
 		t.Errorf("request variables = %v", rt.vars)
 	}
 }

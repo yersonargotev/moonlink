@@ -384,7 +384,11 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	for _, l := range wrap(it.Title, width) {
 		lines = append(lines, heading.Render(l))
 	}
-	lines = append(lines, wrap(strings.Join(append(summary, it.StatusLabel(), plural(it.Comments, "comment")), " · "), width)...)
+	status := it.StatusLabel()
+	if !it.InProject() { // a related pull request
+		status = "not in project"
+	}
+	lines = append(lines, wrap(strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "), width)...)
 	lines = append(lines, field("Project", []string{b.Ref() + " " + b.Project.Title})...)
 	lines = append(lines, field("Repo", []string{it.Repo})...)
 	if p := it.Parent; p != nil {

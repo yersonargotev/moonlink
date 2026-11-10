@@ -12,8 +12,8 @@
 // pgup/pgdn scroll the detail, and enter or esc returns to the list. In
 // the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
 // the highlighted pin the current project (●) and shows its board, or
-// narrows it to the highlighted project repository. On start the first pin
-// in sidebar order is the current project.
+// narrows it to the highlighted project repository, and moves the focus to
+// the list. On start the first pin in sidebar order is the current project.
 //
 // Boards come from a board.Snapshot of every pinned project: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
@@ -23,7 +23,9 @@
 // or the last failure; a failed project keeps its stale board.
 //
 // Item tabs (tabs with a kind; see items.go) list the board's items of that
-// kind through board.Select, with a mine/all scope (`m`; starting from the
+// kind through board.Select (on the PRs tab, the related pull requests
+// too: those that close the project's issues or are open in its
+// repositories without being project items), with a mine/all scope (`m`; starting from the
 // config's default_scope), a live text filter
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
@@ -439,6 +441,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.foldItem(false)
 	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
 		m.selectNode(m.cursor)
+		m.focus = focusList
 	case m.focus == focusList && key.Matches(msg, m.keys.Select):
 		if _, ok := m.highlighted(); ok {
 			m.focus = focusDetail
@@ -479,6 +482,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openCopyMenu(), nil
 	case key.Matches(msg, m.keys.Status):
 		if r, ok := m.highlighted(); ok {
+			if !r.Item.InProject() {
+				m.showOutcome(r.Item.Key() + " is not in project " + r.Board.Ref() + ", so it has no Status")
+				return m, nil
+			}
 			return m.openStatusPicker(r.Board, r.Item), nil
 		}
 	case key.Matches(msg, m.keys.Assign):
