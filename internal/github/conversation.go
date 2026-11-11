@@ -23,22 +23,32 @@ const conversationQuery = `query($owner: String!, $name: String!, $number: Int!)
     issueOrPullRequest(number: $number) {
       __typename
       ... on Issue { id title url ...message comments(first: 100) { ...comments } }
-      ... on PullRequest { id title url ...message comments(first: 100) { ...comments } }
+      ... on PullRequest { id title url ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews } }
     }
   }
-}` + messageFragments
+}` + messageFragment + commentsFragment + reviewsFragment
 
 const conversationCommentsQuery = `query($id: ID!, $after: String) {
   node(id: $id) {
     ... on Issue { comments(first: 100, after: $after) { ...comments } }
     ... on PullRequest { comments(first: 100, after: $after) { ...comments } }
   }
-}` + messageFragments
+}` + messageFragment + commentsFragment
 
-// messageFragments select what an app.Message carries.
-const messageFragments = `
-fragment message on Comment { author { login } authorAssociation body createdAt lastEditedAt }
-fragment comments on IssueCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url ...message } }`
+const conversationReviewsQuery = `query($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on PullRequest { reviews(first: 100, after: $after) { ...reviews } }
+  }
+}` + messageFragment + reviewsFragment
+
+// The fragments select what an app.Message carries, and pages of comments
+// and reviews. GraphQL rejects a fragment a query does not use, so each
+// query appends only those it uses.
+const (
+	messageFragment  = "\nfragment message on Comment { author { login } authorAssociation body createdAt lastEditedAt }"
+	commentsFragment = "\nfragment comments on IssueCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url ...message } }"
+	reviewsFragment  = "\nfragment reviews on PullRequestReviewConnection { pageInfo { hasNextPage endCursor } nodes { id url state submittedAt ...message } }"
+)
 
 // gqlMessage is the message fragment with the node's id and url.
 type gqlMessage struct {
@@ -62,16 +72,40 @@ func (g gqlMessage) toMessage() app.Message {
 	}
 }
 
-type gqlComments struct {
+// gqlReview is the reviews fragment's node.
+type gqlReview struct {
+	gqlMessage
+	State       app.ReviewState
+	SubmittedAt *time.Time
+}
+
+// displayable reports whether the review is an entry: submitted, and not
+// an empty "commented" review, which only carries replies to review
+// threads (gh's DisplayableReviews).
+func (r gqlReview) displayable() bool {
+	return r.State != "PENDING" && r.SubmittedAt != nil &&
+		(r.State != app.ReviewCommented || strings.TrimSpace(r.Body) != "")
+}
+
+// toEntry is the review as an entry, written when it was submitted.
+func (r gqlReview) toEntry() app.Entry {
+	m := r.toMessage()
+	m.CreatedAt = *r.SubmittedAt
+	return app.Entry{Message: m, Review: &app.Review{State: r.State}}
+}
+
+// gqlPage is one page of a connection.
+type gqlPage[T any] struct {
 	PageInfo struct {
 		HasNextPage bool
 		EndCursor   string
 	}
-	Nodes []gqlMessage
+	Nodes []T
 }
 
-// Conversation reads the item's description and all of its comments, each
-// connection to its last page, and orders the entries by creation time.
+// Conversation reads the item's description, all of its comments and, on a
+// pull request, its reviews, each connection to its last page, and orders
+// the entries by when they were written (a review: submitted).
 func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, number int) (app.Conversation, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
@@ -84,7 +118,8 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 				Typename string `json:"__typename"`
 				Title    string
 				gqlMessage
-				Comments gqlComments
+				Comments gqlPage[gqlMessage]
+				Reviews  gqlPage[gqlReview]
 			}
 		}
 	}
@@ -103,33 +138,46 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 	if it.Typename == "PullRequest" {
 		conv.Kind = app.KindPullRequest
 	}
-	comments, err := c.restOfComments(ctx, gql, it.ID, it.Comments)
+	comments, err := restOf(ctx, gql, conversationCommentsQuery, it.ID, "comments", it.Comments)
 	if err != nil {
 		return app.Conversation{}, err
 	}
 	for _, m := range comments {
 		conv.Entries = append(conv.Entries, app.Entry{Message: m.toMessage()})
 	}
+	if conv.Kind == app.KindPullRequest {
+		reviews, err := restOf(ctx, gql, conversationReviewsQuery, it.ID, "reviews", it.Reviews)
+		if err != nil {
+			return app.Conversation{}, err
+		}
+		for _, r := range reviews {
+			if r.displayable() {
+				conv.Entries = append(conv.Entries, r.toEntry())
+			}
+		}
+	}
 	slices.SortStableFunc(conv.Entries, func(x, y app.Entry) int { return x.CreatedAt.Compare(y.CreatedAt) })
 	return conv, nil
 }
 
-// restOfComments follows first, the first page of item id's comments, to
-// its last page and returns every comment.
-func (c *Client) restOfComments(ctx context.Context, gql *api.GraphQLClient, id string, first gqlComments) ([]gqlMessage, error) {
+// restOf follows first, the first page of node id's connection field, to
+// its last page with query (taking $id and $after, and selecting field on
+// the node) and returns every node of every page.
+func restOf[T any](ctx context.Context, gql *api.GraphQLClient, query, id, field string, first gqlPage[T]) ([]T, error) {
 	out, page := first.Nodes, first
 	for page.PageInfo.HasNextPage {
 		var resp struct {
-			Node *struct{ Comments gqlComments }
+			Node map[string]gqlPage[T]
 		}
 		vars := map[string]any{"id": id, "after": page.PageInfo.EndCursor}
-		if err := gql.DoWithContext(ctx, conversationCommentsQuery, vars, &resp); err != nil {
+		if err := gql.DoWithContext(ctx, query, vars, &resp); err != nil {
 			return nil, err
 		}
-		if resp.Node == nil {
-			return nil, fmt.Errorf("item %s disappeared while reading its comments", id)
+		next, ok := resp.Node[field]
+		if !ok {
+			return nil, fmt.Errorf("item %s disappeared while reading its %s", id, field)
 		}
-		page = resp.Node.Comments
+		page = next
 		out = append(out, page.Nodes...)
 	}
 	return out, nil

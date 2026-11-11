@@ -21,6 +21,7 @@ func conversationApp(t *testing.T) *app.App {
 
 type viewedMessage struct {
 	Kind        string `json:"kind,omitempty"`
+	State       string `json:"state,omitempty"`
 	ID          string `json:"id"`
 	Author      string `json:"author"`
 	Association string `json:"association"`
@@ -91,6 +92,77 @@ func TestIssueViewOffATerminalPrintsPlainText(t *testing.T) {
 		"\n" +
 		"carol · contributor · 2026-01-05 08:40 UTC\n" +
 		"Fix in acme/web#21.\n"
+	if out != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
+	}
+}
+
+// prConversationApp is roadmapApp with acme/web#21's conversation
+// (fake.PullRequestConversation) visible to the work profile's token.
+func prConversationApp(t *testing.T) *app.App {
+	t.Helper()
+	a, gh := roadmapApp(t)
+	gh.SetConversation("github.com", "tok-acme", "acme/web", 21, fake.PullRequestConversation())
+	return a
+}
+
+// pr view --json prints the reviews among the comments, in order, each
+// with its verdict.
+func TestPRViewJSONIncludesTheReviews(t *testing.T) {
+	code, out, errOut := runApp(t, prConversationApp(t), "pr", "view", "acme/web#21", "--json")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	var got viewedConversation
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("stdout is not a JSON object: %v\n%s", err, out)
+	}
+	const url = "https://github.com/acme/web/pull/21"
+	want := viewedConversation{
+		Key: "acme/web#21", Kind: "pull_request", Title: "Fix login redirect", URL: url,
+		Description: viewedMessage{ID: "PR_1", Author: "alice", Association: "MEMBER", CreatedAt: "2026-01-01T09:00:00Z",
+			Body: "Sets the session cookie on `/` so the redirect after sign-in keeps it.\n\nFixes acme/web#18.", URL: url},
+		Entries: []viewedMessage{
+			{Kind: "review", State: "CHANGES_REQUESTED", ID: "PRR_1", Author: "bob", Association: "MEMBER", CreatedAt: "2026-01-02T09:00:00Z",
+				Body: "The fix works, but please add a test:\n\n- sign in\n- follow the redirect", URL: url + "#pullrequestreview-1"},
+			{Kind: "comment", ID: "IC_21", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: "2026-01-03T09:00:00Z",
+				Body: "Tried it locally, signs in fine.", URL: url + "#issuecomment-21"},
+			{Kind: "review", State: "APPROVED", ID: "PRR_2", Author: "bob", Association: "MEMBER", CreatedAt: "2026-01-05T06:00:00Z",
+				URL: url + "#pullrequestreview-2"},
+			{Kind: "review", State: "COMMENTED", ID: "PRR_3", Author: "dave", Association: "NONE", CreatedAt: "2026-01-05T08:00:00Z",
+				Edited: true, Body: "Nit: `next` could be `redirectTo`.", URL: url + "#pullrequestreview-3"},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("conversation =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+// Off a terminal, each review's header names its verdict; a review
+// without a body is its header alone.
+func TestPRViewOffATerminalPrintsTheReviews(t *testing.T) {
+	code, out, errOut := runApp(t, prConversationApp(t), "pr", "view", "acme/web#21")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	want := "acme/web#21 Fix login redirect\n" +
+		"https://github.com/acme/web/pull/21\n" +
+		"\n" +
+		"alice · member · 2026-01-01 09:00 UTC\n" +
+		"Sets the session cookie on `/` so the redirect after sign-in keeps it.\n\nFixes acme/web#18.\n" +
+		"\n" +
+		"bob · changes requested · member · 2026-01-02 09:00 UTC\n" +
+		"The fix works, but please add a test:\n\n- sign in\n- follow the redirect\n" +
+		"\n" +
+		"carol · contributor · 2026-01-03 09:00 UTC\n" +
+		"Tried it locally, signs in fine.\n" +
+		"\n" +
+		"bob · approved · member · 2026-01-05 06:00 UTC\n" +
+		"\n" +
+		"dave · commented · 2026-01-05 08:00 UTC · edited\n" +
+		"Nit: `next` could be `redirectTo`.\n"
 	if out != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
 	}

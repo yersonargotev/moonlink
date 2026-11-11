@@ -23,11 +23,11 @@ const maxRenderWidth = 120
 
 // newViewCmd is `<kind> view <owner>/<repo>#<n> [--json]`: the item's
 // conversation, rendered Markdown on a terminal and plain text otherwise.
-func newViewCmd(a *app.App, noun string) *cobra.Command {
+func newViewCmd(a *app.App, short string) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "view <owner>/<repo>#<number>",
-		Short: "Print the conversation of " + noun + ": its description, then its comments in the order they were written",
+		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repo, number, err := app.ParseItemRef(args[0])
@@ -70,39 +70,41 @@ func terminalWidth(w io.Writer) (int, bool) {
 	return width, true
 }
 
-// header is a message's header line: author, association (unless none),
-// when, and "edited" when it was.
-func header(m app.Message) string {
-	parts := []string{display.Clean(m.Author)}
-	if a := m.Association.Label(); a != "" {
+// headerParts are an entry's header fields: the author, a review's verdict
+// (second), the association (unless none), when, and "edited" when it was.
+func headerParts(e app.Entry) []string {
+	parts := []string{display.Clean(e.Author)}
+	if e.Review != nil {
+		parts = append(parts, e.Review.State.Label())
+	}
+	if a := e.Association.Label(); a != "" {
 		parts = append(parts, a)
 	}
-	parts = append(parts, m.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"))
-	if m.Edited {
+	parts = append(parts, e.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"))
+	if e.Edited {
 		parts = append(parts, "edited")
 	}
-	return strings.Join(parts, " · ")
+	return parts
 }
 
-// messages are the description and the entries' messages, in order.
-func messages(c app.Conversation) []app.Message {
-	out := []app.Message{c.Description}
-	for _, e := range c.Entries {
-		out = append(out, e.Message)
-	}
-	return out
+// allEntries are the description, as an entry, then the entries in order.
+func allEntries(c app.Conversation) []app.Entry {
+	return append([]app.Entry{{Message: c.Description}}, c.Entries...)
 }
 
 // printPlain prints the conversation as written: the item's key and title,
-// its URL, then each message's header over its raw Markdown.
+// its URL, then each entry's header over its raw Markdown (if any).
 func printPlain(w io.Writer, key string, c app.Conversation) error {
 	fmt.Fprintf(w, "%s %s\n%s\n", key, display.Clean(c.Title), c.URL)
-	for _, m := range messages(c) {
-		body := strings.TrimRight(display.CleanBlock(m.Body), "\n")
-		if body == "" {
+	for i, e := range allEntries(c) {
+		fmt.Fprintf(w, "\n%s\n", strings.Join(headerParts(e), " · "))
+		body := strings.TrimRight(display.CleanBlock(e.Body), "\n")
+		if body == "" && i == 0 {
 			body = "No description provided."
 		}
-		fmt.Fprintf(w, "\n%s\n%s\n", header(m), body)
+		if body != "" {
+			fmt.Fprintln(w, body)
+		}
 	}
 	return nil
 }
@@ -111,30 +113,53 @@ var (
 	viewTitle  = lipgloss.NewStyle().Bold(true)
 	viewHeader = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#89b4fa")) // Catppuccin Mocha Blue
 	viewMuted  = lipgloss.NewStyle().Foreground(lipgloss.Color("#a6adc8"))            // Catppuccin Mocha Subtext0
+
+	// viewVerdicts color the verdicts; others are neutral (viewMuted).
+	viewVerdicts = map[app.ReviewState]lipgloss.Style{
+		app.ReviewApproved:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#a6e3a1")), // Catppuccin Mocha Green
+		app.ReviewChangesRequested: lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#f38ba8")), // Catppuccin Mocha Red
+	}
 )
+
+// renderedHeader is the header line in color: a review's verdict in its
+// own, the rest as viewHeader.
+func renderedHeader(e app.Entry) string {
+	parts := headerParts(e)
+	if e.Review == nil {
+		return viewHeader.Render(strings.Join(parts, " · "))
+	}
+	verdict, ok := viewVerdicts[e.Review.State]
+	if !ok {
+		verdict = viewMuted
+	}
+	return viewHeader.Render(parts[0]+" · ") + verdict.Render(parts[1]) + viewHeader.Render(" · "+strings.Join(parts[2:], " · "))
+}
 
 // printRendered prints the conversation for a terminal width cells wide,
 // each body rendered as Markdown.
 func printRendered(w io.Writer, key string, c app.Conversation, width int) error {
 	var b strings.Builder
 	b.WriteString(viewTitle.Render(key+" "+display.Clean(c.Title)) + "\n" + viewMuted.Render(c.URL) + "\n")
-	for _, m := range messages(c) {
-		body := viewMuted.Render("  No description provided.")
-		if strings.TrimSpace(m.Body) != "" {
-			r, err := markdown.Render(m.Body, width)
+	for i, e := range allEntries(c) {
+		b.WriteString("\n" + renderedHeader(e) + "\n")
+		switch {
+		case strings.TrimSpace(e.Body) != "":
+			r, err := markdown.Render(e.Body, width)
 			if err != nil {
-				return fmt.Errorf("render %s's message: %w", m.Author, err)
+				return fmt.Errorf("render %s's message: %w", e.Author, err)
 			}
-			body = r
+			b.WriteString(r + "\n")
+		case i == 0:
+			b.WriteString(viewMuted.Render("  No description provided.") + "\n")
 		}
-		b.WriteString("\n" + viewHeader.Render(header(m)) + "\n" + body + "\n")
 	}
 	_, err := lipgloss.Fprint(w, b.String())
 	return err
 }
 
 // viewedConversation is the stable `<kind> view --json` schema. Entries
-// are in the order they were written; each has a kind ("comment").
+// are in the order they were written; each has a kind ("comment" or
+// "review"), and a review its state (GitHub's PullRequestReviewState).
 type viewedConversation struct {
 	Key         string          `json:"key"`
 	Kind        string          `json:"kind"`
@@ -145,7 +170,8 @@ type viewedConversation struct {
 }
 
 type viewedMessage struct {
-	Kind        string    `json:"kind,omitempty"` // entries only
+	Kind        string    `json:"kind,omitempty"`  // entries only
+	State       string    `json:"state,omitempty"` // reviews only: APPROVED, CHANGES_REQUESTED, COMMENTED, or DISMISSED
 	ID          string    `json:"id"`
 	Author      string    `json:"author"`
 	Association string    `json:"association"` // GitHub's CommentAuthorAssociation, e.g. MEMBER or NONE
@@ -164,7 +190,13 @@ func toViewed(key string, c app.Conversation) viewedConversation {
 	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL,
 		Description: toViewedMessage("", c.Description), Entries: []viewedMessage{}}
 	for _, e := range c.Entries {
-		v.Entries = append(v.Entries, toViewedMessage("comment", e.Message))
+		if e.Review == nil {
+			v.Entries = append(v.Entries, toViewedMessage("comment", e.Message))
+			continue
+		}
+		r := toViewedMessage("review", e.Message)
+		r.State = string(e.Review.State)
+		v.Entries = append(v.Entries, r)
 	}
 	return v
 }

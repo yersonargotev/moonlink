@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -198,5 +199,52 @@ func TestTheConversationOpensFromEveryList(t *testing.T) {
 				t.Errorf("want %s's conversation:\n%s", tc.item.Key(), view)
 			}
 		})
+	}
+}
+
+// startPRConversation is startBoardsGH with acme/web#21's conversation
+// (fake.PullRequestConversation) scripted, on the PRs tab with acme/web#21,
+// the first row, highlighted.
+func startPRConversation(t *testing.T) *teatest.TestModel {
+	t.Helper()
+	tm, _, gh := startBoardsGH(t)
+	gh.SetConversation("github.com", "tok-alice", "acme/web", 21, fake.PullRequestConversation())
+	press(tm, "\r2")
+	return tm
+}
+
+// A pull request's reviews are entries among its comments, in the order
+// they were written, each header naming the verdict; a review without a
+// body is its header alone.
+func TestAPullRequestsConversationShowsItsReviews(t *testing.T) {
+	tm := startPRConversation(t)
+	openConversation(t, tm, "3 reviews")
+
+	quitAndGolden(t, tm)
+}
+
+// Each verdict has its own color: approved, changes requested, and the
+// neutral commented are told apart at a glance.
+func TestReviewVerdictsHaveDistinctColors(t *testing.T) {
+	tm := startPRConversation(t)
+	openConversation(t, tm, "3 reviews")
+	tm.Type("q")
+	view := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content
+
+	styleOf := map[string]string{}
+	label := regexp.MustCompile(`(\x1b\[[0-9;:]*m)(approved|changes requested|commented)\b`)
+	for _, m := range label.FindAllStringSubmatch(view, -1) {
+		styleOf[m[2]] = m[1]
+	}
+	verdicts := []string{"approved", "changes requested", "commented"}
+	for i, a := range verdicts {
+		if styleOf[a] == "" {
+			t.Fatalf("%s is not styled; styled verdicts %q", a, styleOf)
+		}
+		for _, b := range verdicts[i+1:] {
+			if styleOf[a] == styleOf[b] {
+				t.Errorf("%s and %s share the style %q", a, b, styleOf[a])
+			}
+		}
 	}
 }

@@ -137,6 +137,34 @@ func SubIssueTreeBoard(user string) app.Board {
 // verify-moonlink TUI feature uses carries the same kinds of characters.
 const WorstCaseTitle = "Tab\there \x1b[31mred\x1b[0m bell\a rlo\u202eab 👩\u200d💻 🇨🇴 ❤\ufe0f 日本語 e\u0301"
 
+// PullRequestConversation is the conversation of RoadmapBoard's
+// acme/web#21 ("Fix login redirect"), as of Epoch: alice's description,
+// then, in the order they were written, bob's review requesting changes, a
+// comment by carol, bob's approval without a body, and dave's edited
+// "commented" review. Pending and empty "commented" reviews are not
+// entries, so there are none here.
+func PullRequestConversation() app.Conversation {
+	const url = "https://github.com/acme/web/pull/21"
+	return app.Conversation{
+		Kind: app.KindPullRequest, Title: "Fix login redirect", URL: url,
+		Description: app.Message{ID: "PR_1", Author: "alice", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -4),
+			Body: "Sets the session cookie on `/` so the redirect after sign-in keeps it.\n\nFixes acme/web#18.", URL: url},
+		Entries: []app.Entry{
+			{Message: app.Message{ID: "PRR_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -3),
+				Body: "The fix works, but please add a test:\n\n- sign in\n- follow the redirect", URL: url + "#pullrequestreview-1"},
+				Review: &app.Review{State: app.ReviewChangesRequested}},
+			{Message: app.Message{ID: "IC_21", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: Epoch.AddDate(0, 0, -2),
+				Body: "Tried it locally, signs in fine.", URL: url + "#issuecomment-21"}},
+			{Message: app.Message{ID: "PRR_2", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.Add(-3 * time.Hour),
+				URL: url + "#pullrequestreview-2"},
+				Review: &app.Review{State: app.ReviewApproved}},
+			{Message: app.Message{ID: "PRR_3", Author: "dave", Association: "NONE", CreatedAt: Epoch.Add(-time.Hour), Edited: true,
+				Body: "Nit: `next` could be `redirectTo`.", URL: url + "#pullrequestreview-3"},
+				Review: &app.Review{State: app.ReviewCommented}},
+		},
+	}
+}
+
 // IssueConversation is the conversation of RoadmapBoard's acme/web#18
 // ("Fix login"), as of Epoch: a Markdown description by bob, then three
 // comments in the order they were written, one of them edited and one by a

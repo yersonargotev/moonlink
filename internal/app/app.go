@@ -102,11 +102,34 @@ type Conversation struct {
 	Entries     []Entry
 }
 
-// Entry is one entry of a Conversation after the description: a comment.
-// Reviews, on pull requests, are entries too and will carry their review
-// fields next to Message.
+// Entry is one entry of a Conversation after the description: a comment,
+// or on a pull request a review. A review's Message is its body (maybe
+// empty), and its CreatedAt is when it was submitted.
 type Entry struct {
 	Message
+	Review *Review // nil for a comment
+}
+
+// Review is what a review entry adds to its message.
+type Review struct {
+	State ReviewState
+}
+
+// ReviewState is a submitted review's verdict, as GitHub's
+// PullRequestReviewState spells it. Pending reviews are never entries.
+type ReviewState string
+
+const (
+	ReviewApproved         ReviewState = "APPROVED"
+	ReviewChangesRequested ReviewState = "CHANGES_REQUESTED"
+	ReviewCommented        ReviewState = "COMMENTED"
+	ReviewDismissed        ReviewState = "DISMISSED"
+)
+
+// Label is the verdict as shown to people: "approved", "changes
+// requested", "commented", or "dismissed".
+func (s ReviewState) Label() string {
+	return strings.ToLower(strings.ReplaceAll(string(s), "_", " "))
 }
 
 // Message is the authored text of a description or an entry.
