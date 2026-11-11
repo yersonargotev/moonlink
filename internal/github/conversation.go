@@ -90,7 +90,8 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 	}
 	err = gql.DoWithContext(ctx, conversationQuery, map[string]any{"owner": owner, "name": name, "number": number}, &resp)
 	var gqlErr *api.GraphQLError
-	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository")
+	notFound := errors.As(err, &gqlErr) &&
+		(gqlErr.Match("NOT_FOUND", "repository") || gqlErr.Match("NOT_FOUND", "repository.issueOrPullRequest"))
 	if notFound || err == nil && (resp.Repository == nil || resp.Repository.IssueOrPullRequest == nil) {
 		return app.Conversation{}, fmt.Errorf("%s#%d not found on %s", repo, number, auth.Host)
 	}

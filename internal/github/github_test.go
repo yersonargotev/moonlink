@@ -637,11 +637,21 @@ func TestConversationReadsTheDescriptionAndEveryPageOfComments(t *testing.T) {
 }
 
 func TestConversationReportsMissingItem(t *testing.T) {
-	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issueOrPullRequest":null}}}`}))
+	for _, tc := range []struct{ name, body string }{
+		{"Null", `{"data":{"repository":{"issueOrPullRequest":null}}}`},
+		{"NoSuchNumber", `{"data":{"repository":{"issueOrPullRequest":null}},"errors":[{"type":"NOT_FOUND",
+			"path":["repository","issueOrPullRequest"],"message":"Could not resolve to an issue or pull request with the number of 99."}]}`},
+		{"NoSuchRepository", `{"data":{"repository":null},"errors":[{"type":"NOT_FOUND",
+			"path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/web'."}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := github.New(github.WithTransport(&replay{status: 200, body: tc.body}))
 
-	_, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
+			_, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
 
-	if err == nil || !strings.Contains(err.Error(), "acme/web#99 not found") {
-		t.Fatalf("err = %v, want item not found", err)
+			if err == nil || err.Error() != "acme/web#99 not found on github.com" {
+				t.Fatalf("err = %v, want item not found", err)
+			}
+		})
 	}
 }

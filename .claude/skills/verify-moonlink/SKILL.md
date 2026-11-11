@@ -86,7 +86,7 @@ scripts/moonlink-verify cli <label> -- <moonlink args...>
 
 Each call records `<label>.cmd`, `.stdout`, `.stderr`, and `.exit` in the evidence dir. It also echoes stdout and stderr, and exits with MoonLink's exit code. stdin is `/dev/null`.
 
-TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`, 120x40, `set-clipboard on`). `tui start --ssh` launches it with `SSH_CONNECTION` set, so copying takes the OSC 52 path:
+TUI, in a private tmux server (socket `moonlink-verify-<id>`, session `moonlink`, 120x40, `set-clipboard on`). `tui start --ssh` launches it with `SSH_CONNECTION` set, so copying takes the OSC 52 path. `tui start -- <moonlink args>` runs that command on the tmux terminal instead of the TUI, for output that differs on a terminal (`issue view`); the pane stays after it exits, so `tui wait` and `tui capture` still read it:
 
 ```sh
 scripts/moonlink-verify tui start
