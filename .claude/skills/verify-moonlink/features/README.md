@@ -18,7 +18,7 @@ This directory is the maintained source for verifying MoonLink's user-facing beh
 - Start every recipe from a fresh TUI (`tui start`) or a plain CLI call, unless its preconditions say otherwise.
 - Prefer stable screen text (`Issues · <owner>/<n>`, `[all 3/3]`, `Set status · `, `Updated hh:mm`) over row or column positions.
 - Treat every command as literal. Keep quoted names and flags unchanged.
-- Run [init](./init.md) last in a run, or in its own run: it replaces the `sandbox` profile with one profile per gh account.
+- Run [init](./init.md) last in a run, or in its own run: it replaces the `sandbox` profile with one profile per gh account. The **Offline** recipe of [agent-guide](./agent-guide.md) also removes the run's config, so run it just before init.
 - Run terminal actions through `scripts/moonlink-verify cli <label> -- <args>` and TUI actions through `scripts/moonlink-verify tui ...`.
 - Restore every Status you change, and confirm it with `gh-status`. `cleanup` restores snapshotted items as a safety net, not as the plan.
 
@@ -52,3 +52,4 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Change status](./status.md) covers the `issue status` CLI round-trip and the TUI `s` picker round-trip, both checked through gh.
 - [Link repositories](./link.md) covers `project link`, `project unlink`, and `project repos` (table and JSON), the TUI `L` picker (filter, link, confirm and unlink), and linked repositories in the new-issue form, all checked through gh and restored.
 - [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.
+- [Agent guide](./agent-guide.md) covers `moonlink skill show`: the guide a coding agent reads, printed without a config, with its read commands run as written.
