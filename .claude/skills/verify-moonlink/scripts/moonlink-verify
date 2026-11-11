@@ -32,6 +32,7 @@ Usage: moonlink-verify <command> [args]
   tui clipboard                 print what the TUI last sent with OSC 52 (the newest tmux buffer)
   tui stop                      kill the run's tmux server
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
+  config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
 Environment:
@@ -352,7 +353,10 @@ cmd_tui() {
 }
 
 # cmd_config clear moves the run's config to the run dir, so `moonlink init`
-# can be driven as on a first run. Only the disposable HOME is touched.
+# can be driven as on a first run. cmd_config org <owner> adds owner to the
+# sandbox profile's organizations, so read-only commands such as `pr view`
+# can name items outside the sandbox (MoonLink picks a profile by owner).
+# Only the disposable HOME is touched; the evidence copy is refreshed.
 cmd_config() {
   load_run
   case "${1:-}" in
@@ -361,7 +365,16 @@ cmd_config() {
       mv "$V_CONFIG" "$RUN_DIR/config.yaml.cleared"
       echo "moved $V_CONFIG to $RUN_DIR/config.yaml.cleared"
       ;;
-    *) die "usage: config clear" ;;
+    org)
+      local owner="${2:-}"
+      [[ "$owner" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "usage: config org <owner>"
+      [[ -f "$V_CONFIG" ]] || die "no config at $V_CONFIG"
+      awk -v o="$owner" '/^    organizations: \[/ && index($0, " " o "]") == 0 && index($0, " " o ",") == 0 && index($0, "[" o "]") == 0 && index($0, "[" o ",") == 0 { sub(/\]$/, ", " o "]") } { print }' \
+        "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      grep '^    organizations:' "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|org <owner>" ;;
   esac
 }
 

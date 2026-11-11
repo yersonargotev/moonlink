@@ -116,6 +116,8 @@ scripts/moonlink-verify snapshot-links                       # record the linked
 
 To drive a first run, `scripts/moonlink-verify config clear` moves the run's config into the run dir, so `moonlink init` and the no-config paths can run. Only the disposable HOME changes.
 
+MoonLink picks a profile by the item's owner, so a read-only command about an item outside the sandbox (`pr view <owner>/<repo>#<n>`) fails with `no profile includes "<owner>"`. `scripts/moonlink-verify config org <owner>` adds that owner to the run profile's `organizations` (and refreshes the evidence copy of the config). Use it only for reads, never to aim a mutation outside the sandbox.
+
 The recipes live in [features/README.md](features/README.md). Start there.
 
 ## Evidence
@@ -155,7 +157,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop`, `config clear`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop`, `config clear|org <owner>`, and `cleanup`.
 
 ## Maintenance
 
