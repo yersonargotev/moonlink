@@ -14,11 +14,11 @@
 ┃   │ +        Path:  "/",                                                                         ┃
 ┃     bob · member · 3d                                                                            ┃
 ┃     This drops the cookie's  Secure  flag.                                                       ┃
-┃   › ▸ hidden: spam · eve                                                                         ┃
+┃   › ▾ eve · 2d · hidden: spam                                                                    ┃
+┃     Cheap cookies at example.com!                                                                ┃
 ┃     alice · member · 30m                                                                         ┃
 ┃     Restored it in the last commit.                                                              ┃
-┃                                                                                                  ┃
-┃ ↓ 11 more                                                                                        ┃
+┃ ↓ 12 more                                                                                        ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 Loaded the conversation of acme/web#21: 1 comment, 3 reviews, 3 review threads         Updated 09:00
-j/k entry • → unfold • r reload • c comment • o open • y copy • esc back • ? more • q quit          
+j/k move • ← fold • r reload • c comment • o open • y copy • esc back • ? more • q quit             

@@ -84,9 +84,9 @@ func TestViewJSONIncludesHiddenStateAndReactions(t *testing.T) {
 			Content string `json:"content"`
 			Count   int    `json:"count"`
 		} `json:"reactions"`
-		Threads []struct {
+		ReviewThreads []struct {
 			Comments []message `json:"comments"`
-		} `json:"threads"`
+		} `json:"reviewThreads"`
 	}
 	var issue, pr struct {
 		Description message   `json:"description"`
@@ -116,7 +116,7 @@ func TestViewJSONIncludesHiddenStateAndReactions(t *testing.T) {
 		return s
 	}
 	got := []string{summary(issue.Description), summary(issue.Entries[0]), summary(issue.Entries[1]),
-		summary(pr.Entries[0]), summary(pr.Entries[0].Threads[0].Comments[1])}
+		summary(pr.Entries[0]), summary(pr.Entries[0].ReviewThreads[0].Comments[1])}
 	want := []string{
 		`I_1 hidden=false "" THUMBS_UP:3 HOORAY:1`,
 		`IC_1 hidden=false "" HEART:2`,
@@ -204,13 +204,13 @@ func TestPRViewJSONIncludesTheReviews(t *testing.T) {
 
 // pr view --json gives each review the review threads it opened: anchor,
 // diff side, resolved and outdated flags, diff hunk, and every comment.
-func TestPRViewJSONIncludesEachReviewsThreads(t *testing.T) {
+func TestPRViewJSONIncludesTheReviewThreadsOfEachReview(t *testing.T) {
 	code, out, errOut := runApp(t, prConversationApp(t), "pr", "view", "acme/web#21", "--json")
 
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)
 	}
-	type thread struct {
+	type reviewThread struct {
 		ID        string          `json:"id"`
 		Path      string          `json:"path"`
 		Line      int             `json:"line"`
@@ -223,23 +223,23 @@ func TestPRViewJSONIncludesEachReviewsThreads(t *testing.T) {
 	}
 	var got struct {
 		Entries []struct {
-			ID      string   `json:"id"`
-			Threads []thread `json:"threads"`
+			ID            string         `json:"id"`
+			ReviewThreads []reviewThread `json:"reviewThreads"`
 		} `json:"entries"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("stdout is not a JSON object: %v\n%s", err, out)
 	}
-	threads := map[string][]thread{}
+	reviewThreads := map[string][]reviewThread{}
 	for _, e := range got.Entries {
-		threads[e.ID] = e.Threads
+		reviewThreads[e.ID] = e.ReviewThreads
 	}
 	const url = "https://github.com/acme/web/pull/21"
-	bobs := threads["PRR_1"]
-	if len(bobs) != 2 || len(threads["PRR_3"]) != 1 || threads["IC_21"] != nil || threads["PRR_2"] != nil {
-		t.Fatalf("threads by entry = %+v, want 2 under PRR_1, 1 under PRR_3, none elsewhere", threads)
+	bobs := reviewThreads["PRR_1"]
+	if len(bobs) != 2 || len(reviewThreads["PRR_3"]) != 1 || reviewThreads["IC_21"] != nil || reviewThreads["PRR_2"] != nil {
+		t.Fatalf("review threads by entry = %+v, want 2 under PRR_1, 1 under PRR_3, none elsewhere", reviewThreads)
 	}
-	wantOpen := thread{ID: "PRRT_1", Path: "auth/session.go", Line: 42, DiffSide: "RIGHT",
+	wantOpen := reviewThread{ID: "PRRT_1", Path: "auth/session.go", Line: 42, DiffSide: "RIGHT",
 		DiffHunk: "@@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {\n" +
 			"     http.SetCookie(w, &http.Cookie{\n         Name:  \"session\",\n-        Path:  \"/api\",\n+        Path:  \"/\",",
 		Comments: []viewedMessage{
@@ -254,10 +254,10 @@ func TestPRViewJSONIncludesEachReviewsThreads(t *testing.T) {
 		t.Errorf("open thread =\n%+v\nwant\n%+v", bobs[0], wantOpen)
 	}
 	if r := bobs[1]; !r.Resolved || r.Outdated || r.StartLine != 10 || r.Line != 14 || len(r.Comments) != 2 {
-		t.Errorf("resolved thread = %+v, want resolved, lines 10-14, 2 comments", r)
+		t.Errorf("resolved review thread = %+v, want resolved, lines 10-14, 2 comments", r)
 	}
-	if o := threads["PRR_3"][0]; !o.Outdated || o.Resolved || o.Line != 7 {
-		t.Errorf("outdated thread = %+v, want outdated at line 7", o)
+	if o := reviewThreads["PRR_3"][0]; !o.Outdated || o.Resolved || o.Line != 7 {
+		t.Errorf("outdated review thread = %+v, want outdated at line 7", o)
 	}
 }
 
@@ -265,7 +265,7 @@ func TestPRViewJSONIncludesEachReviewsThreads(t *testing.T) {
 // without a body is its header alone. Under a review, each review thread
 // it opened prints in full, resolved and outdated ones too: its anchor,
 // its diff hunk, and its comments, a late reply among them.
-func TestPRViewOffATerminalPrintsTheReviewsAndTheirThreadsInFull(t *testing.T) {
+func TestPRViewOffATerminalPrintsTheReviewsAndTheirReviewThreadsInFull(t *testing.T) {
 	code, out, errOut := runApp(t, prConversationApp(t), "pr", "view", "acme/web#21")
 
 	if code != 0 {
@@ -345,5 +345,21 @@ func TestIssueViewRejectsAnInvalidReference(t *testing.T) {
 
 	if code == 0 || !strings.Contains(errOut, "want <owner>/<repo>#<number>") {
 		t.Fatalf("exit code %d, stderr %q, want the reference format", code, errOut)
+	}
+}
+
+func TestPRViewRejectsAnIssue(t *testing.T) {
+	code, out, errOut := runApp(t, conversationApp(t), "pr", "view", "acme/web#18")
+
+	if code == 0 || out != "" || !strings.Contains(errOut, "acme/web#18 is an issue, not a pull request") {
+		t.Fatalf("exit code %d, stdout %q, stderr %q, want the kind mismatch", code, out, errOut)
+	}
+}
+
+func TestIssueViewRejectsAPullRequest(t *testing.T) {
+	code, out, errOut := runApp(t, prConversationApp(t), "issue", "view", "acme/web#21", "--json")
+
+	if code == 0 || out != "" || !strings.Contains(errOut, "acme/web#21 is a pull request, not an issue") {
+		t.Fatalf("exit code %d, stdout %q, stderr %q, want the kind mismatch", code, out, errOut)
 	}
 }

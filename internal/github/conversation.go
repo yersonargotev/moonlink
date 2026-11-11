@@ -25,11 +25,11 @@ const conversationQuery = `query($owner: String!, $name: String!, $number: Int!)
       ... on Issue { id title url ...message comments(first: 100) { ...comments } }
       ... on PullRequest {
         id title url ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
-        reviewThreads(first: 100) { ...threads }
+        reviewThreads(first: 100) { ...reviewThreads }
       }
     }
   }
-}` + messageFragment + commentsFragment + reviewsFragment + threadsFragment + threadCommentsFragment
+}` + messageFragment + commentsFragment + reviewsFragment + reviewThreadsFragment + reviewThreadCommentsFragment
 
 const conversationCommentsQuery = `query($id: ID!, $after: String) {
   node(id: $id) {
@@ -44,28 +44,28 @@ const conversationReviewsQuery = `query($id: ID!, $after: String) {
   }
 }` + messageFragment + reviewsFragment
 
-const conversationThreadsQuery = `query($id: ID!, $after: String) {
+const conversationReviewThreadsQuery = `query($id: ID!, $after: String) {
   node(id: $id) {
-    ... on PullRequest { reviewThreads(first: 100, after: $after) { ...threads } }
+    ... on PullRequest { reviewThreads(first: 100, after: $after) { ...reviewThreads } }
   }
-}` + messageFragment + threadsFragment + threadCommentsFragment
+}` + messageFragment + reviewThreadsFragment + reviewThreadCommentsFragment
 
-const conversationThreadCommentsQuery = `query($id: ID!, $after: String) {
+const conversationReviewThreadCommentsQuery = `query($id: ID!, $after: String) {
   node(id: $id) {
-    ... on PullRequestReviewThread { comments(first: 100, after: $after) { ...threadComments } }
+    ... on PullRequestReviewThread { comments(first: 100, after: $after) { ...reviewThreadComments } }
   }
-}` + messageFragment + threadCommentsFragment
+}` + messageFragment + reviewThreadCommentsFragment
 
 // The fragments select what an app.Message carries, and pages of comments,
-// reviews, review threads, and a thread's comments. GraphQL rejects a
+// reviews, review threads, and a review thread's comments. GraphQL rejects a
 // fragment a query does not use, so each query appends only those it uses.
 const (
 	messageFragment = "\nfragment message on Comment { author { login } authorAssociation body createdAt lastEditedAt" +
 		" ... on Minimizable { isMinimized minimizedReason } ... on Reactable { reactionGroups { content reactors { totalCount } } } }"
-	commentsFragment       = "\nfragment comments on IssueCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url ...message } }"
-	reviewsFragment        = "\nfragment reviews on PullRequestReviewConnection { pageInfo { hasNextPage endCursor } nodes { id url state submittedAt ...message } }"
-	threadsFragment        = "\nfragment threads on PullRequestReviewThreadConnection { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide comments(first: 100) { ...threadComments } } }"
-	threadCommentsFragment = "\nfragment threadComments on PullRequestReviewCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url state diffHunk pullRequestReview { id } ...message } }"
+	commentsFragment             = "\nfragment comments on IssueCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url ...message } }"
+	reviewsFragment              = "\nfragment reviews on PullRequestReviewConnection { pageInfo { hasNextPage endCursor } nodes { id url state submittedAt ...message } }"
+	reviewThreadsFragment        = "\nfragment reviewThreads on PullRequestReviewThreadConnection { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide comments(first: 100) { ...reviewThreadComments } } }"
+	reviewThreadCommentsFragment = "\nfragment reviewThreadComments on PullRequestReviewCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url state diffHunk pullRequestReview { id } ...message } }"
 )
 
 // gqlMessage is the message fragment with the node's id and url.
@@ -113,44 +113,45 @@ type gqlReview struct {
 
 // displayable reports whether the review is an entry, given the review
 // threads it opened: submitted, and not an empty "commented" review that
-// opened none, which only carries replies to other threads (gh's
-// DisplayableReviews, which shows no threads, drops every empty one).
-func (r gqlReview) displayable(threads []app.ReviewThread) bool {
-	return r.State != "PENDING" && r.SubmittedAt != nil &&
-		(r.State != app.ReviewCommented || strings.TrimSpace(r.Body) != "" || len(threads) > 0)
+// opened none, which only carries replies to other review threads
+// (gh's DisplayableReviews, which shows no review threads, drops every
+// empty one).
+func (r gqlReview) displayable(reviewThreads []app.ReviewThread) bool {
+	return r.State != app.ReviewPending && r.SubmittedAt != nil &&
+		(r.State != app.ReviewCommented || strings.TrimSpace(r.Body) != "" || len(reviewThreads) > 0)
 }
 
 // toEntry is the review as an entry, written when it was submitted, with
-// the threads it opened.
-func (r gqlReview) toEntry(threads []app.ReviewThread) app.Entry {
+// the review threads it opened.
+func (r gqlReview) toEntry(reviewThreads []app.ReviewThread) app.Entry {
 	m := r.toMessage()
 	m.CreatedAt = *r.SubmittedAt
-	return app.Entry{Message: m, Review: &app.Review{State: r.State, Threads: threads}}
+	return app.Entry{Message: m, Review: &app.Review{State: r.State, ReviewThreads: reviewThreads}}
 }
 
-// gqlThread is the threads fragment's node.
-type gqlThread struct {
+// gqlReviewThread is the threads fragment's node.
+type gqlReviewThread struct {
 	ID                              string
 	IsResolved, IsOutdated          bool
 	Path                            string
 	Line, StartLine                 *int
 	OriginalLine, OriginalStartLine *int
 	DiffSide                        string
-	Comments                        gqlPage[gqlThreadComment]
+	Comments                        gqlPage[gqlReviewThreadComment]
 }
 
-// gqlThreadComment is the threadComments fragment's node.
-type gqlThreadComment struct {
+// gqlReviewThreadComment is the threadComments fragment's node.
+type gqlReviewThreadComment struct {
 	gqlMessage
-	State             string // PENDING while in an unsubmitted review
+	State             app.ReviewState // ReviewPending while its review is unsubmitted (PullRequestReviewCommentState spells it the same)
 	DiffHunk          string
 	PullRequestReview *struct{ ID string }
 }
 
-// toThread is the thread with comments, all of its comments; an outdated
-// thread points where the code was (its original lines). The thread's
-// diff hunk is its first comment's.
-func (t gqlThread) toThread(comments []gqlThreadComment) app.ReviewThread {
+// toReviewThread is the review thread with comments, all of its comments;
+// an outdated one points where the code was (its original lines). Its diff
+// hunk is its first comment's.
+func (t gqlReviewThread) toReviewThread(comments []gqlReviewThreadComment) app.ReviewThread {
 	line, start := t.Line, t.StartLine
 	if line == nil {
 		line, start = t.OriginalLine, t.OriginalStartLine
@@ -163,7 +164,7 @@ func (t gqlThread) toThread(comments []gqlThreadComment) app.ReviewThread {
 		out.StartLine = *start
 	}
 	for _, c := range comments {
-		if c.State != "PENDING" {
+		if c.State != app.ReviewPending {
 			out.Comments = append(out.Comments, c.toMessage())
 		}
 	}
@@ -199,7 +200,7 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 				gqlMessage
 				Comments      gqlPage[gqlMessage]
 				Reviews       gqlPage[gqlReview]
-				ReviewThreads gqlPage[gqlThread]
+				ReviewThreads gqlPage[gqlReviewThread]
 			}
 		}
 	}
@@ -245,26 +246,26 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 }
 
 // reviewThreads reads every page of pull request id's review threads, from
-// first, and every page of each thread's comments, and groups the threads
+// first, and every page of each one's comments, and groups them
 // by the review that opened them (their first comment's), each review's in
-// the order they were opened. A thread whose first comment is in a pending
+// the order they were opened. A review thread whose first comment is in a pending
 // review is in no submitted review, so in no entry.
-func reviewThreads(ctx context.Context, gql *api.GraphQLClient, id string, first gqlPage[gqlThread]) (map[string][]app.ReviewThread, error) {
-	threads, err := restOf(ctx, gql, conversationThreadsQuery, id, "reviewThreads", first)
+func reviewThreads(ctx context.Context, gql *api.GraphQLClient, id string, first gqlPage[gqlReviewThread]) (map[string][]app.ReviewThread, error) {
+	all, err := restOf(ctx, gql, conversationReviewThreadsQuery, id, "reviewThreads", first)
 	if err != nil {
 		return nil, err
 	}
 	opened := map[string][]app.ReviewThread{}
-	for _, t := range threads {
-		comments, err := restOf(ctx, gql, conversationThreadCommentsQuery, t.ID, "comments", t.Comments)
+	for _, t := range all {
+		comments, err := restOf(ctx, gql, conversationReviewThreadCommentsQuery, t.ID, "comments", t.Comments)
 		if err != nil {
 			return nil, err
 		}
-		if len(comments) == 0 || comments[0].PullRequestReview == nil || comments[0].State == "PENDING" {
+		if len(comments) == 0 || comments[0].PullRequestReview == nil || comments[0].State == app.ReviewPending {
 			continue
 		}
 		review := comments[0].PullRequestReview.ID
-		opened[review] = append(opened[review], t.toThread(comments))
+		opened[review] = append(opened[review], t.toReviewThread(comments))
 	}
 	for _, ts := range opened {
 		slices.SortStableFunc(ts, func(x, y app.ReviewThread) int { return x.Comments[0].CreatedAt.Compare(y.Comments[0].CreatedAt) })

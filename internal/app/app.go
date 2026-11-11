@@ -102,6 +102,12 @@ type Conversation struct {
 	Entries     []Entry
 }
 
+// DescriptionAndEntries are the description, as an entry, then the
+// entries in order: what a conversation shows, top to bottom.
+func (c Conversation) DescriptionAndEntries() []Entry {
+	return append([]Entry{{Message: c.Description}}, c.Entries...)
+}
+
 // Entry is one entry of a Conversation after the description: a comment,
 // or on a pull request a review. A review's Message is its body (maybe
 // empty), and its CreatedAt is when it was submitted.
@@ -110,11 +116,19 @@ type Entry struct {
 	Review *Review // nil for a comment
 }
 
+// ReviewThreads are the review threads e opened: none unless a review.
+func (e Entry) ReviewThreads() []ReviewThread {
+	if e.Review == nil {
+		return nil
+	}
+	return e.Review.ReviewThreads
+}
+
 // Review is what a review entry adds to its message: its verdict and the
 // review threads it opened, in the order they were opened.
 type Review struct {
-	State   ReviewState
-	Threads []ReviewThread
+	State         ReviewState
+	ReviewThreads []ReviewThread
 }
 
 // ReviewThread is a review thread: the comments anchored to one place in a
@@ -124,7 +138,7 @@ type ReviewThread struct {
 	ID        string // node ID
 	Path      string
 	Line      int    // the commented line, or a range's last; 0 on a whole file
-	StartLine int    // a range's first line; 0 unless the thread spans lines
+	StartLine int    // a range's first line; 0 unless it spans lines
 	Side      string // the diff side: LEFT (the old code) or RIGHT
 	Resolved  bool
 	Outdated  bool   // the code changed since: Line is where it was
@@ -132,7 +146,7 @@ type ReviewThread struct {
 	Comments  []Message
 }
 
-// Anchor is where the thread points: "path:line", "path:start-end" for a
+// Anchor is where the review thread points: "path:line", "path:start-end" for a
 // range, or "path" for a comment on the whole file.
 func (t ReviewThread) Anchor() string {
 	switch {
@@ -144,12 +158,12 @@ func (t ReviewThread) Anchor() string {
 	return fmt.Sprintf("%s:%d", t.Path, t.Line)
 }
 
-// FoldedByDefault reports whether the thread starts folded: resolved and
-// outdated threads do, so open feedback stands out.
+// FoldedByDefault reports whether the review thread starts folded: resolved and
+// outdated ones do, so open feedback stands out.
 func (t ReviewThread) FoldedByDefault() bool { return t.Resolved || t.Outdated }
 
-// ReviewState is a submitted review's verdict, as GitHub's
-// PullRequestReviewState spells it. Pending reviews are never entries.
+// ReviewState is a review's verdict, as GitHub's PullRequestReviewState
+// spells it. Pending (unsubmitted) reviews are never entries.
 type ReviewState string
 
 const (
@@ -157,6 +171,7 @@ const (
 	ReviewChangesRequested ReviewState = "CHANGES_REQUESTED"
 	ReviewCommented        ReviewState = "COMMENTED"
 	ReviewDismissed        ReviewState = "DISMISSED"
+	ReviewPending          ReviewState = "PENDING"
 )
 
 // Label is the verdict as shown to people: "approved", "changes

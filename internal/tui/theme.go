@@ -5,21 +5,21 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
+
+	"github.com/moonlink-cli/moonlink/internal/theme"
 )
 
 var (
-	// Catppuccin Mocha, with Blue as the accent.
-	mochaBase     = lipgloss.Color("#1e1e2e")
-	mochaText     = lipgloss.Color("#cdd6f4")
-	mochaSubtext0 = lipgloss.Color("#a6adc8")
-	mochaSurface0 = lipgloss.Color("#313244")
-	mochaSurface1 = lipgloss.Color("#45475a")
-	mochaSurface2 = lipgloss.Color("#585b70")
-	mochaBlue     = lipgloss.Color("#89b4fa")
-	mochaGreen    = lipgloss.Color("#a6e3a1")
-	mochaMauve    = lipgloss.Color("#cba6f7")
-	mochaRed      = lipgloss.Color("#f38ba8")
-	mochaSky      = lipgloss.Color("#89dceb")
+	// The colors the TUI uses of internal/theme's palette.
+	mochaBase     = lipgloss.Color(theme.Base)
+	mochaText     = lipgloss.Color(theme.Text)
+	mochaSurface0 = lipgloss.Color(theme.Surface0)
+	mochaSurface1 = lipgloss.Color(theme.Surface1)
+	mochaSurface2 = lipgloss.Color(theme.Surface2)
+	mochaBlue     = lipgloss.Color(theme.Blue)
+	mochaGreen    = lipgloss.Color(theme.Green)
+	mochaMauve    = lipgloss.Color(theme.Mauve)
+	mochaRed      = lipgloss.Color(theme.Red)
 
 	pane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(mochaSurface2).Padding(0, 1)
 	focusedPane = pane.Border(lipgloss.ThickBorder()).BorderForeground(mochaBlue)
@@ -27,7 +27,7 @@ var (
 	activeRow   = lipgloss.NewStyle().Foreground(mochaBase).Background(mochaBlue)
 	activeTab   = activeRow.Bold(true)
 	heading     = lipgloss.NewStyle().Bold(true)
-	muted       = lipgloss.NewStyle().Foreground(mochaSubtext0)
+	muted       = theme.Muted
 	inactiveTab = muted
 )
 

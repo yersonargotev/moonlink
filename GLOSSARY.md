@@ -56,6 +56,14 @@ _Avoid_: Toggle, accordion
 An item's description followed, in the order they were written, by its comments and, on a pull request, its reviews.
 _Avoid_: Timeline (GitHub's term, which also holds events), discussion (GitHub Discussions is a different thing), thread (alone)
 
+**Entry**:
+One of a conversation's comments or reviews, after the description, in the order they were written.
+_Avoid_: Event (GitHub's timeline term), item (that is an issue or pull request in a project), post
+
+**Message**:
+The authored text of a description, comment, review, or review thread comment: its author, when it was written, its Markdown body, and its reactions. GitHub can hide one.
+_Avoid_: Post, body (that is only its text)
+
 **Comment**:
 A top-level message in an item's conversation, not anchored to code.
 _Avoid_: Note, reply (that is a message inside a review thread)

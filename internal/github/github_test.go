@@ -758,7 +758,7 @@ func TestConversationPutsEveryReviewThreadUnderTheReviewThatOpenedIt(t *testing.
 	want := []app.Entry{
 		{Message: app.Message{ID: "PRR_1", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-02T10:00:00Z"),
 			Body: "Needs a test.", URL: pr + "#pullrequestreview-PRR_1"},
-			Review: &app.Review{State: app.ReviewChangesRequested, Threads: []app.ReviewThread{
+			Review: &app.Review{State: app.ReviewChangesRequested, ReviewThreads: []app.ReviewThread{
 				{ID: "PRRT_1", Path: "auth/login.go", Line: 12, Side: "RIGHT", DiffHunk: hunk, Comments: []app.Message{
 					msg("1", "bob", "2026-01-02T09:00:00Z", "Why here?"), msg("5", "carol", "2026-01-06T10:00:00Z", "Because.")}},
 				{ID: "PRRT_2", Path: "auth/old.go", Line: 7, Side: "LEFT", Outdated: true, DiffHunk: hunk, Comments: []app.Message{
@@ -766,7 +766,7 @@ func TestConversationPutsEveryReviewThreadUnderTheReviewThatOpenedIt(t *testing.
 			}}},
 		{Message: app.Message{ID: "PRR_2", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-03T10:00:00Z"),
 			URL: pr + "#pullrequestreview-PRR_2"},
-			Review: &app.Review{State: app.ReviewCommented, Threads: []app.ReviewThread{
+			Review: &app.Review{State: app.ReviewCommented, ReviewThreads: []app.ReviewThread{
 				{ID: "PRRT_3", Path: "auth/cookie.go", Line: 14, StartLine: 10, Side: "RIGHT", Resolved: true, DiffHunk: hunk,
 					Comments: []app.Message{msg("3", "bob", "2026-01-03T10:00:00Z", "Rename?")}},
 			}}},
@@ -833,7 +833,7 @@ func TestConversationReadsHiddenStateAndReactionsOfEveryMessage(t *testing.T) {
 	if !r.Hidden || r.HiddenReason != "low-quality" || !reflect.DeepEqual(r.Reactions, []app.Reaction{{Content: "HEART", Count: 2}}) {
 		t.Errorf("review hidden %v %q, reactions %+v; want hidden as low-quality, ❤️ 2", r.Hidden, r.HiddenReason, r.Reactions)
 	}
-	tc := r.Review.Threads[0].Comments
+	tc := r.Review.ReviewThreads[0].Comments
 	if tc[0].Hidden || !tc[1].Hidden || tc[1].HiddenReason != "off-topic" ||
 		!reflect.DeepEqual(tc[1].Reactions, []app.Reaction{{Content: "LAUGH", Count: 1}, {Content: "EYES", Count: 4}}) {
 		t.Errorf("thread comments = %+v, want the reply hidden as off-topic with 😄 1 👀 4", tc)
