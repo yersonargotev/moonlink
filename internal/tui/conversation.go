@@ -27,8 +27,10 @@ import (
 // association, age, "edited") with its Markdown body rendered by
 // internal/markdown at the pane's width. A cursor (›) moves between
 // entries with j/k, keeping the entry in view; pgup/pgdn and the wheel
-// scroll; r reloads; o and y open and copy the item's link; esc returns to
-// the detail pane, with the same item highlighted. While it loads, the
+// scroll; r reloads; c opens the comment composer over the conversation,
+// which reloads after the comment posts with the cursor on it; o and y
+// open and copy the item's link; esc returns to the detail pane, with the
+// same item highlighted. While it loads, the
 // spinner shows in the status line (and in the pane until there is
 // something to show); a failed load is an error there.
 
@@ -39,8 +41,9 @@ type conversation struct {
 	loading bool
 	loaded  bool // conv holds a fetched conversation
 	conv    app.Conversation
-	cursor  int  // entry under the cursor: 0 is the description
-	follow  bool // scroll the cursor's entry into view on the next sync
+	cursor  int    // entry under the cursor: 0 is the description
+	follow  bool   // scroll the cursor's entry into view on the next sync
+	posted  string // URL of a comment just posted, for the next load to put the cursor on
 	vp      viewport.Model
 
 	// bodies are the entries' rendered bodies, for width and graphemes.
@@ -69,6 +72,12 @@ func (m Model) loadConversation() (Model, tea.Cmd) {
 	if m.conv.loading {
 		return m, nil
 	}
+	return m.startConversationLoad()
+}
+
+// startConversationLoad loads the open conversation, superseding a load
+// that runs.
+func (m Model) startConversationLoad() (Model, tea.Cmd) {
 	m.conv.loading = true
 	m.convGen++
 	it := m.conv.row.Item
@@ -82,12 +91,15 @@ func (m Model) loadConversation() (Model, tea.Cmd) {
 
 // conversationLoaded takes a finished load of the open conversation; a
 // load for a view since closed or reloaded is dropped. A failed reload
-// keeps what was shown.
+// keeps what was shown. A load after a post puts the cursor on the posted
+// comment and keeps the post's outcome in the status line.
 func (m Model) conversationLoaded(msg conversationMsg) Model {
 	if !m.conv.open || msg.gen != m.convGen {
 		return m
 	}
 	m.conv.loading = false
+	posted := m.conv.posted
+	m.conv.posted = ""
 	key := m.conv.row.Item.Key()
 	if msg.err != nil {
 		m.showError("Could not " + msg.err.Error()) // "read the conversation of <item> (profile <name>): …"
@@ -95,6 +107,15 @@ func (m Model) conversationLoaded(msg conversationMsg) Model {
 	}
 	m.conv.conv, m.conv.loaded, m.conv.bodies = msg.conv, true, nil
 	m.conv.cursor = min(m.conv.cursor, len(msg.conv.Entries))
+	if posted != "" {
+		for i, e := range msg.conv.Entries {
+			if e.URL == posted {
+				m.conv.cursor, m.conv.follow = i+1, true
+			}
+		}
+		m.showOutcome(fmt.Sprintf("Commented on %s: %s", key, posted))
+		return m
+	}
 	m.showOutcome(fmt.Sprintf("Loaded the conversation of %s: %s", key, entryCounts(msg.conv)))
 	return m
 }
@@ -113,6 +134,16 @@ func entryCounts(c app.Conversation) string {
 		out += ", " + plural(reviews, "review")
 	}
 	return out
+}
+
+// conversationCommented reloads the open conversation after a comment on
+// its item posted, to show the comment under the cursor.
+func (m Model) conversationCommented(msg commentedMsg) (Model, tea.Cmd) {
+	if msg.err != nil || !m.conv.open || msg.item.ContentID != m.conv.row.Item.ContentID {
+		return m, nil
+	}
+	m.conv.posted = msg.url
+	return m.startConversationLoad()
 }
 
 // updateConversation handles keys while the conversation is open.
@@ -136,6 +167,8 @@ func (m Model) updateConversation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.conv.vp.ScrollDown(m.conversationPage())
 	case key.Matches(msg, k.Refresh):
 		return m.loadConversation()
+	case key.Matches(msg, k.Comment):
+		return m.openComposer(m.conv.row)
 	case key.Matches(msg, k.Open):
 		return m, m.open(m.conv.row.Item.URL)
 	case key.Matches(msg, k.Copy):
@@ -182,6 +215,7 @@ func (m *Model) syncConversation() {
 	width := m.conversationWidth()
 	c.vp.SetWidth(width)
 	c.vp.SetHeight(max(m.bodyHeight()-3, 1)) // borders and the heading
+	m.composer.SetHeight(composerHeight(m.bodyHeight()))
 	if !c.loaded {
 		return
 	}
@@ -287,8 +321,12 @@ func (m Model) entryHeader(e app.Entry, selected bool, width int) string {
 }
 
 // viewConversation is the conversation pane, width by height: a heading
-// with the item, then the loading line or the scrolled conversation.
+// with the item, then the loading line or the scrolled conversation; or
+// the comment composer, while it is open.
 func (m Model) viewConversation(width, height int) string {
+	if m.composing {
+		return focusedPane.Width(width).Height(height).Render(clipLines(m.viewComposer(width-4), height-2))
+	}
 	it := m.conv.row.Item
 	head := "Conversation · " + m.text(it.Key()+" "+it.Title)
 	lines := []string{heading.Render(ansi.Truncate(head, width-4, "…"))}
@@ -314,7 +352,7 @@ func (m Model) conversationKeys() []key.Binding {
 	return []key.Binding{
 		key.NewBinding(key.WithKeys("j", "k"), key.WithHelp("j/k", "entry")),
 		key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")),
-		hint(k.Refresh, "reload"), hint(k.Open, "open"), hint(k.Copy, "copy link"), hint(k.Clear, "back"),
+		hint(k.Refresh, "reload"), k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"), hint(k.Clear, "back"),
 	}
 }
 
@@ -322,7 +360,7 @@ func (m Model) conversationKeys() []key.Binding {
 func (k keyMap) conversationHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{hint(k.Up, "previous entry"), hint(k.Down, "next entry"), hint(k.PageUp, "page up"), hint(k.PageDown, "page down")},
-		{hint(k.Refresh, "reload"), k.Open, hint(k.Copy, "copy link"), hint(k.Clear, "back to the detail")},
+		{hint(k.Refresh, "reload"), k.Comment, k.Open, hint(k.Copy, "copy link"), hint(k.Clear, "back to the detail")},
 		{k.Help, k.Quit},
 	}
 }
