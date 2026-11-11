@@ -780,6 +780,66 @@ func TestConversationPutsEveryReviewThreadUnderTheReviewThatOpenedIt(t *testing.
 	}
 }
 
+// Every message (description, comment, review, review thread comment)
+// carries whether GitHub hid it and why, and its reactions by reactor
+// count, those nobody gave left out, in GitHub's order. GitHub spells
+// some reasons in uppercase (SPAM, LOW_QUALITY); they read as the rest do.
+func TestConversationReadsHiddenStateAndReactionsOfEveryMessage(t *testing.T) {
+	const pr = "https://github.com/acme/web/pull/21"
+	const none = `"isMinimized":false,"minimizedReason":null,"reactionGroups":[]`
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"issueOrPullRequest":{"__typename":"PullRequest","id":"PR_1","title":"Fix login redirect",
+			"url":"` + pr + `","author":{"login":"carol"},"authorAssociation":"CONTRIBUTOR","body":"Fixes #18.",
+			"createdAt":"2026-01-01T10:00:00Z","lastEditedAt":null,
+			"reactionGroups":[{"content":"THUMBS_UP","reactors":{"totalCount":3}},{"content":"THUMBS_DOWN","reactors":{"totalCount":0}},
+				{"content":"HOORAY","reactors":{"totalCount":1}}],
+			"comments":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+				{"id":"IC_1","url":"` + pr + `#issuecomment-1","author":{"login":"eve"},"authorAssociation":"NONE","body":"Buy now",
+				 "createdAt":"2026-01-02T10:00:00Z","lastEditedAt":null,"isMinimized":true,"minimizedReason":"SPAM","reactionGroups":[]}]},
+			"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+				{"id":"PRR_1","url":"` + pr + `#pullrequestreview-1","author":{"login":"bob"},"authorAssociation":"MEMBER",
+				 "body":"Old news","state":"COMMENTED","createdAt":"2026-01-03T10:00:00Z","submittedAt":"2026-01-03T10:00:00Z",
+				 "lastEditedAt":null,"isMinimized":true,"minimizedReason":"LOW_QUALITY",
+				 "reactionGroups":[{"content":"HEART","reactors":{"totalCount":2}}]}]},
+			"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+				{"id":"PRRT_1","isResolved":false,"isOutdated":false,"path":"a.go","line":1,"startLine":null,
+				 "originalLine":1,"originalStartLine":null,"diffSide":"RIGHT",
+				 "comments":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+					{"id":"PRRC_1","url":"` + pr + `#discussion_r1","author":{"login":"bob"},"authorAssociation":"MEMBER",
+					 "body":"Why?","createdAt":"2026-01-03T09:00:00Z","lastEditedAt":null,"state":"SUBMITTED","diffHunk":"@@",
+					 "pullRequestReview":{"id":"PRR_1"},` + none + `},
+					{"id":"PRRC_2","url":"` + pr + `#discussion_r2","author":{"login":"eve"},"authorAssociation":"NONE",
+					 "body":"lol","createdAt":"2026-01-03T09:30:00Z","lastEditedAt":null,"state":"SUBMITTED","diffHunk":"@@",
+					 "pullRequestReview":{"id":"PRR_2"},"isMinimized":true,"minimizedReason":"off-topic",
+					 "reactionGroups":[{"content":"LAUGH","reactors":{"totalCount":1}},{"content":"EYES","reactors":{"totalCount":4}}]}]}}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 21)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := got.Description; d.Hidden || !reflect.DeepEqual(d.Reactions, []app.Reaction{{Content: "THUMBS_UP", Count: 3}, {Content: "HOORAY", Count: 1}}) {
+		t.Errorf("description hidden %v, reactions %+v; want shown, 👍 3 🎉 1", d.Hidden, d.Reactions)
+	}
+	if len(got.Entries) != 2 {
+		t.Fatalf("entries = %+v, want the comment and the review", got.Entries)
+	}
+	if e := got.Entries[0]; !e.Hidden || e.HiddenReason != "spam" || e.Reactions != nil {
+		t.Errorf("comment hidden %v %q, reactions %+v; want hidden as spam, no reactions", e.Hidden, e.HiddenReason, e.Reactions)
+	}
+	r := got.Entries[1]
+	if !r.Hidden || r.HiddenReason != "low-quality" || !reflect.DeepEqual(r.Reactions, []app.Reaction{{Content: "HEART", Count: 2}}) {
+		t.Errorf("review hidden %v %q, reactions %+v; want hidden as low-quality, ❤️ 2", r.Hidden, r.HiddenReason, r.Reactions)
+	}
+	tc := r.Review.Threads[0].Comments
+	if tc[0].Hidden || !tc[1].Hidden || tc[1].HiddenReason != "off-topic" ||
+		!reflect.DeepEqual(tc[1].Reactions, []app.Reaction{{Content: "LAUGH", Count: 1}, {Content: "EYES", Count: 4}}) {
+		t.Errorf("thread comments = %+v, want the reply hidden as off-topic with 😄 1 👀 4", tc)
+	}
+}
+
 func TestConversationReportsMissingItem(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"Null", `{"data":{"repository":{"issueOrPullRequest":null}}}`},

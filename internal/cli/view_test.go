@@ -2,7 +2,9 @@ package cli_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,8 +72,67 @@ func TestIssueViewJSONPrintsTheDescriptionThenTheCommentsInOrder(t *testing.T) {
 	}
 }
 
+// --json gives every message its hidden state, the reason GitHub hid it,
+// and its reactions by count: on the description, comments, reviews, and
+// review thread comments.
+func TestViewJSONIncludesHiddenStateAndReactions(t *testing.T) {
+	type message struct {
+		ID           string `json:"id"`
+		Hidden       bool   `json:"hidden"`
+		HiddenReason string `json:"hiddenReason"`
+		Reactions    []struct {
+			Content string `json:"content"`
+			Count   int    `json:"count"`
+		} `json:"reactions"`
+		Threads []struct {
+			Comments []message `json:"comments"`
+		} `json:"threads"`
+	}
+	var issue, pr struct {
+		Description message   `json:"description"`
+		Entries     []message `json:"entries"`
+	}
+	for _, run := range []struct {
+		app  *app.App
+		args []string
+		into any
+	}{
+		{conversationApp(t), []string{"issue", "view", "acme/web#18", "--json"}, &issue},
+		{prConversationApp(t), []string{"pr", "view", "acme/web#21", "--json"}, &pr},
+	} {
+		code, out, errOut := runApp(t, run.app, run.args...)
+		if code != 0 {
+			t.Fatalf("%v: exit code %d, stderr %q", run.args, code, errOut)
+		}
+		if err := json.Unmarshal([]byte(out), run.into); err != nil {
+			t.Fatalf("stdout is not a JSON object: %v\n%s", err, out)
+		}
+	}
+	summary := func(m message) string {
+		s := fmt.Sprintf("%s hidden=%v %q", m.ID, m.Hidden, m.HiddenReason)
+		for _, r := range m.Reactions {
+			s += fmt.Sprintf(" %s:%d", r.Content, r.Count)
+		}
+		return s
+	}
+	got := []string{summary(issue.Description), summary(issue.Entries[0]), summary(issue.Entries[1]),
+		summary(pr.Entries[0]), summary(pr.Entries[0].Threads[0].Comments[1])}
+	want := []string{
+		`I_1 hidden=false "" THUMBS_UP:3 HOORAY:1`,
+		`IC_1 hidden=false "" HEART:2`,
+		`IC_2 hidden=true "off-topic"`,
+		`PRR_1 hidden=false "" THUMBS_UP:2 EYES:1`,
+		`PRRC_6 hidden=true "spam"`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("messages =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // Off a terminal, the conversation prints as plain text: Markdown as
-// written, each entry under a header line.
+// written, each entry under a header line, and its reactions under the
+// body. A hidden comment prints in full, its header saying why GitHub hid
+// it.
 func TestIssueViewOffATerminalPrintsPlainText(t *testing.T) {
 	code, out, errOut := runApp(t, conversationApp(t), "issue", "view", "acme/web#18")
 
@@ -83,11 +144,13 @@ func TestIssueViewOffATerminalPrintsPlainText(t *testing.T) {
 		"\n" +
 		"bob · member · 2025-12-28 09:00 UTC\n" +
 		"## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.\n" +
+		"👍 3  🎉 1\n" +
 		"\n" +
 		"alice · owner · 2026-01-02 09:00 UTC · edited\n" +
 		"Reproduced. The cookie is set on the wrong path:\n\n```go\nhttp.SetCookie(w, &http.Cookie{Path: \"/api\"})\n```\n" +
+		"❤️ 2\n" +
 		"\n" +
-		"ghost · 2026-01-05 04:00 UTC\n" +
+		"ghost · 2026-01-05 04:00 UTC · hidden: off-topic\n" +
 		"Same here :+1:\n" +
 		"\n" +
 		"carol · contributor · 2026-01-05 08:40 UTC\n" +
@@ -182,6 +245,8 @@ func TestPRViewJSONIncludesEachReviewsThreads(t *testing.T) {
 		Comments: []viewedMessage{
 			{ID: "PRRC_1", Author: "bob", Association: "MEMBER", CreatedAt: "2026-01-02T09:00:00Z",
 				Body: "This drops the cookie's `Secure` flag.", URL: url + "#discussion_r1"},
+			{ID: "PRRC_6", Author: "eve", Association: "NONE", CreatedAt: "2026-01-03T09:00:00Z",
+				Body: "Cheap cookies at example.com!", URL: url + "#discussion_r6"},
 			{ID: "PRRC_4", Author: "alice", Association: "MEMBER", CreatedAt: "2026-01-05T08:30:00Z",
 				Body: "Restored it in the last commit.", URL: url + "#discussion_r4"},
 		}}
@@ -214,6 +279,7 @@ func TestPRViewOffATerminalPrintsTheReviewsAndTheirThreadsInFull(t *testing.T) {
 		"\n" +
 		"bob · changes requested · member · 2026-01-02 09:00 UTC\n" +
 		"The fix works, but please add a test:\n\n- sign in\n- follow the redirect\n" +
+		"👍 2  👀 1\n" +
 		"\n" +
 		"  auth/session.go:42\n" +
 		"  @@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {\n" +
@@ -224,6 +290,9 @@ func TestPRViewOffATerminalPrintsTheReviewsAndTheirThreadsInFull(t *testing.T) {
 		"\n" +
 		"  bob · member · 2026-01-02 09:00 UTC\n" +
 		"  This drops the cookie's `Secure` flag.\n" +
+		"\n" +
+		"  eve · 2026-01-03 09:00 UTC · hidden: spam\n" +
+		"  Cheap cookies at example.com!\n" +
 		"\n" +
 		"  alice · member · 2026-01-05 08:30 UTC\n" +
 		"  Restored it in the last commit.\n" +

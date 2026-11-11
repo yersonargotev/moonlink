@@ -143,20 +143,25 @@ const WorstCaseTitle = "Tab\there \x1b[31mred\x1b[0m bell\a rlo\u202eab 👩\u20
 // comment by carol, bob's approval without a body, and dave's edited
 // "commented" review. Pending and empty "commented" reviews are not
 // entries, so there are none here. Bob's review opened an open thread on
-// auth/session.go:42, which alice answered last of all, and a resolved
+// auth/session.go:42, which alice answered last of all (after a reply by
+// eve, hidden as spam), and a resolved
 // one on a range of the test; dave's opened a thread since outdated.
+// Bob's review has reactions (👍 2  👀 1).
 func PullRequestConversation() app.Conversation {
 	const url = "https://github.com/acme/web/pull/21"
 	thread := func(id, author, association string, at time.Time, body string) app.Message {
 		return app.Message{ID: "PRRC_" + id, Author: author, Association: app.Association(association), CreatedAt: at,
 			Body: body, URL: url + "#discussion_r" + id}
 	}
+	spam := thread("6", "eve", "NONE", Epoch.AddDate(0, 0, -2), "Cheap cookies at example.com!")
+	spam.Hidden, spam.HiddenReason = true, "spam"
 	bobs := []app.ReviewThread{
 		{ID: "PRRT_1", Path: "auth/session.go", Line: 42, Side: "RIGHT",
 			DiffHunk: "@@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {\n" +
 				"     http.SetCookie(w, &http.Cookie{\n         Name:  \"session\",\n-        Path:  \"/api\",\n+        Path:  \"/\",",
 			Comments: []app.Message{
 				thread("1", "bob", "MEMBER", Epoch.AddDate(0, 0, -3), "This drops the cookie's `Secure` flag."),
+				spam,
 				thread("4", "alice", "MEMBER", Epoch.Add(-30*time.Minute), "Restored it in the last commit."),
 			}},
 		{ID: "PRRT_2", Path: "auth/session_test.go", StartLine: 10, Line: 14, Side: "RIGHT", Resolved: true,
@@ -177,7 +182,8 @@ func PullRequestConversation() app.Conversation {
 			Body: "Sets the session cookie on `/` so the redirect after sign-in keeps it.\n\nFixes acme/web#18.", URL: url},
 		Entries: []app.Entry{
 			{Message: app.Message{ID: "PRR_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -3),
-				Body: "The fix works, but please add a test:\n\n- sign in\n- follow the redirect", URL: url + "#pullrequestreview-1"},
+				Body: "The fix works, but please add a test:\n\n- sign in\n- follow the redirect", URL: url + "#pullrequestreview-1",
+				Reactions: []app.Reaction{{Content: "THUMBS_UP", Count: 2}, {Content: "EYES", Count: 1}}},
 				Review: &app.Review{State: app.ReviewChangesRequested, Threads: bobs}},
 			{Message: app.Message{ID: "IC_21", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: Epoch.AddDate(0, 0, -2),
 				Body: "Tried it locally, signs in fine.", URL: url + "#issuecomment-21"}},
@@ -194,19 +200,21 @@ func PullRequestConversation() app.Conversation {
 // IssueConversation is the conversation of RoadmapBoard's acme/web#18
 // ("Fix login"), as of Epoch: a Markdown description by bob, then three
 // comments in the order they were written, one of them edited and one by a
-// deleted account.
+// deleted account, which GitHub hid as off-topic. The description (👍 3
+// 🎉 1) and alice's comment (❤️ 2) have reactions.
 func IssueConversation() app.Conversation {
 	return app.Conversation{
 		Kind: app.KindIssue, Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
 		Description: app.Message{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -8),
-			Body: "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.",
-			URL:  "https://github.com/acme/web/issues/18"},
+			Body:      "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.",
+			URL:       "https://github.com/acme/web/issues/18",
+			Reactions: []app.Reaction{{Content: "THUMBS_UP", Count: 3}, {Content: "HOORAY", Count: 1}}},
 		Entries: []app.Entry{
 			{Message: app.Message{ID: "IC_1", Author: "alice", Association: "OWNER", CreatedAt: Epoch.AddDate(0, 0, -3),
 				Edited: true, Body: "Reproduced. The cookie is set on the wrong path:\n\n```go\nhttp.SetCookie(w, &http.Cookie{Path: \"/api\"})\n```",
-				URL: "https://github.com/acme/web/issues/18#issuecomment-1"}},
+				URL: "https://github.com/acme/web/issues/18#issuecomment-1", Reactions: []app.Reaction{{Content: "HEART", Count: 2}}}},
 			{Message: app.Message{ID: "IC_2", Author: "ghost", Association: "NONE", CreatedAt: Epoch.Add(-5 * time.Hour),
-				Body: "Same here :+1:", URL: "https://github.com/acme/web/issues/18#issuecomment-2"}},
+				Body: "Same here :+1:", URL: "https://github.com/acme/web/issues/18#issuecomment-2", Hidden: true, HiddenReason: "off-topic"}},
 			{Message: app.Message{ID: "IC_3", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: Epoch.Add(-20 * time.Minute),
 				Body: "Fix in acme/web#21.", URL: "https://github.com/acme/web/issues/18#issuecomment-3"}},
 		},

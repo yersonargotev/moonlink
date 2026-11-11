@@ -49,7 +49,7 @@ One of the three views the list pane can show: Issues, PRs, or Today.
 _Avoid_: Pane, page, screen
 
 **Fold**:
-The collapsed or expanded state of a row that has rows under it: a pinned project over its project repositories, a parent issue over its sub-issues, or in a conversation a review thread over its diff hunk and comments.
+The collapsed or expanded state of a row that has rows under it: a pinned project over its project repositories, a parent issue over its sub-issues, or in a conversation a review thread over its diff hunk and comments, or a hidden message over its body.
 _Avoid_: Toggle, accordion
 
 **Conversation**:

@@ -1,21 +1,21 @@
  [ Issues ]  PRs    Today                                                                           
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Conversation · acme/web#18 Fix login                                                             ┃
-┃   ## Steps                                                                                       ┃
 ┃                                                                                                  ┃
 ┃   1. Open  /login                                                                                ┃
 ┃   2. Submit valid credentials                                                                    ┃
 ┃                                                                                                  ┃
 ┃   The page reloads instead of signing in, and the session cookie never reaches the browser, so   ┃
 ┃   every retry starts over.                                                                       ┃
+┃   👍 3  🎉 1                                                                                     ┃
 ┃                                                                                                  ┃
 ┃   alice · owner · 3d · edited                                                                    ┃
 ┃   Reproduced. The cookie is set on the wrong path:                                               ┃
 ┃                                                                                                  ┃
 ┃     http.SetCookie(w, &http.Cookie{Path: "/api"})                                                ┃
+┃   ❤ 2                                                                                            ┃
 ┃                                                                                                  ┃
-┃   ghost · 5h                                                                                     ┃
-┃   Same here 👍                                                                                   ┃
+┃   ▸ hidden: off-topic · ghost                                                                    ┃
 ┃                                                                                                  ┃
 ┃   carol · contributor · 20m                                                                      ┃
 ┃   Fix in acme/web#21.                                                                            ┃

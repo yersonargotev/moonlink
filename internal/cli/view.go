@@ -71,7 +71,8 @@ func terminalWidth(w io.Writer) (int, bool) {
 }
 
 // headerParts are an entry's header fields: the author, a review's verdict
-// (second), the association (unless none), when, and "edited" when it was.
+// (second), the association (unless none), when, "edited" when it was, and
+// "hidden: <reason>" when GitHub hid it.
 func headerParts(e app.Entry) []string {
 	parts := []string{display.Clean(e.Author)}
 	if e.Review != nil {
@@ -83,6 +84,9 @@ func headerParts(e app.Entry) []string {
 	parts = append(parts, e.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"))
 	if e.Edited {
 		parts = append(parts, "edited")
+	}
+	if e.Hidden {
+		parts = append(parts, e.HiddenLabel())
 	}
 	return parts
 }
@@ -104,6 +108,10 @@ func threadHeader(t app.ReviewThread) string {
 	}
 	return strings.Join(parts, " · ")
 }
+
+// reactionIndent lines a rendered message's reactions up with its
+// rendered body (glamour's margin).
+const reactionIndent = "  "
 
 // threadIndent is how far a review thread is indented under its review.
 const threadIndent = "  "
@@ -132,9 +140,10 @@ func threads(e app.Entry) []app.ReviewThread {
 func plainBody(body string) string { return strings.TrimRight(display.CleanBlock(body), "\n") }
 
 // printPlain prints the conversation as written: the item's key and title,
-// its URL, then each entry's header over its raw Markdown (if any), and
-// under a review each thread it opened, in full, indented: its header,
-// diff hunk, and each comment's header over its Markdown.
+// its URL, then each entry's header over its raw Markdown (if any) and its
+// reactions (if any), and under a review each thread it opened, in full,
+// indented: its header, diff hunk, and each comment's header over its
+// Markdown and reactions. Hidden messages print in full.
 func printPlain(w io.Writer, key string, c app.Conversation) error {
 	fmt.Fprintf(w, "%s %s\n%s\n", key, display.Clean(c.Title), c.URL)
 	for i, e := range allEntries(c) {
@@ -146,6 +155,9 @@ func printPlain(w io.Writer, key string, c app.Conversation) error {
 		if body != "" {
 			fmt.Fprintln(w, body)
 		}
+		if r := e.ReactionSummary(); r != "" {
+			fmt.Fprintln(w, r)
+		}
 		for _, t := range threads(e) {
 			fmt.Fprintf(w, "\n%s\n", indent(threadHeader(t)))
 			if hunk := plainBody(t.DiffHunk); hunk != "" {
@@ -155,6 +167,9 @@ func printPlain(w io.Writer, key string, c app.Conversation) error {
 				fmt.Fprintf(w, "\n%s\n", indent(strings.Join(headerParts(app.Entry{Message: m}), " · ")))
 				if body := plainBody(m.Body); body != "" {
 					fmt.Fprintln(w, indent(body))
+				}
+				if r := m.ReactionSummary(); r != "" {
+					fmt.Fprintln(w, indent(r))
 				}
 			}
 		}
@@ -213,8 +228,9 @@ func renderedDiff(hunk string) string {
 }
 
 // printRendered prints the conversation for a terminal width cells wide,
-// each body rendered as Markdown, and under a review each thread it opened
-// in full, indented, its diff hunk colored.
+// each body rendered as Markdown over its reactions (muted), and under a
+// review each thread it opened in full, indented, its diff hunk colored.
+// Hidden messages print in full.
 func printRendered(w io.Writer, key string, c app.Conversation, width int) error {
 	var b strings.Builder
 	body := func(m app.Message, width int) (string, error) {
@@ -237,6 +253,9 @@ func printRendered(w io.Writer, key string, c app.Conversation, width int) error
 		case i == 0:
 			b.WriteString(viewMuted.Render("  No description provided.") + "\n")
 		}
+		if r := e.ReactionSummary(); r != "" {
+			b.WriteString(reactionIndent + viewMuted.Render(r) + "\n")
+		}
 		for _, t := range threads(e) {
 			b.WriteString("\n" + threadIndent + viewThread.Render(threadHeader(t)) + "\n")
 			if strings.TrimSpace(t.DiffHunk) != "" {
@@ -250,6 +269,9 @@ func printRendered(w io.Writer, key string, c app.Conversation, width int) error
 						return err
 					}
 					b.WriteString(indent(r) + "\n")
+				}
+				if r := m.ReactionSummary(); r != "" {
+					b.WriteString(threadIndent + reactionIndent + viewMuted.Render(r) + "\n")
 				}
 			}
 		}
@@ -282,7 +304,18 @@ type viewedMessage struct {
 	Body        string    `json:"body"` // Markdown as written
 	URL         string    `json:"url"`
 
+	Hidden       bool             `json:"hidden"`                 // GitHub hid (minimized) it
+	HiddenReason string           `json:"hiddenReason,omitempty"` // as GitHub reports it, lowercase: off-topic, spam, outdated, ...
+	Reactions    []viewedReaction `json:"reactions"`              // those given at least once
+
 	Threads []viewedThread `json:"threads,omitempty"` // reviews only: the review threads it opened
+}
+
+// viewedReaction is how many people gave a message one reaction; content
+// is GitHub's ReactionContent, e.g. THUMBS_UP or HEART.
+type viewedReaction struct {
+	Content string `json:"content"`
+	Count   int    `json:"count"`
 }
 
 // viewedThread is a review thread in `pr view --json`. Line is 0 (absent)
@@ -310,8 +343,13 @@ func toViewedThread(t app.ReviewThread) viewedThread {
 }
 
 func toViewedMessage(kind string, m app.Message) viewedMessage {
-	return viewedMessage{Kind: kind, ID: m.ID, Author: m.Author, Association: string(m.Association),
-		CreatedAt: m.CreatedAt.UTC(), Edited: m.Edited, Body: m.Body, URL: m.URL}
+	v := viewedMessage{Kind: kind, ID: m.ID, Author: m.Author, Association: string(m.Association),
+		CreatedAt: m.CreatedAt.UTC(), Edited: m.Edited, Body: m.Body, URL: m.URL,
+		Hidden: m.Hidden, HiddenReason: m.HiddenReason, Reactions: []viewedReaction{}}
+	for _, r := range m.Reactions {
+		v.Reactions = append(v.Reactions, viewedReaction{Content: string(r.Content), Count: r.Count})
+	}
+	return v
 }
 
 func toViewed(key string, c app.Conversation) viewedConversation {

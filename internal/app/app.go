@@ -174,6 +174,57 @@ type Message struct {
 	Edited      bool
 	Body        string // raw Markdown
 	URL         string
+
+	// Hidden is set on a comment GitHub hid (minimized), HiddenReason
+	// then as GitHub reports it: "off-topic", "spam", "outdated", ...
+	// (maybe ""). A description is never hidden.
+	Hidden       bool
+	HiddenReason string
+	Reactions    []Reaction // those given at least once, in GitHub's order
+}
+
+// HiddenLabel is how a hidden message is named: "hidden: <reason>", or
+// "hidden" when GitHub gave no reason.
+func (m Message) HiddenLabel() string {
+	if m.HiddenReason == "" {
+		return "hidden"
+	}
+	return "hidden: " + m.HiddenReason
+}
+
+// ReactionSummary is the message's reactions as one line, each emoji with
+// how many gave it, two spaces apart ("👍 3  🎉 1"), or "" without any.
+func (m Message) ReactionSummary() string {
+	parts := make([]string, len(m.Reactions))
+	for i, r := range m.Reactions {
+		parts[i] = fmt.Sprintf("%s %d", r.Content.Emoji(), r.Count)
+	}
+	return strings.Join(parts, "  ")
+}
+
+// Reaction is how many people (reactors) gave a message one reaction.
+type Reaction struct {
+	Content ReactionContent
+	Count   int
+}
+
+// ReactionContent is a reaction as GitHub's ReactionContent spells it:
+// THUMBS_UP, THUMBS_DOWN, LAUGH, HOORAY, CONFUSED, HEART, ROCKET, or EYES.
+type ReactionContent string
+
+// reactionEmoji are the emoji GitHub shows for each reaction.
+var reactionEmoji = map[ReactionContent]string{
+	"THUMBS_UP": "👍", "THUMBS_DOWN": "👎", "LAUGH": "😄", "HOORAY": "🎉",
+	"CONFUSED": "😕", "HEART": "❤️", "ROCKET": "🚀", "EYES": "👀",
+}
+
+// Emoji is the reaction's emoji, or its name in lowercase for one
+// GitHub may add later.
+func (c ReactionContent) Emoji() string {
+	if e, ok := reactionEmoji[c]; ok {
+		return e
+	}
+	return strings.ToLower(string(c))
 }
 
 // Association is a message author's association with the repository, as

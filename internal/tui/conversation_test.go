@@ -244,7 +244,7 @@ func TestLAndHUnfoldAndFoldTheThreadUnderTheCursor(t *testing.T) {
 		{"ResolvedUnfolded", "jjjl"},
 		{"ResolvedFoldedAgain", "jjjlh"},
 		{"OpenFolded", "jjh"},
-		{"OutdatedUnfoldedWithTheArrow", "jjjjjjj\x00"},
+		{"OutdatedUnfoldedWithTheArrow", "jjjjjjjj\x00"}, // past the hidden reply in the open thread
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startPRConversation(t)
@@ -266,7 +266,8 @@ func TestLAndHUnfoldAndFoldTheThreadUnderTheCursor(t *testing.T) {
 func TestReviewVerdictsHaveDistinctColors(t *testing.T) {
 	tm := startPRConversation(t)
 	openConversation(t, tm, "3 reviews")
-	press(tm, "jjh") // fold the open thread, so that every verdict shows
+	tm.Send(tea.WindowSizeMsg{Width: 100, Height: 30}) // so that every verdict shows
+	press(tm, "jjh")                                   // with the open thread folded
 	tm.Type("q")
 	view := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content
 
@@ -344,4 +345,48 @@ func TestAFailedPostFromTheConversationIsShownInTheStatusLine(t *testing.T) {
 	waitText(t, tm, "HTTP 502")
 
 	ctrlCAndGolden(t, tm) // the composer with "On it", the error below
+}
+
+// A comment GitHub hid is one folded "hidden: <reason>" line; l/→ unfolds
+// it, its header marked hidden, and h/← folds it again. A hidden reply in
+// an unfolded review thread folds the same way.
+func TestHiddenCommentsFoldToOneLine(t *testing.T) {
+	for _, tc := range []struct{ name, keys string }{
+		{"Folded", "jj"},
+		{"Unfolded", "jjl"},
+		{"FoldedAgain", "jjlh"},
+		{"ThreadReplyFolded", "jjj"},
+		{"ThreadReplyUnfolded", "jjjl"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var tm *teatest.TestModel
+			if strings.HasPrefix(tc.name, "Thread") {
+				tm = startPRConversation(t)
+				openConversation(t, tm, "3 reviews")
+			} else {
+				tm, _, _ = startConversation(t)
+				openConversation(t, tm, "3 comments")
+			}
+			press(tm, tc.keys)
+			quitAndGolden(t, tm)
+		})
+	}
+}
+
+// A message with reactions shows them under its body, each emoji with how
+// many gave it.
+func TestMessagesShowTheirReactions(t *testing.T) {
+	for _, tc := range []struct{ name, keys, want string }{
+		{"Description", "", "👍 3  🎉 1"},
+		{"Comment", "j", "❤ 2"}, // ❤️ without its variation selector, for wcwidth terminals
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm, _, _ := startConversation(t)
+			openConversation(t, tm, "3 comments")
+			press(tm, tc.keys)
+			if view := finalView(t, tm); !strings.Contains(view, tc.want) {
+				t.Errorf("want %q in the conversation:\n%s", tc.want, view)
+			}
+		})
+	}
 }
