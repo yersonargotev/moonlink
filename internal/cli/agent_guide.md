@@ -32,13 +32,13 @@ Run these freely. Each takes `--json`; use it and parse the result.
 These change GitHub, where other people see the result, or change the user's config. Run one only when the user explicitly asked for that change. When they did not, describe the command you would run and ask.
 
 - `moonlink issue create --project <owner>/<number> --repo <repo> --title <title> --json`: creates an issue, adds it to the project, and assigns it to the user. `--body` and `--status` are optional.
-- `moonlink issue comment <owner>/<repo>#<number> --body-file <path>`: comments on an issue. `--body-file -` reads standard input; `--body` takes short text.
-- `moonlink issue assign <owner>/<repo>#<number>`: assigns the user, or `--user <login>`.
-- `moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number>`: sets the project Status, matched by name without regard to case.
+- `moonlink issue comment <owner>/<repo>#<number> --body-file <path> --json`: comments on an issue and prints the comment, with its `url`. `--body-file -` reads standard input; `--body` takes short text.
+- `moonlink issue assign <owner>/<repo>#<number> --json`: assigns the user, or `--user <login>`, and prints the `assignees` afterwards. `changed` is false when that login was already assigned.
+- `moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number> --json`: sets the project Status, matched by name without regard to case, and prints the item as `issue list --json` does.
 - `moonlink project link <owner>/<number> <owner>/<repo>` and `moonlink project unlink <owner>/<number> <owner>/<repo>`: link or unlink a repository.
 - `moonlink project pin <owner>/<number>` and `moonlink project unpin <owner>/<number>`: change which projects the user's terminal UI and `today` show.
 
-`issue comment`, `issue assign`, `issue status`, and the `project` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed.
+The `project` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed. A write that fails prints nothing on standard output.
 
 ## Errors
 

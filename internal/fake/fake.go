@@ -405,24 +405,27 @@ func (g *GitHub) AddAssignee(_ context.Context, auth app.Auth, contentID, login 
 }
 
 // AddComment counts a comment on content contentID in every board scripted
-// for token on host and returns "<item URL>#issuecomment-<new count>".
-func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body string) (string, error) {
+// for token on host and returns it with the URL
+// "<item URL>#issuecomment-<new count>", the ID "IC_<new count>", and Epoch
+// as its creation time.
+func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body string) (app.Message, error) {
 	g.awaitHolds("AddComment " + contentID)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.mutations = append(g.mutations, fmt.Sprintf("%s AddComment %s %q", auth.Token, contentID, body))
 	if err := g.failures["AddComment"]; err != nil {
-		return "", err
+		return app.Message{}, err
 	}
-	var url string
+	c := app.Message{CreatedAt: Epoch, Body: body}
 	found := g.updateContent(auth, contentID, func(it *app.Item) {
 		it.Comments++
-		url = fmt.Sprintf("%s#issuecomment-%d", it.URL, it.Comments)
+		c.ID = fmt.Sprintf("IC_%d", it.Comments)
+		c.URL = fmt.Sprintf("%s#issuecomment-%d", it.URL, it.Comments)
 	})
 	if !found {
-		return "", fmt.Errorf("fake: %s not found on %s for this token", contentID, auth.Host)
+		return app.Message{}, fmt.Errorf("fake: %s not found on %s for this token", contentID, auth.Host)
 	}
-	return url, nil
+	return c, nil
 }
 
 // updateContent applies f to every item and related pull request with

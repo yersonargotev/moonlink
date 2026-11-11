@@ -591,24 +591,32 @@ func (c *Client) AddAssignee(ctx context.Context, auth app.Auth, assignableID, l
 }
 
 const addCommentMutation = `mutation($subject: ID!, $body: String!) {
-  addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id url } } }
+  addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id url createdAt body } } }
 }`
 
 // AddComment posts body on the issue or pull request.
-func (c *Client) AddComment(ctx context.Context, auth app.Auth, subjectID, body string) (string, error) {
+func (c *Client) AddComment(ctx context.Context, auth app.Auth, subjectID, body string) (app.Message, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
-		return "", err
+		return app.Message{}, err
 	}
 	var resp struct {
 		AddComment struct {
-			CommentEdge struct{ Node struct{ URL string } }
+			CommentEdge struct {
+				Node struct {
+					ID        string
+					URL       string
+					CreatedAt time.Time
+					Body      string
+				}
+			}
 		}
 	}
 	if err := gql.DoWithContext(ctx, addCommentMutation, map[string]any{"subject": subjectID, "body": body}, &resp); err != nil {
-		return "", err
+		return app.Message{}, err
 	}
-	return resp.AddComment.CommentEdge.Node.URL, nil
+	n := resp.AddComment.CommentEdge.Node
+	return app.Message{ID: n.ID, URL: n.URL, CreatedAt: n.CreatedAt, Body: n.Body}, nil
 }
 
 const setItemStatusMutation = `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {

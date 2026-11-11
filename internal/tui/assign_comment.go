@@ -57,8 +57,8 @@ func (m Model) assign(r today.Row) tea.Cmd {
 func (m Model) comment(r today.Row, body string) tea.Cmd {
 	a, cfg, ref, it := m.app, m.cfg, r.Board.Ref(), r.Item
 	return func() tea.Msg {
-		updated, url, err := issue.Comment(context.Background(), a, cfg, it, body)
-		return commentedMsg{ref: ref, item: updated, url: url, err: err}
+		updated, c, err := issue.Comment(context.Background(), a, cfg, it, body)
+		return commentedMsg{ref: ref, item: updated, url: c.URL, err: err}
 	}
 }
 

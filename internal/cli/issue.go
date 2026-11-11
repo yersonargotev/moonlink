@@ -31,6 +31,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 // case-insensitively.
 func newIssueStatusCmd(a *app.App) *cobra.Command {
 	var ref string
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "status <owner>/<repo>#<number> <status>",
 		Short: "Set an issue's project Status (by name, case-insensitive)",
@@ -55,11 +56,17 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			if err := board.SetStatus(cmd.Context(), a, b, it, opt); err != nil {
 				return fmt.Errorf("set status of %s to %s: %w", it.Key(), opt.Name, err)
 			}
+			if asJSON {
+				changed := it
+				changed.Status, changed.StatusOptionID = opt.Name, opt.ID
+				return writeJSON(cmd.OutOrStdout(), toListed(b, changed))
+			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", display.Clean(it.Key()), display.Clean(it.StatusLabel()), display.Clean(opt.Name))
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issue with its new Status as JSON (the list --json item schema)")
 	_ = cmd.MarkFlagRequired("project")
 	return cmd
 }

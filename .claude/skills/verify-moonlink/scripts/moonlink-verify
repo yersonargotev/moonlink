@@ -178,6 +178,13 @@ guard() {
   if [[ "$mutation" != status && ",${MOONLINK_VERIFY_ALLOW:-}," != *",$mutation,"* ]]; then
     die "refusing '$sub $verb': add $mutation to MOONLINK_VERIFY_ALLOW to permit it in $V_PROJECT"
   fi
+  # assign and comment take no --project: they are confined to the one item
+  # the user offered for mutations.
+  if [[ "$mutation" == assign || "$mutation" == comment ]]; then
+    [[ -n "${MOONLINK_VERIFY_ITEM:-}" && "${3:-}" == "$MOONLINK_VERIFY_ITEM" ]] ||
+      die "refusing '$sub $verb' on ${3:-?}: only MOONLINK_VERIFY_ITEM (${MOONLINK_VERIFY_ITEM:-unset})"
+    return 0
+  fi
   local p1=" --project $V_PROJECT " p2=" --project=$V_PROJECT "
   if [[ "$args" != *"$p1"* && "$args" != *"$p2"* ]]; then
     die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
