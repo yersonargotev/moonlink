@@ -23,7 +23,8 @@ const maxRenderWidth = 120
 
 // newViewCmd is `<kind> view <owner>/<repo>#<n> [--json]`: the item's
 // conversation, rendered Markdown on a terminal and plain text otherwise.
-func newViewCmd(a *app.App, short string) *cobra.Command {
+// An item of another kind is an error, as in gh.
+func newViewCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "view <owner>/<repo>#<number>",
@@ -43,6 +44,9 @@ func newViewCmd(a *app.App, short string) *cobra.Command {
 				return err
 			}
 			key := app.IssueRef{Repo: repo, Number: number}.Key()
+			if c.Kind != kind {
+				return fmt.Errorf("%s is %s, not %s", key, kindNoun(c.Kind), kindNoun(kind))
+			}
 			out := cmd.OutOrStdout()
 			if asJSON {
 				return writeJSON(out, toViewed(key, c))
@@ -55,6 +59,15 @@ func newViewCmd(a *app.App, short string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the conversation as JSON")
 	return cmd
+}
+
+// kindNoun names an item of kind k with its article: "an issue" or "a
+// pull request".
+func kindNoun(k app.ItemKind) string {
+	if k == app.KindPullRequest {
+		return "a pull request"
+	}
+	return "an issue"
 }
 
 // terminalWidth is the width of the terminal w writes to, if it is one.

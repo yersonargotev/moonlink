@@ -347,3 +347,19 @@ func TestIssueViewRejectsAnInvalidReference(t *testing.T) {
 		t.Fatalf("exit code %d, stderr %q, want the reference format", code, errOut)
 	}
 }
+
+func TestPRViewRejectsAnIssue(t *testing.T) {
+	code, out, errOut := runApp(t, conversationApp(t), "pr", "view", "acme/web#18")
+
+	if code == 0 || out != "" || !strings.Contains(errOut, "acme/web#18 is an issue, not a pull request") {
+		t.Fatalf("exit code %d, stdout %q, stderr %q, want the kind mismatch", code, out, errOut)
+	}
+}
+
+func TestIssueViewRejectsAPullRequest(t *testing.T) {
+	code, out, errOut := runApp(t, prConversationApp(t), "issue", "view", "acme/web#21", "--json")
+
+	if code == 0 || out != "" || !strings.Contains(errOut, "acme/web#21 is a pull request, not an issue") {
+		t.Fatalf("exit code %d, stdout %q, stderr %q, want the kind mismatch", code, out, errOut)
+	}
+}
