@@ -8,8 +8,8 @@
                  │                                                                │                 
                  │ k/↑  previous entry    r   reload                ? toggle help │                 
                  │ j/↓  next entry        c   comment               q quit        │                 
-                 │ →/l  unfold thread     o   open in browser                     │                 
-                 │ ←/h  fold thread       y   copy link                           │                 
+                 │ →/l  unfold            o   open in browser                     │                 
+                 │ ←/h  fold              y   copy link                           │                 
                  │ pgup page up           esc back to the detail                  │                 
                  │ pgdn page down                                                 │                 
                  │                                                                │                 

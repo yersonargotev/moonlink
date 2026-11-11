@@ -60,7 +60,8 @@ const conversationThreadCommentsQuery = `query($id: ID!, $after: String) {
 // reviews, review threads, and a thread's comments. GraphQL rejects a
 // fragment a query does not use, so each query appends only those it uses.
 const (
-	messageFragment        = "\nfragment message on Comment { author { login } authorAssociation body createdAt lastEditedAt }"
+	messageFragment = "\nfragment message on Comment { author { login } authorAssociation body createdAt lastEditedAt" +
+		" ... on Minimizable { isMinimized minimizedReason } ... on Reactable { reactionGroups { content reactors { totalCount } } } }"
 	commentsFragment       = "\nfragment comments on IssueCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url ...message } }"
 	reviewsFragment        = "\nfragment reviews on PullRequestReviewConnection { pageInfo { hasNextPage endCursor } nodes { id url state submittedAt ...message } }"
 	threadsFragment        = "\nfragment threads on PullRequestReviewThreadConnection { pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide comments(first: 100) { ...threadComments } } }"
@@ -76,6 +77,12 @@ type gqlMessage struct {
 	Body              string
 	CreatedAt         time.Time
 	LastEditedAt      *time.Time
+	IsMinimized       bool
+	MinimizedReason   string
+	ReactionGroups    []struct {
+		Content  app.ReactionContent
+		Reactors struct{ TotalCount int }
+	}
 }
 
 func (g gqlMessage) toMessage() app.Message {
@@ -83,10 +90,18 @@ func (g gqlMessage) toMessage() app.Message {
 	if g.Author != nil {
 		author = g.Author.Login
 	}
-	return app.Message{
+	m := app.Message{
 		ID: g.ID, Author: author, Association: app.Association(g.AuthorAssociation),
 		CreatedAt: g.CreatedAt, Edited: g.LastEditedAt != nil, Body: g.Body, URL: g.URL,
+		// GitHub spells most reasons "off-topic", some "SPAM" or "LOW_QUALITY".
+		Hidden: g.IsMinimized, HiddenReason: strings.ReplaceAll(strings.ToLower(g.MinimizedReason), "_", "-"),
 	}
+	for _, r := range g.ReactionGroups {
+		if r.Reactors.TotalCount > 0 {
+			m.Reactions = append(m.Reactions, app.Reaction{Content: r.Content, Count: r.Reactors.TotalCount})
+		}
+	}
+	return m
 }
 
 // gqlReview is the reviews fragment's node.
