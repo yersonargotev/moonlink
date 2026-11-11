@@ -636,6 +636,64 @@ func TestConversationReadsTheDescriptionAndEveryPageOfComments(t *testing.T) {
 	}
 }
 
+// On a pull request, Conversation also reads every page of reviews,
+// leaves out pending reviews and empty "commented" ones (thread replies),
+// and orders reviews among the comments by when they were submitted.
+func TestConversationInterleavesAPullRequestsReviewsAcrossPages(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"issueOrPullRequest":{"__typename":"PullRequest","id":"PR_1","title":"Fix login redirect",
+			"url":"https://github.com/acme/web/pull/21",
+			"author":{"login":"carol"},"authorAssociation":"CONTRIBUTOR","body":"Fixes #18.",
+			"createdAt":"2026-01-01T10:00:00Z","lastEditedAt":null,
+			"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C1"},"nodes":[
+				{"id":"IC_1","url":"https://github.com/acme/web/pull/21#issuecomment-1","author":{"login":"bob"},
+				 "authorAssociation":"MEMBER","body":"Looking","createdAt":"2026-01-02T10:00:00Z","lastEditedAt":null}]},
+			"reviews":{"pageInfo":{"hasNextPage":true,"endCursor":"R1"},"nodes":[
+				{"id":"PRR_1","url":"https://github.com/acme/web/pull/21#pullrequestreview-1","author":{"login":"alice"},
+				 "authorAssociation":"OWNER","body":"Needs a test.","state":"CHANGES_REQUESTED",
+				 "createdAt":"2026-01-01T12:00:00Z","submittedAt":"2026-01-03T10:00:00Z","lastEditedAt":null},
+				{"id":"PRR_2","url":"https://github.com/acme/web/pull/21#pullrequestreview-2","author":{"login":"bob"},
+				 "authorAssociation":"MEMBER","body":"","state":"COMMENTED",
+				 "createdAt":"2026-01-03T11:00:00Z","submittedAt":"2026-01-03T11:00:00Z","lastEditedAt":null}]}}}}}`,
+		`{"data":{"node":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":"R2"},"nodes":[
+				{"id":"PRR_3","url":"https://github.com/acme/web/pull/21#pullrequestreview-3","author":{"login":"dave"},
+				 "authorAssociation":"MEMBER","body":"Draft notes","state":"PENDING",
+				 "createdAt":"2026-01-04T09:00:00Z","submittedAt":null,"lastEditedAt":null},
+				{"id":"PRR_4","url":"https://github.com/acme/web/pull/21#pullrequestreview-4","author":{"login":"alice"},
+				 "authorAssociation":"OWNER","body":"","state":"APPROVED",
+				 "createdAt":"2026-01-01T13:00:00Z","submittedAt":"2026-01-04T10:00:00Z","lastEditedAt":null}]}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 21)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	want := app.Conversation{
+		Kind: app.KindPullRequest, Title: "Fix login redirect", URL: "https://github.com/acme/web/pull/21",
+		Description: app.Message{ID: "PR_1", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: at("2026-01-01T10:00:00Z"),
+			Body: "Fixes #18.", URL: "https://github.com/acme/web/pull/21"},
+		Entries: []app.Entry{
+			{Message: app.Message{ID: "IC_1", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-02T10:00:00Z"),
+				Body: "Looking", URL: "https://github.com/acme/web/pull/21#issuecomment-1"}},
+			{Message: app.Message{ID: "PRR_1", Author: "alice", Association: "OWNER", CreatedAt: at("2026-01-03T10:00:00Z"),
+				Body: "Needs a test.", URL: "https://github.com/acme/web/pull/21#pullrequestreview-1"},
+				Review: &app.Review{State: app.ReviewChangesRequested}},
+			{Message: app.Message{ID: "PRR_4", Author: "alice", Association: "OWNER", CreatedAt: at("2026-01-04T10:00:00Z"),
+				URL: "https://github.com/acme/web/pull/21#pullrequestreview-4"},
+				Review: &app.Review{State: app.ReviewApproved}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Conversation =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[1]["id"] != "PR_1" || rt.vars[1]["after"] != "R1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
 func TestConversationReportsMissingItem(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"Null", `{"data":{"repository":{"issueOrPullRequest":null}}}`},

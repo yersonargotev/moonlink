@@ -22,7 +22,8 @@ import (
 // highlighted item's conversation (fetched through internal/issue, on
 // demand and never cached) in one pane over the whole width, hiding the
 // sidebar and the list. It shows the item's description, then its entries
-// in the order they were written, each under a header (author,
+// (comments and, on a pull request, reviews) in the order they were
+// written, each under a header (author, a review's colored verdict,
 // association, age, "edited") with its Markdown body rendered by
 // internal/markdown at the pane's width. A cursor (›) moves between
 // entries with j/k, keeping the entry in view; pgup/pgdn and the wheel
@@ -115,8 +116,24 @@ func (m Model) conversationLoaded(msg conversationMsg) Model {
 		m.showOutcome(fmt.Sprintf("Commented on %s: %s", key, posted))
 		return m
 	}
-	m.showOutcome(fmt.Sprintf("Loaded the conversation of %s: %s", key, plural(len(msg.conv.Entries), "comment")))
+	m.showOutcome(fmt.Sprintf("Loaded the conversation of %s: %s", key, entryCounts(msg.conv)))
 	return m
+}
+
+// entryCounts counts c's comments and, on a pull request, its reviews:
+// "3 comments" or "1 comment, 2 reviews".
+func entryCounts(c app.Conversation) string {
+	reviews := 0
+	for _, e := range c.Entries {
+		if e.Review != nil {
+			reviews++
+		}
+	}
+	out := plural(len(c.Entries)-reviews, "comment")
+	if c.Kind == app.KindPullRequest {
+		out += ", " + plural(reviews, "review")
+	}
+	return out
 }
 
 // conversationCommented reloads the open conversation after a comment on
@@ -202,21 +219,21 @@ func (m *Model) syncConversation() {
 	if !c.loaded {
 		return
 	}
-	msgs := conversationMessages(c.conv)
+	entries := conversationEntries(c.conv)
 	if c.bodies == nil || c.width != width || c.graphemes != m.graphemes {
-		c.bodies, c.width, c.graphemes = make([][]string, len(msgs)), width, m.graphemes
-		for i, msg := range msgs {
-			c.bodies[i] = m.renderBody(msg.Body, width, i == 0)
+		c.bodies, c.width, c.graphemes = make([][]string, len(entries)), width, m.graphemes
+		for i, e := range entries {
+			c.bodies[i] = m.renderBody(e.Body, width, i == 0)
 		}
 	}
 	var lines []string
-	c.starts = make([]int, 0, len(msgs)+1)
-	for i, msg := range msgs {
+	c.starts = make([]int, 0, len(entries)+1)
+	for i, e := range entries {
 		if i > 0 {
 			lines = append(lines, "")
 		}
 		c.starts = append(c.starts, len(lines))
-		lines = append(lines, m.entryHeader(msg, i == c.cursor, width))
+		lines = append(lines, m.entryHeader(e, i == c.cursor, width))
 		lines = append(lines, c.bodies[i]...)
 	}
 	c.starts = append(c.starts, len(lines)+1) // as if a blank line followed
@@ -235,13 +252,9 @@ func (m *Model) syncConversation() {
 	}
 }
 
-// conversationMessages are the description, then each entry's message.
-func conversationMessages(c app.Conversation) []app.Message {
-	out := []app.Message{c.Description}
-	for _, e := range c.Entries {
-		out = append(out, e.Message)
-	}
-	return out
+// conversationEntries are the description, as an entry, then the entries.
+func conversationEntries(c app.Conversation) []app.Entry {
+	return append([]app.Entry{{Message: c.Description}}, c.Entries...)
 }
 
 // renderBody renders a message body at width; an empty description says
@@ -268,25 +281,43 @@ func (m Model) renderBody(body string, width int, description bool) []string {
 	return lines
 }
 
-var entryAuthor = lipgloss.NewStyle().Bold(true).Foreground(mochaBlue)
+var (
+	entryAuthor = lipgloss.NewStyle().Bold(true).Foreground(mochaBlue)
 
-// entryHeader is an entry's header line: the cursor mark, the author, and
-// muted after it the association (unless none), the age, and "edited".
-// Under the cursor the line is highlighted like a list row.
-func (m Model) entryHeader(msg app.Message, selected bool, width int) string {
+	// verdictStyles color the verdicts; others are neutral (muted).
+	verdictStyles = map[app.ReviewState]lipgloss.Style{
+		app.ReviewApproved:         lipgloss.NewStyle().Bold(true).Foreground(mochaGreen),
+		app.ReviewChangesRequested: lipgloss.NewStyle().Bold(true).Foreground(mochaRed),
+	}
+)
+
+// entryHeader is an entry's header line: the cursor mark, the author, a
+// review's verdict in its color, and muted after them the association
+// (unless none), the age, and "edited". Under the cursor the line is
+// highlighted like a list row.
+func (m Model) entryHeader(e app.Entry, selected bool, width int) string {
 	var rest []string
-	if a := msg.Association.Label(); a != "" {
+	if a := e.Association.Label(); a != "" {
 		rest = append(rest, a)
 	}
-	rest = append(rest, age(m.app.Clock.Now(), msg.CreatedAt))
-	if msg.Edited {
+	rest = append(rest, age(m.app.Clock.Now(), e.CreatedAt))
+	if e.Edited {
 		rest = append(rest, "edited")
 	}
-	author, tail := m.text(msg.Author), " · "+strings.Join(rest, " · ")
-	if selected {
-		return activeRow.Width(width).Render(ansi.Truncate("› "+author+tail, width, "…"))
+	author, tail := m.text(e.Author), " · "+strings.Join(rest, " · ")
+	verdict, styledVerdict := "", ""
+	if e.Review != nil {
+		label := e.Review.State.Label()
+		style, ok := verdictStyles[e.Review.State]
+		if !ok {
+			style = muted
+		}
+		verdict, styledVerdict = " · "+label, muted.Render(" · ")+style.Render(label)
 	}
-	return ansi.Truncate("  "+entryAuthor.Render(author)+muted.Render(tail), width, "…")
+	if selected {
+		return activeRow.Width(width).Render(ansi.Truncate("› "+author+verdict+tail, width, "…"))
+	}
+	return ansi.Truncate("  "+entryAuthor.Render(author)+styledVerdict+muted.Render(tail), width, "…")
 }
 
 // viewConversation is the conversation pane, width by height: a heading
