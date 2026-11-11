@@ -365,7 +365,7 @@ func TestAddAssigneeResolvesTheLoginThenAssigns(t *testing.T) {
 
 func TestAddCommentPostsTheBodyAndReturnsTheCommentURL(t *testing.T) {
 	rt := &pages{bodies: []string{`{"data":{"addComment":{"commentEdge":{"node":{"id":"IC_1",
-		"url":"https://github.com/acme/web/issues/18#issuecomment-9"}},"subject":{"id":"I_1"}}}}`}}
+		"url":"https://github.com/acme/web/issues/18#issuecomment-9","createdAt":"2026-01-03T10:00:00Z","body":"On it\nsoon"}},"subject":{"id":"I_1"}}}}`}}
 	c := github.New(github.WithTransport(rt))
 
 	got, err := c.AddComment(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "On it\nsoon")
@@ -373,8 +373,9 @@ func TestAddCommentPostsTheBodyAndReturnsTheCommentURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "https://github.com/acme/web/issues/18#issuecomment-9"; got != want {
-		t.Errorf("url = %q, want %q", got, want)
+	want := app.Message{ID: "IC_1", URL: "https://github.com/acme/web/issues/18#issuecomment-9", CreatedAt: time.Date(2026, 1, 3, 10, 0, 0, 0, time.UTC), Body: "On it\nsoon"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("comment = %+v, want %+v", got, want)
 	}
 	if v := rt.vars[0]; v["subject"] != "I_1" || v["body"] != "On it\nsoon" {
 		t.Errorf("request variables = %v", v)

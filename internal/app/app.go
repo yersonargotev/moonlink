@@ -65,8 +65,10 @@ type GitHub interface {
 	// already assigned is not an error.
 	AddAssignee(ctx context.Context, auth Auth, assignableID, login string) ([]string, error)
 	// AddComment posts body as a comment on the issue or pull request with
-	// node ID subjectID and returns the new comment's URL.
-	AddComment(ctx context.Context, auth Auth, subjectID, body string) (string, error)
+	// node ID subjectID and returns the new comment: its ID, URL, creation
+	// time, and body. Author is left empty; the caller knows whose token
+	// posted it.
+	AddComment(ctx context.Context, auth Auth, subjectID, body string) (Message, error)
 	// SetItemStatus sets a project item's Status single-select field to
 	// one of its options (updateProjectV2ItemFieldValue).
 	SetItemStatus(ctx context.Context, auth Auth, c StatusChange) error

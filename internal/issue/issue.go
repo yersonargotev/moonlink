@@ -78,21 +78,23 @@ func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, use
 }
 
 // Comment posts body on it and returns it with its comment count
-// afterwards, plus the new comment's URL. A blank body is refused.
-func Comment(ctx context.Context, a *app.App, cfg config.Config, it app.Item, body string) (app.Item, string, error) {
+// afterwards, plus the new comment, authored by the owning profile's user.
+// A blank body is refused.
+func Comment(ctx context.Context, a *app.App, cfg config.Config, it app.Item, body string) (app.Item, app.Message, error) {
 	if strings.TrimSpace(body) == "" {
-		return app.Item{}, "", fmt.Errorf("comment is empty")
+		return app.Item{}, app.Message{}, fmt.Errorf("comment is empty")
 	}
 	prof, auth, err := authFor(ctx, a, cfg, it.Repo)
 	if err != nil {
-		return app.Item{}, "", err
+		return app.Item{}, app.Message{}, err
 	}
-	url, err := a.GitHub.AddComment(ctx, auth, it.ContentID, body)
+	c, err := a.GitHub.AddComment(ctx, auth, it.ContentID, body)
 	if err != nil {
-		return app.Item{}, "", fmt.Errorf("comment on %s (profile %s): %w", it.Key(), prof.Name, err)
+		return app.Item{}, app.Message{}, fmt.Errorf("comment on %s (profile %s): %w", it.Key(), prof.Name, err)
 	}
+	c.Author = prof.User
 	it.Comments++
-	return it, url, nil
+	return it, c, nil
 }
 
 // authFor picks the profile whose owners include repo's owner and its token.
