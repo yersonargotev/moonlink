@@ -39,7 +39,7 @@ func defaultKeyMap() keyMap {
 		Down:     key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/↓", "down")),
 		PageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up detail")),
 		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down detail")),
-		Select:   key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select/detail")),
+		Select:   key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select/open")),
 		Right:    key.NewBinding(key.WithKeys("l", "right"), key.WithHelp("→/l", "expand / go in")),
 		Left:     key.NewBinding(key.WithKeys("h", "left"), key.WithHelp("←/h", "collapse / go out")),
 		NextTab:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next tab")),
@@ -82,6 +82,8 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		return []key.Binding{hint(k.Help, "close help"), k.Quit}, nil
 	case m.composing || m.picker != nil || m.copying != nil || m.form != nil || m.linking != nil:
 		return nil, nil
+	case m.conv.open:
+		return m.conversationKeys(), tail
 	case m.filtering:
 		return []key.Binding{
 			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "keep filter")),
@@ -98,7 +100,8 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 	}
 	keys = m.sideKeys()
 	if m.focus == focusDetail {
-		keys = append(keys, key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")))
+		keys = append(keys, key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")),
+			hint(k.Select, "conversation"))
 	}
 	if r, ok := m.highlighted(); ok {
 		if r.Item.InProject() { // a related pull request has no Status
@@ -114,6 +117,14 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		keys = append(keys, k.Scope)
 	}
 	return keys, tail
+}
+
+// fullHelp is the full help (`?`) for where the focus is.
+func (m Model) fullHelp() [][]key.Binding {
+	if m.conv.open {
+		return m.keys.conversationHelp()
+	}
+	return m.keys.FullHelp()
 }
 
 // FullHelp implements help.KeyMap. Each inner slice is one column.

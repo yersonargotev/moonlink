@@ -1,0 +1,202 @@
+package tui_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/fake"
+)
+
+// startConversation is startBoardsGH with acme/web#18's conversation
+// (fake.IssueConversation) scripted, and the list focused on acme/web#18,
+// the first row.
+func startConversation(t *testing.T) (*teatest.TestModel, *fake.System, *fake.GitHub) {
+	t.Helper()
+	tm, sys, gh := startBoardsGH(t)
+	gh.SetConversation("github.com", "tok-alice", "acme/web", 18, fake.IssueConversation())
+	press(tm, "\r")
+	return tm, sys, gh
+}
+
+// openConversation focuses the highlighted item's detail, opens its
+// conversation, and waits until text shows in it.
+func openConversation(t *testing.T, tm *teatest.TestModel, text string) {
+	t.Helper()
+	press(tm, "\r\r")
+	waitText(t, tm, text)
+}
+
+// oneComment is a conversation of it with a description and one comment
+// by alice.
+func oneComment(it app.Item, comment string) app.Conversation {
+	return app.Conversation{Kind: it.Kind, Title: it.Title, URL: it.URL,
+		Description: app.Message{Author: it.Author, CreatedAt: fake.Epoch.AddDate(0, 0, -2), Body: "About " + it.Title},
+		Entries:     []app.Entry{{Message: app.Message{Author: "alice", CreatedAt: fake.Epoch.Add(-time.Hour), Body: comment}}}}
+}
+
+// enter on the focused detail opens the conversation over the whole width:
+// the description, then the comments in order, each under its header,
+// with the cursor on the description.
+func TestEnterOnTheDetailOpensTheConversation(t *testing.T) {
+	tm, _, _ := startConversation(t)
+	openConversation(t, tm, "3 comments")
+
+	quitAndGolden(t, tm)
+}
+
+// esc leaves the conversation for the detail pane, focused, with the item
+// it was opened from still highlighted.
+func TestEscReturnsToTheDetailWithTheSameItem(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	gh.SetConversation("github.com", "tok-alice", "acme/api", 2, oneComment(roadmapBoard().Items[4], "Done."))
+	press(tm, "j") // acme/api#2
+	openConversation(t, tm, "Done.")
+	press(tm, "\x1b")
+
+	quitAndGolden(t, tm)
+}
+
+// j/k move the cursor between entries and scroll the one under it into
+// view; the cursor stops at the last entry.
+func TestJKMoveTheCursorBetweenEntries(t *testing.T) {
+	for _, tc := range []struct{ name, keys string }{
+		{"Down", "j"},
+		{"DownToTheLastScrolls", "jjjj"},
+		{"BackUp", "jjjjkkk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm, _, _ := startConversation(t)
+			openConversation(t, tm, "3 comments")
+			press(tm, tc.keys)
+			quitAndGolden(t, tm)
+		})
+	}
+}
+
+// pgdn and pgup scroll the conversation by a page, leaving the cursor.
+func TestPageKeysScrollTheConversation(t *testing.T) {
+	tm, _, _ := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyPgDown})
+
+	quitAndGolden(t, tm)
+}
+
+// The comments are rendered again at the new width when the terminal
+// is resized.
+func TestTheConversationRewrapsToTheWidth(t *testing.T) {
+	tm, _, _ := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	tm.Send(tea.WindowSizeMsg{Width: 70, Height: 24})
+
+	quitAndGolden(t, tm)
+}
+
+// r loads the conversation again, showing comments written since.
+func TestRReloadsTheConversation(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	c := fake.IssueConversation()
+	c.Entries = append(c.Entries, app.Entry{Message: app.Message{Author: "dave", CreatedAt: fake.Epoch, Body: "Merged the fix."}})
+	gh.SetConversation("github.com", "tok-alice", "acme/web", 18, c)
+	release := gh.HoldMutation("Conversation")
+	press(tm, "r")
+	waitText(t, tm, "Loading the conversation") // so the outcome below is drawn whole
+	release()
+	waitText(t, tm, "4 comments")
+
+	press(tm, "jjjj")
+	quitAndGolden(t, tm) // dave's comment, last
+}
+
+// While the conversation loads, the spinner shows in the status line and
+// the pane.
+func TestTheConversationShowsTheSpinnerWhileItLoads(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	release := gh.HoldMutation("Conversation acme/web#18")
+	defer release()
+	press(tm, "\r\r")
+	waitText(t, tm, "Loading the conversation of acme/web#18")
+
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	view := finalView(t, tm)
+	if !strings.Contains(view, "Loading the conversation of acme/web#18") || !strings.Contains(view, "┃ ⣾ Loading") {
+		t.Errorf("want the spinner in the status line and the pane:\n%s", view)
+	}
+}
+
+// A failed load is an error in the status line; the view stays open.
+func TestALoadFailureIsShownInTheStatusLine(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	gh.FailMutation("Conversation", errors.New("HTTP 502"))
+	press(tm, "\r\r")
+	waitText(t, tm, "Could not read")
+
+	quitAndGolden(t, tm)
+}
+
+// o and y open and copy the item's link from the conversation.
+func TestOAndYOpenAndCopyTheItemsLink(t *testing.T) {
+	tm, sys, _ := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	press(tm, "o")
+	waitText(t, tm, "Opened")
+	press(tm, "y")
+	waitText(t, tm, "Copi") // the renderer redraws only what changed after "Opened"
+
+	quitAndGolden(t, tm)
+	want := []string{"https://github.com/acme/web/issues/18"}
+	if got := sys.Opened(); !slices.Equal(got, want) {
+		t.Errorf("opened %v, want %v", got, want)
+	}
+	if got := sys.Copied(); !slices.Equal(got, want) {
+		t.Errorf("copied %v, want %v", got, want)
+	}
+}
+
+// ? lists the conversation's keys.
+func TestHelpListsTheConversationKeys(t *testing.T) {
+	tm, _, _ := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	press(tm, "?")
+
+	quitAndGolden(t, tm)
+}
+
+// The conversation opens the same way from the PRs and Today tabs and from
+// a related pull request.
+func TestTheConversationOpensFromEveryList(t *testing.T) {
+	related := fake.RelatedPullsBoard("alice")
+	for _, tc := range []struct {
+		name, keys string
+		item       app.Item
+	}{
+		{"PRs", "2", related.Items[2]},                // acme/web#21, the first of alice's pull requests
+		{"Today", "3", related.Items[0]},              // acme/web#18, the first row of In Progress
+		{"Related", "2/cookie\r", related.Related[0]}, // acme/web#40, not in the project
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sys := pinnedSystem(t, pinnedConfig)
+			gh := boardsGitHub()
+			gh.SetBoard("github.com", "tok-alice", related)
+			gh.SetConversation("github.com", "tok-alice", tc.item.Repo, tc.item.Number, oneComment(tc.item, "Looks good"))
+			tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+			waitText(t, tm, "Updated 09:00")
+			press(tm, "\r"+tc.keys)
+			openConversation(t, tm, "Looks good")
+
+			tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+			view := finalView(t, tm)
+			if !strings.Contains(view, "Conversation · "+tc.item.Key()+" "+tc.item.Title) || !strings.Contains(view, "About "+tc.item.Title) {
+				t.Errorf("want %s's conversation:\n%s", tc.item.Key(), view)
+			}
+		})
+	}
+}

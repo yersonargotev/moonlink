@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮╭──────────────────────────────────────────────────────────────────────╮
+│ Projects                 ││ Issues · acme/12 Roadmap                                  [mine 2/4] │
+│ acme                     ││   #18  Fix login                               acme/web  In Progress │
+│ › ▾ Roadmap #12          ││ › #2   Login audit log                         acme/api  Done        │
+│       api              4 ││                                                                      │
+│       web              5 ││                                                                      │
+│     Platform with a tit… ││                                                                      │
+│ alice                    ││                                                                      │
+│     Reading list #4      ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          │╰──────────────────────────────────────────────────────────────────────╯
+│                          │┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│                          │┃ Login audit log                                                      ┃
+│                          │┃ acme/api#2 · closed · Done · 0 comments                              ┃
+│                          │┃ Project    acme/12 Roadmap                                           ┃
+│                          │┃ Repo       acme/api                                                  ┃
+│                          │┃ Assignees  alice                                                     ┃
+│                          │┃ Branch     —                                                         ┃
+│                          │┃ PRs        —                                                         ┃
+╰──────────────────────────╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+Loaded the conversation of acme/api#2: 1 comment                                       Updated 09:00
+← list • pgup/pgdn scroll • enter conversation • s status • a assign me • c comme… • ? more • q quit

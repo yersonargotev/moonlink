@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -453,12 +454,15 @@ func (m *Model) scrollDetail(n int) {
 // "↓ N more" line.
 func (m Model) detailPage() int { return max(m.detail.Height()-1, 1) }
 
-// detailView is the visible part of the detail. When lines are hidden
-// below, the last line says how many.
-func (m Model) detailView() string {
-	lines := strings.Split(m.detail.View(), "\n")
-	h := m.detail.Height()
-	if hidden := m.detail.TotalLineCount() - m.detail.YOffset() - h; hidden > 0 && len(lines) >= h {
+// detailView is the visible part of the detail (see moreView).
+func (m Model) detailView() string { return moreView(m.detail) }
+
+// moreView is the visible part of vp. When lines are hidden below, the
+// last line says how many.
+func moreView(vp viewport.Model) string {
+	lines := strings.Split(vp.View(), "\n")
+	h := vp.Height()
+	if hidden := vp.TotalLineCount() - vp.YOffset() - h; hidden > 0 && len(lines) >= h {
 		lines = append(lines[:h-1], muted.Render(fmt.Sprintf("↓ %d more", hidden+1)))
 	}
 	return strings.Join(lines, "\n")

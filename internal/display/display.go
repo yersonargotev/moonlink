@@ -30,6 +30,17 @@ func Clean(s string) string {
 	}, s)
 }
 
+// CleanBlock is Clean for multi-line text such as a Markdown body: it keeps
+// newlines, drops carriage returns (so CRLF becomes LF), and expands each
+// tab to four spaces.
+func CleanBlock(s string) string {
+	lines := strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
+	for i, l := range lines {
+		lines[i] = Clean(strings.ReplaceAll(l, "\t", "    "))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // ForWcWidth rewrites the grapheme clusters of s whose grapheme width and
 // wcwidth differ so that the two agree, leaving every other cluster as is.
 // Lip Gloss always measures by grapheme width, while a terminal that has

@@ -9,7 +9,8 @@
 // thick blue border. Below 100 columns the sidebar shows only while focused, and below
 // 60x16 the screen says the terminal is too small (see layout.go). In the
 // list, enter focuses the highlighted item's detail pane, where j/k and
-// pgup/pgdn scroll the detail, and enter or esc returns to the list. In
+// pgup/pgdn scroll the detail, enter opens the item's conversation over
+// the whole screen (conversation.go), and esc returns to the list. In
 // the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
 // the highlighted pin the current project (shown with a row background), or
 // narrows it to the highlighted project repository, and moves the focus to
@@ -166,6 +167,9 @@ type Model struct {
 	form    *createForm   // new issue form, while open (create.go)
 	linking *linkPicker   // repository picker, while open (link.go)
 
+	conv    conversation // the conversation view, while open (conversation.go)
+	convGen int          // generation of the last conversation load started
+
 	composer  textarea.Model // comment being written (assign_comment.go)
 	composing bool           // keys go to the composer
 	commentOn today.Row      // row whose item the composer comments on
@@ -308,6 +312,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	m = next.(Model)
 	m.syncDetail()
+	m.syncConversation()
 	if expire := m.expireIfNew(since); expire != nil {
 		cmd = tea.Batch(cmd, expire)
 	}
@@ -364,6 +369,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = m.assigned(msg)
 	case commentedMsg:
 		m = m.commented(msg)
+	case conversationMsg:
+		m = m.conversationLoaded(msg)
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
 		return m.updateMouse(msg.(tea.MouseMsg))
 	case tea.PasteMsg:
@@ -383,6 +390,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.composing {
 			return m.updateComposer(msg)
+		}
+		if m.conv.open {
+			return m.updateConversation(msg)
 		}
 		if m.picker != nil {
 			return m.updatePicker(msg)
@@ -439,7 +449,11 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if _, ok := m.highlighted(); ok {
 			m.focus = focusDetail
 		}
-	case m.focus == focusDetail && (key.Matches(msg, m.keys.Select) || key.Matches(msg, m.keys.Clear)):
+	case m.focus == focusDetail && key.Matches(msg, m.keys.Select):
+		if r, ok := m.highlighted(); ok {
+			return m.openConversation(r)
+		}
+	case m.focus == focusDetail && key.Matches(msg, m.keys.Clear):
 		m.focus = focusList
 	case m.focus == focusDetail && key.Matches(msg, m.keys.Up):
 		m.scrollDetail(-1)
@@ -577,9 +591,15 @@ func (m Model) View() tea.View {
 	switch {
 	case m.tooSmall():
 	case m.help.ShowAll:
-		overlay := pane.BorderForeground(mochaBlue).Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.keys.FullHelp()) +
-			"\n\n" + muted.Render(mouseHelp))
+		mouse := mouseHelp
+		if m.conv.open {
+			mouse = conversationMouseHelp
+		}
+		overlay := pane.BorderForeground(mochaBlue).Render(heading.Render("Keys") + "\n\n" + m.help.FullHelpView(m.fullHelp()) +
+			"\n\n" + muted.Render(mouse))
 		body = lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center, overlay)
+	case m.conv.open:
+		body = m.viewConversation(m.width, bodyHeight)
 	default:
 		listWidth := m.listWidth()
 		var sidebar string

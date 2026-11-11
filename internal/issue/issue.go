@@ -1,9 +1,10 @@
 // Package issue is the domain layer for acting on a single issue or pull
-// request: looking it up by "<owner>/<repo>#<number>", assigning someone,
-// and commenting. Every call runs as the profile whose owners include the
-// item's repository owner, with that profile's own token. The CLI
-// (`moonlink issue assign|comment`) and the TUI (`a`, `c`) both go through
-// it.
+// request: looking it up by "<owner>/<repo>#<number>", reading its
+// conversation, assigning someone, and commenting. Every call runs as the
+// profile whose owners include the item's repository owner, with that
+// profile's own token. The CLI
+// (`moonlink issue view|assign|comment`) and the TUI (`enter` on the
+// detail, `a`, `c`) both go through it.
 package issue
 
 import (
@@ -31,6 +32,20 @@ func Get(ctx context.Context, a *app.App, cfg config.Config, ref string) (app.It
 		return app.Item{}, fmt.Errorf("get %s: %w", ref, err)
 	}
 	return it, nil
+}
+
+// Conversation fetches the conversation of issue or pull request
+// repo#number as the profile that owns its repository.
+func Conversation(ctx context.Context, a *app.App, cfg config.Config, repo string, number int) (app.Conversation, error) {
+	prof, auth, err := authFor(ctx, a, cfg, repo)
+	if err != nil {
+		return app.Conversation{}, err
+	}
+	c, err := a.GitHub.Conversation(ctx, auth, repo, number)
+	if err != nil {
+		return app.Conversation{}, fmt.Errorf("read the conversation of %s#%d (profile %s): %w", repo, number, prof.Name, err)
+	}
+	return c, nil
 }
 
 // Assignment is the outcome of Assign.
