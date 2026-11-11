@@ -52,7 +52,7 @@ func TestIssueViewJSONPrintsTheDescriptionThenTheCommentsInOrder(t *testing.T) {
 	want := viewedConversation{
 		Key: "acme/web#18", Kind: "issue", Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
 		Description: viewedMessage{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: "2025-12-28T09:00:00Z",
-			Body: "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in.",
+			Body: "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.",
 			URL:  "https://github.com/acme/web/issues/18"},
 		Entries: []viewedMessage{
 			{Kind: "comment", ID: "IC_1", Author: "alice", Association: "OWNER", CreatedAt: "2026-01-02T09:00:00Z", Edited: true,
@@ -81,7 +81,7 @@ func TestIssueViewOffATerminalPrintsPlainText(t *testing.T) {
 		"https://github.com/acme/web/issues/18\n" +
 		"\n" +
 		"bob · member · 2025-12-28 09:00 UTC\n" +
-		"## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in.\n" +
+		"## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.\n" +
 		"\n" +
 		"alice · owner · 2026-01-02 09:00 UTC · edited\n" +
 		"Reproduced. The cookie is set on the wrong path:\n\n```go\nhttp.SetCookie(w, &http.Cookie{Path: \"/api\"})\n```\n" +

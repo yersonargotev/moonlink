@@ -8,7 +8,7 @@
    │ j/↓   down                 esc clear filter       2         pull requests    ? toggle help │   
    │ pgup  page up detail       m   mine/all           3         today            q quit        │   
    │ pgdn  page down detail     o   open in browser    tab       next tab                       │   
-   │ enter select/detail        y   copy link          shift+tab prev tab                       │   
+   │ enter select/open          y   copy link          shift+tab prev tab                       │   
    │ →/l   expand / go in       s   change status                                               │   
    │ ←/h   collapse / go out    n   new issue                                                   │   
    │                            L   link repos                                                  │   

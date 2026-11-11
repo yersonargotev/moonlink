@@ -1,0 +1,297 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/moonlink-cli/moonlink/internal/display"
+	"github.com/moonlink-cli/moonlink/internal/issue"
+	"github.com/moonlink-cli/moonlink/internal/markdown"
+	"github.com/moonlink-cli/moonlink/internal/today"
+)
+
+// The conversation view: enter on the focused detail pane opens the
+// highlighted item's conversation (fetched through internal/issue, on
+// demand and never cached) in one pane over the whole width, hiding the
+// sidebar and the list. It shows the item's description, then its entries
+// in the order they were written, each under a header (author,
+// association, age, "edited") with its Markdown body rendered by
+// internal/markdown at the pane's width. A cursor (›) moves between
+// entries with j/k, keeping the entry in view; pgup/pgdn and the wheel
+// scroll; r reloads; o and y open and copy the item's link; esc returns to
+// the detail pane, with the same item highlighted. While it loads, the
+// spinner shows in the status line (and in the pane until there is
+// something to show); a failed load is an error there.
+
+// conversation is the open conversation view's state (Model.conv).
+type conversation struct {
+	open    bool
+	row     today.Row // the item, as highlighted when the view opened
+	loading bool
+	loaded  bool // conv holds a fetched conversation
+	conv    app.Conversation
+	cursor  int  // entry under the cursor: 0 is the description
+	follow  bool // scroll the cursor's entry into view on the next sync
+	vp      viewport.Model
+
+	// bodies are the entries' rendered bodies, for width and graphemes.
+	bodies    [][]string
+	width     int
+	graphemes bool
+	starts    []int // each entry's first content line, then the line count
+}
+
+// conversationMsg delivers a loaded conversation, or why it failed, for
+// load generation gen.
+type conversationMsg struct {
+	gen  int
+	conv app.Conversation
+	err  error
+}
+
+// openConversation opens r's conversation and starts loading it.
+func (m Model) openConversation(r today.Row) (Model, tea.Cmd) {
+	m.conv = conversation{open: true, row: r, vp: viewport.New()}
+	return m.loadConversation()
+}
+
+// loadConversation (re)loads the open conversation, unless a load runs.
+func (m Model) loadConversation() (Model, tea.Cmd) {
+	if m.conv.loading {
+		return m, nil
+	}
+	m.conv.loading = true
+	m.convGen++
+	it := m.conv.row.Item
+	m.showInFlight("Loading the conversation of " + it.Key())
+	a, cfg, gen := m.app, m.cfg, m.convGen
+	return m, func() tea.Msg {
+		c, err := issue.Conversation(context.Background(), a, cfg, it.Repo, it.Number)
+		return conversationMsg{gen: gen, conv: c, err: err}
+	}
+}
+
+// conversationLoaded takes a finished load of the open conversation; a
+// load for a view since closed or reloaded is dropped. A failed reload
+// keeps what was shown.
+func (m Model) conversationLoaded(msg conversationMsg) Model {
+	if !m.conv.open || msg.gen != m.convGen {
+		return m
+	}
+	m.conv.loading = false
+	key := m.conv.row.Item.Key()
+	if msg.err != nil {
+		m.showError("Could not " + msg.err.Error()) // "read the conversation of <item> (profile <name>): …"
+		return m
+	}
+	m.conv.conv, m.conv.loaded, m.conv.bodies = msg.conv, true, nil
+	m.conv.cursor = min(m.conv.cursor, len(msg.conv.Entries))
+	m.showOutcome(fmt.Sprintf("Loaded the conversation of %s: %s", key, plural(len(msg.conv.Entries), "comment")))
+	return m
+}
+
+// updateConversation handles keys while the conversation is open.
+func (m Model) updateConversation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	k := m.keys
+	switch {
+	case key.Matches(msg, k.Quit):
+		return m, tea.Quit
+	case key.Matches(msg, k.Help):
+		m.help.ShowAll = !m.help.ShowAll
+	case key.Matches(msg, k.Clear):
+		m.conv = conversation{}
+		m.focus = focusDetail
+	case key.Matches(msg, k.Up):
+		m.moveEntry(-1)
+	case key.Matches(msg, k.Down):
+		m.moveEntry(1)
+	case key.Matches(msg, k.PageUp):
+		m.conv.vp.ScrollUp(m.conversationPage())
+	case key.Matches(msg, k.PageDown):
+		m.conv.vp.ScrollDown(m.conversationPage())
+	case key.Matches(msg, k.Refresh):
+		return m.loadConversation()
+	case key.Matches(msg, k.Open):
+		return m, m.open(m.conv.row.Item.URL)
+	case key.Matches(msg, k.Copy):
+		return m, m.copy(m.conv.row.Item.URL)
+	}
+	return m, nil
+}
+
+// scrollConversation scrolls the conversation by n lines (up when
+// negative), for the mouse wheel.
+func (m *Model) scrollConversation(n int) {
+	if n < 0 {
+		m.conv.vp.ScrollUp(-n)
+	} else {
+		m.conv.vp.ScrollDown(n)
+	}
+}
+
+// moveEntry moves the cursor n entries, within the loaded ones.
+func (m *Model) moveEntry(n int) {
+	if !m.conv.loaded {
+		return
+	}
+	m.conv.cursor = max(min(m.conv.cursor+n, len(m.conv.conv.Entries)), 0)
+	m.conv.follow = true
+}
+
+// conversationPage is how far pgup/pgdn scroll: the lines visible above
+// the "↓ N more" line.
+func (m Model) conversationPage() int { return max(m.conv.vp.Height()-1, 1) }
+
+// conversationWidth is the width of the conversation pane's content.
+func (m Model) conversationWidth() int { return max(m.width-4, 10) }
+
+// syncConversation lays the open conversation out in its viewport at the
+// pane's size: bodies rendered again when the width changed, headers
+// marking the cursor, and the cursor's entry scrolled into view after it
+// moved. Update calls it after every message, like syncDetail.
+func (m *Model) syncConversation() {
+	c := &m.conv
+	if !c.open {
+		return
+	}
+	width := m.conversationWidth()
+	c.vp.SetWidth(width)
+	c.vp.SetHeight(max(m.bodyHeight()-3, 1)) // borders and the heading
+	if !c.loaded {
+		return
+	}
+	msgs := conversationMessages(c.conv)
+	if c.bodies == nil || c.width != width || c.graphemes != m.graphemes {
+		c.bodies, c.width, c.graphemes = make([][]string, len(msgs)), width, m.graphemes
+		for i, msg := range msgs {
+			c.bodies[i] = m.renderBody(msg.Body, width, i == 0)
+		}
+	}
+	var lines []string
+	c.starts = make([]int, 0, len(msgs)+1)
+	for i, msg := range msgs {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		c.starts = append(c.starts, len(lines))
+		lines = append(lines, m.entryHeader(msg, i == c.cursor, width))
+		lines = append(lines, c.bodies[i]...)
+	}
+	c.starts = append(c.starts, len(lines)+1) // as if a blank line followed
+	c.vp.SetContentLines(lines)
+	if c.follow {
+		c.follow = false
+		// The entry's lines, without the blank after it, and the lines
+		// shown above the "↓ N more" line.
+		first, last, shown, off := c.starts[c.cursor], c.starts[c.cursor+1]-2, max(c.vp.Height()-1, 1), c.vp.YOffset()
+		switch {
+		case first < off:
+			c.vp.SetYOffset(first)
+		case last >= off+shown:
+			c.vp.SetYOffset(min(first, last-shown+1))
+		}
+	}
+}
+
+// conversationMessages are the description, then each entry's message.
+func conversationMessages(c app.Conversation) []app.Message {
+	out := []app.Message{c.Description}
+	for _, e := range c.Entries {
+		out = append(out, e.Message)
+	}
+	return out
+}
+
+// renderBody renders a message body at width; an empty description says
+// so. Should glamour fail, the body shows as plain text.
+func (m Model) renderBody(body string, width int, description bool) []string {
+	if strings.TrimSpace(body) == "" {
+		if description {
+			return []string{muted.Render("  No description provided.")}
+		}
+		return nil
+	}
+	body = display.CleanBlock(body)
+	if !m.graphemes {
+		body = display.ForWcWidth(body)
+	}
+	out, err := markdown.Render(body, width)
+	if err != nil {
+		return strings.Split(ansi.Wrap(body, width, ""), "\n")
+	}
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		lines[i] = ansi.Truncate(l, width, "")
+	}
+	return lines
+}
+
+var entryAuthor = lipgloss.NewStyle().Bold(true).Foreground(mochaBlue)
+
+// entryHeader is an entry's header line: the cursor mark, the author, and
+// muted after it the association (unless none), the age, and "edited".
+// Under the cursor the line is highlighted like a list row.
+func (m Model) entryHeader(msg app.Message, selected bool, width int) string {
+	var rest []string
+	if a := msg.Association.Label(); a != "" {
+		rest = append(rest, a)
+	}
+	rest = append(rest, age(m.app.Clock.Now(), msg.CreatedAt))
+	if msg.Edited {
+		rest = append(rest, "edited")
+	}
+	author, tail := m.text(msg.Author), " · "+strings.Join(rest, " · ")
+	if selected {
+		return activeRow.Width(width).Render(ansi.Truncate("› "+author+tail, width, "…"))
+	}
+	return ansi.Truncate("  "+entryAuthor.Render(author)+muted.Render(tail), width, "…")
+}
+
+// viewConversation is the conversation pane, width by height: a heading
+// with the item, then the loading line or the scrolled conversation.
+func (m Model) viewConversation(width, height int) string {
+	it := m.conv.row.Item
+	head := "Conversation · " + m.text(it.Key()+" "+it.Title)
+	lines := []string{heading.Render(ansi.Truncate(head, width-4, "…"))}
+	switch {
+	case m.conv.loaded:
+		lines = append(lines, moreView(m.conv.vp))
+	case m.conv.loading:
+		lines = append(lines, m.glyph()+muted.Render("Loading"))
+	default:
+		lines = append(lines, muted.Render("Not loaded. Press r to retry."))
+	}
+	return focusedPane.Width(width).Height(height).Render(clipLines(strings.Join(lines, "\n"), height-2))
+}
+
+// conversationMouseHelp is the mouse line of the `?` help in the
+// conversation.
+const conversationMouseHelp = `Mouse: the wheel scrolls the conversation.
+Shift-drag (Option-drag in some macOS terminals) selects text.`
+
+// conversationKeys are the footer's keys in the conversation.
+func (m Model) conversationKeys() []key.Binding {
+	k := m.keys
+	return []key.Binding{
+		key.NewBinding(key.WithKeys("j", "k"), key.WithHelp("j/k", "entry")),
+		key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")),
+		hint(k.Refresh, "reload"), hint(k.Open, "open"), hint(k.Copy, "copy link"), hint(k.Clear, "back"),
+	}
+}
+
+// conversationHelp is the full help (`?`) in the conversation.
+func (k keyMap) conversationHelp() [][]key.Binding {
+	return [][]key.Binding{
+		{hint(k.Up, "previous entry"), hint(k.Down, "next entry"), hint(k.PageUp, "page up"), hint(k.PageDown, "page down")},
+		{hint(k.Refresh, "reload"), k.Open, hint(k.Copy, "copy link"), hint(k.Clear, "back to the detail")},
+		{k.Help, k.Quit},
+	}
+}

@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                 ╭────────────────────────────────────────────────────────────────╮                 
+                 │ Keys                                                           │                 
+                 │                                                                │                 
+                 │ k/↑  previous entry    r   reload                ? toggle help │                 
+                 │ j/↓  next entry        o   open in browser       q quit        │                 
+                 │ pgup page up           y   copy link                           │                 
+                 │ pgdn page down         esc back to the detail                  │                 
+                 │                                                                │                 
+                 │ Mouse: the wheel scrolls the conversation.                     │                 
+                 │ Shift-drag (Option-drag in some macOS terminals) selects text. │                 
+                 ╰────────────────────────────────────────────────────────────────╯                 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+Loaded the conversation of acme/web#18: 3 comments                                     Updated 09:00
+? close help • q quit                                                                               

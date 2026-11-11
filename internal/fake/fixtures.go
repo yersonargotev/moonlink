@@ -145,7 +145,7 @@ func IssueConversation() app.Conversation {
 	return app.Conversation{
 		Kind: app.KindIssue, Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
 		Description: app.Message{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -8),
-			Body: "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in.",
+			Body: "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.",
 			URL:  "https://github.com/acme/web/issues/18"},
 		Entries: []app.Entry{
 			{Message: app.Message{ID: "IC_1", Author: "alice", Association: "OWNER", CreatedAt: Epoch.AddDate(0, 0, -3),
