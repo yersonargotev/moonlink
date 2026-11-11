@@ -28,7 +28,7 @@ Usage: moonlink-verify <command> [args]
   tui click <col> <row>         left-click a screen cell (0-based, as counted in a capture)
   tui wheel up|down <col> <row> turn the mouse wheel over a screen cell
   tui wait <regex> [seconds]    wait until the screen matches an extended regex (default 30s)
-  tui capture <label>           save the screen to evidence/<label>.txt (and .ansi)
+  tui capture <label> [--all]   save the screen to evidence/<label>.txt (and .ansi); --all adds the scrollback
   tui clipboard                 print what the TUI last sent with OSC 52 (the newest tmux buffer)
   tui stop                      kill the run's tmux server
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
@@ -309,12 +309,14 @@ cmd_tui() {
       die "timed out after ${secs}s waiting for: $re"
       ;;
     capture)
-      local label="${1:?label}"
+      local label="${1:?label}" range=()
+      # --all adds the scrollback, for `tui start -- <args>` output taller than the pane.
+      [ "${2:-}" = "--all" ] && range=(-S -)
       # The renderer may jump with hard tabs; expand them so columns line up.
       # Like the terminal (and unlike expand), a tab stops at the last column.
       local width
       width=$(tm display-message -p -t "$SESSION" '#{pane_width}')
-      tm capture-pane -p -t "$SESSION" |
+      tm capture-pane -p ${range[@]+"${range[@]}"} -t "$SESSION" |
         W="$width" perl -CSD -ne '
           chomp; my $o = "";
           for my $ch (split //) {
@@ -322,7 +324,7 @@ cmd_tui() {
             else { $o .= $ch }
           }
           print "$o\n"' >"$V_EVIDENCE/$label.txt"
-      tm capture-pane -p -e -t "$SESSION" >"$V_EVIDENCE/$label.ansi"
+      tm capture-pane -p -e ${range[@]+"${range[@]}"} -t "$SESSION" >"$V_EVIDENCE/$label.ansi"
       cat "$V_EVIDENCE/$label.txt"
       echo "[evidence $V_EVIDENCE/$label.txt]" >&2
       ;;
