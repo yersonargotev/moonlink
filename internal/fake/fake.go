@@ -707,6 +707,14 @@ func (s *System) MkdirAll(path string, perm fs.FileMode) error {
 	return os.MkdirAll(path, perm)
 }
 
+// Remove deletes a file or empty directory inside the home.
+func (s *System) Remove(name string) error {
+	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("fake: remove outside home: %s", name)
+	}
+	return os.Remove(name)
+}
+
 // Seed creates name (and its parent directories) with data. It is a test
 // helper for arranging files, not part of the app.System port.
 func (s *System) Seed(t testing.TB, name, data string) {

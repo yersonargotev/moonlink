@@ -42,6 +42,9 @@ Environment:
   MOONLINK_VERIFY_RUN_ID   the run to act on; setup prints it
   MOONLINK_VERIFY_ROOT     state root (default $TMPDIR/moonlink-verify)
   MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create,link
+  MOONLINK_VERIFY_CLAUDE_CONFIG_DIR
+                           directory relative to the disposable HOME to pass as CLAUDE_CONFIG_DIR
+                           (default: unset; the caller's own CLAUDE_CONFIG_DIR is never passed)
 EOF
 }
 
@@ -55,9 +58,17 @@ load_run() {
   source "$RUN_DIR/env"
 }
 
-# ml runs the built binary with the run's isolated environment.
+# ml runs the built binary with the run's isolated environment. The caller's
+# CLAUDE_CONFIG_DIR never reaches it: `moonlink skill setup` writes there, so
+# it is dropped, or pointed inside the disposable HOME when
+# MOONLINK_VERIFY_CLAUDE_CONFIG_DIR names a directory relative to it.
 ml() {
-  env HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
+  local claude=(-u CLAUDE_CONFIG_DIR) rel="${MOONLINK_VERIFY_CLAUDE_CONFIG_DIR:-}"
+  if [[ -n "$rel" ]]; then
+    [[ "$rel" != /* && "/$rel/" != */../* ]] || die "MOONLINK_VERIFY_CLAUDE_CONFIG_DIR must be relative to the disposable HOME, without ..: $rel"
+    claude=(CLAUDE_CONFIG_DIR="$V_HOME/$rel")
+  fi
+  env "${claude[@]}" HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
     GH_CONFIG_DIR="$V_GH_CONFIG_DIR" TERM="${TERM:-xterm-256color}" "$V_BIN" "$@"
 }
 
@@ -286,7 +297,7 @@ cmd_tui() {
       if [[ "${1:-}" == --ssh ]]; then ssh=(SSH_CONNECTION="127.0.0.1 22 127.0.0.1 22"); shift; fi
       if [[ "${1:-}" == -- ]]; then shift; args=("$@"); guard "$@"; fi
       [[ -z "${1:-}" || ${#args[@]} -gt 0 ]] || die "usage: tui start [--ssh] [-- <moonlink args>]"
-      launch="$(printf '%q ' env HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
+      launch="$(printf '%q ' env -u CLAUDE_CONFIG_DIR HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
         GH_CONFIG_DIR="$V_GH_CONFIG_DIR" TERM=xterm-256color ${ssh[@]+"${ssh[@]}"} "$V_BIN" ${args[@]+"${args[@]}"})"
       tm -f /dev/null new-session -d -s "$SESSION" -x 120 -y 40
       tm set-option -t "$SESSION" remain-on-exit on

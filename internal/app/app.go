@@ -518,6 +518,8 @@ type System interface {
 	WriteFile(name string, data []byte, perm fs.FileMode) error
 	// MkdirAll creates the directory path and any missing parents.
 	MkdirAll(path string, perm fs.FileMode) error
+	// Remove deletes the named file or empty directory.
+	Remove(name string) error
 	// OpenBrowser opens url in the user's web browser.
 	OpenBrowser(url string) error
 	// CopyToClipboard puts text on the local machine's clipboard with the

@@ -73,6 +73,8 @@ func (o *OS) WriteFile(name string, data []byte, perm fs.FileMode) error {
 
 func (o *OS) MkdirAll(path string, perm fs.FileMode) error { return os.MkdirAll(path, perm) }
 
+func (o *OS) Remove(name string) error { return os.Remove(name) }
+
 func (o *OS) Exec(ctx context.Context, c app.Command) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	if len(c.Env) > 0 {
