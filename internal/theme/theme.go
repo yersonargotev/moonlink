@@ -1,0 +1,77 @@
+// Package theme is MoonLink's look: the Catppuccin Mocha palette, with Blue
+// as the accent, and the conversation styles that the CLI's `issue view`
+// and `pr view` and the TUI's conversation view share. internal/markdown
+// renders Markdown in the same palette.
+package theme
+
+import (
+	"charm.land/lipgloss/v2"
+
+	"github.com/moonlink-cli/moonlink/internal/app"
+)
+
+// Catppuccin Mocha.
+const (
+	Base     = "#1e1e2e"
+	Text     = "#cdd6f4"
+	Subtext0 = "#a6adc8"
+	Overlay0 = "#6c7086"
+	Overlay1 = "#7f849c"
+	Surface0 = "#313244"
+	Surface1 = "#45475a"
+	Surface2 = "#585b70"
+	Blue     = "#89b4fa"
+	Lavender = "#b4befe"
+	Sapphire = "#74c7ec"
+	Sky      = "#89dceb"
+	Teal     = "#94e2d5"
+	Green    = "#a6e3a1"
+	Yellow   = "#f9e2af"
+	Peach    = "#fab387"
+	Maroon   = "#eba0ac"
+	Red      = "#f38ba8"
+	Mauve    = "#cba6f7"
+	Pink     = "#f5c2e7"
+)
+
+var (
+	// Muted is secondary text: ages, associations, links, context.
+	Muted = lipgloss.NewStyle().Foreground(lipgloss.Color(Subtext0))
+	// Author is a message's author (in the CLI, its whole header).
+	Author = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Blue))
+	// ReviewThread is a review thread's anchor.
+	ReviewThread = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Mauve))
+
+	verdicts = map[app.ReviewState]lipgloss.Style{
+		app.ReviewApproved:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Green)),
+		app.ReviewChangesRequested: lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Red)),
+	}
+	diff = map[byte]lipgloss.Style{
+		'+': lipgloss.NewStyle().Foreground(lipgloss.Color(Green)),
+		'-': lipgloss.NewStyle().Foreground(lipgloss.Color(Red)),
+		'@': lipgloss.NewStyle().Foreground(lipgloss.Color(Sky)),
+	}
+)
+
+// ReviewThreadIndent is how far a review thread sits under its review.
+const ReviewThreadIndent = "  "
+
+// Verdict is the style of a review's verdict: approved and changes
+// requested in their colors, the others neutral (Muted).
+func Verdict(s app.ReviewState) lipgloss.Style {
+	if v, ok := verdicts[s]; ok {
+		return v
+	}
+	return Muted
+}
+
+// DiffLine is the style of a diff hunk's line, by its first byte: added,
+// deleted, and the hunk's header in their colors, context lines Muted.
+func DiffLine(l string) lipgloss.Style {
+	if l != "" {
+		if s, ok := diff[l[0]]; ok {
+			return s
+		}
+	}
+	return Muted
+}

@@ -131,6 +131,16 @@ func TestTheConversationShowsTheSpinnerWhileItLoads(t *testing.T) {
 	if !strings.Contains(view, "Loading the conversation of acme/web#18") || !strings.Contains(view, "┃ ⣾ Loading") {
 		t.Errorf("want the spinner in the status line and the pane:\n%s", view)
 	}
+	// Until it loads, the footer offers only the keys that act.
+	footer := view[strings.LastIndex(view, "\n")+1:]
+	for _, idle := range []string{"j/k", "pgup/pgdn", "reload"} {
+		if strings.Contains(footer, idle) {
+			t.Errorf("footer %q offers %s while loading", footer, idle)
+		}
+	}
+	if !strings.Contains(footer, "c comment") || !strings.Contains(footer, "esc back") {
+		t.Errorf("footer %q, want c comment and esc back", footer)
+	}
 }
 
 // A failed load is an error in the status line; the view stays open.
@@ -138,7 +148,7 @@ func TestALoadFailureIsShownInTheStatusLine(t *testing.T) {
 	tm, _, gh := startConversation(t)
 	gh.FailMutation("Conversation", errors.New("HTTP 502"))
 	press(tm, "\r\r")
-	waitText(t, tm, "Could not read")
+	waitText(t, tm, "Could not load: read the conversation")
 
 	quitAndGolden(t, tm)
 }
@@ -238,7 +248,7 @@ func TestReviewThreadsShowUnderTheReviewThatOpenedThem(t *testing.T) {
 // Resolved and outdated threads start folded; l/→ unfolds the thread
 // under the cursor and h/← folds it again, and the footer offers
 // whichever applies.
-func TestLAndHUnfoldAndFoldTheThreadUnderTheCursor(t *testing.T) {
+func TestLAndHUnfoldAndFoldTheReviewThreadUnderTheCursor(t *testing.T) {
 	for _, tc := range []struct{ name, keys string }{
 		{"ResolvedFolded", "jjj"},
 		{"ResolvedUnfolded", "jjjl"},
@@ -367,6 +377,29 @@ func TestHiddenCommentsFoldToOneLine(t *testing.T) {
 				tm, _, _ = startConversation(t)
 				openConversation(t, tm, "3 comments")
 			}
+			press(tm, tc.keys)
+			quitAndGolden(t, tm)
+		})
+	}
+}
+
+// A review GitHub hid folds with the review threads it opened: folded, it
+// is one "hidden" line with no review thread under it, and j skips past
+// them to the next entry; unfolded, its review threads show again, each
+// with its own fold.
+func TestAHiddenReviewFoldsItsReviewThreads(t *testing.T) {
+	for _, tc := range []struct{ name, keys string }{
+		{"Folded", "j"},
+		{"FoldedNext", "jj"},
+		{"Unfolded", "jl"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm, _, gh := startBoardsGH(t)
+			c := fake.PullRequestConversation()
+			c.Entries[0].Hidden, c.Entries[0].HiddenReason = true, "resolved"
+			gh.SetConversation("github.com", "tok-alice", "acme/web", 21, c)
+			press(tm, "\r2")
+			openConversation(t, tm, "3 reviews")
 			press(tm, tc.keys)
 			quitAndGolden(t, tm)
 		})

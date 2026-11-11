@@ -8,13 +8,13 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/display"
 	"github.com/moonlink-cli/moonlink/internal/issue"
 	"github.com/moonlink-cli/moonlink/internal/markdown"
+	"github.com/moonlink-cli/moonlink/internal/theme"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
@@ -29,17 +29,17 @@ import (
 // threads it opened: a header (fold marker, path:line, resolved,
 // outdated), the end of the diff hunk, and every comment. Under each
 // message's body sit its reactions. A message GitHub hid is one folded
-// "hidden: <reason>" line. A cursor (›) moves between entries, review
-// threads, and hidden thread comments with j/k, keeping it in view; l/→
-// unfolds and h/← folds the review thread or hidden message under it
-// (resolved and outdated threads and hidden messages start folded; folds
-// survive a reload); pgup/pgdn and the wheel
-// scroll; r reloads; c opens the comment composer over the conversation,
+// "hidden: <reason>" line. A cursor (›) moves between stops (entries, review
+// threads, and hidden review thread comments) with j/k, keeping it in
+// view; l/→ unfolds and h/← folds the review thread or hidden message
+// under it (resolved and outdated review threads and hidden messages
+// start folded, a hidden review with its review threads; folds survive a
+// reload); pgup/pgdn and the wheel scroll; r reloads; c opens the comment composer over the conversation,
 // which reloads after the comment posts with the cursor on it; o and y
 // open and copy the item's link; esc returns to the detail pane, with the
-// same item highlighted. While it loads, the
-// spinner shows in the status line (and in the pane until there is
-// something to show); a failed load is an error there.
+// same item highlighted. While it loads, the spinner shows in the status
+// line (and in the pane until there is something to show); a failed load
+// is an error there.
 
 // conversation is the open conversation view's state (Model.conv).
 type conversation struct {
@@ -68,10 +68,10 @@ type span struct{ first, last int }
 // stop is a place the cursor stops: an entry (the description is entry
 // 0), one of a review entry's review threads, or a hidden comment in one.
 type stop struct {
-	entry   int
-	thread  *app.ReviewThread // the review thread, or the hidden comment's; nil on an entry
-	comment int               // on a hidden thread comment: 1 + its index in thread.Comments; else 0
-	hidden  *app.Message      // the stop's message, when GitHub hid it
+	entry        int
+	reviewThread *app.ReviewThread // the review thread, or the hidden comment's; nil on an entry
+	comment      int               // on a hidden review thread comment: 1 + its index in reviewThread.Comments; else 0
+	hidden       *app.Message      // the stop's message, when GitHub hid it
 }
 
 // fold is how a stop folds: its fold ID (which outlives a reload), and
@@ -82,8 +82,8 @@ func (s stop) fold() (id string, byDefault, ok bool) {
 	switch {
 	case s.hidden != nil:
 		return s.hidden.ID, true, true
-	case s.thread != nil:
-		return s.thread.ID, s.thread.FoldedByDefault(), true
+	case s.reviewThread != nil:
+		return s.reviewThread.ID, s.reviewThread.FoldedByDefault(), true
 	}
 	return "", false, false
 }
@@ -100,11 +100,17 @@ func (c *conversation) folded(s stop) bool {
 	return byDefault
 }
 
-// visible reports whether stop i shows: all do but a hidden thread
-// comment in a folded thread.
+// visible reports whether stop i shows: all do but the review threads of
+// a folded hidden review, and a hidden comment in a folded review thread.
 func (c *conversation) visible(i int) bool {
 	s := c.stops[i]
-	return s.comment == 0 || !c.folded(stop{entry: s.entry, thread: s.thread})
+	if s.reviewThread == nil {
+		return true
+	}
+	if review := c.conv.Entries[s.entry-1].Message; review.Hidden && c.folded(stop{entry: s.entry, hidden: &review}) {
+		return false
+	}
+	return s.comment == 0 || !c.folded(stop{entry: s.entry, reviewThread: s.reviewThread})
 }
 
 // conversationStops are c's cursor stops: the description, then each
@@ -124,12 +130,12 @@ func conversationStops(c app.Conversation) []stop {
 		if e.Review == nil {
 			continue
 		}
-		for j := range e.Review.Threads {
-			t := &e.Review.Threads[j]
-			stops = append(stops, stop{entry: i + 1, thread: t})
+		for j := range e.Review.ReviewThreads {
+			t := &e.Review.ReviewThreads[j]
+			stops = append(stops, stop{entry: i + 1, reviewThread: t})
 			for k := range t.Comments {
 				if t.Comments[k].Hidden {
-					stops = append(stops, stop{entry: i + 1, thread: t, comment: k + 1, hidden: &t.Comments[k]})
+					stops = append(stops, stop{entry: i + 1, reviewThread: t, comment: k + 1, hidden: &t.Comments[k]})
 				}
 			}
 		}
@@ -137,12 +143,12 @@ func conversationStops(c app.Conversation) []stop {
 	return stops
 }
 
-// bodyKey names a rendered body: entry's (thread ""), or the comment
-// comment of its review thread thread.
+// bodyKey names a rendered body: entry's (reviewThread ""), or the
+// comment comment of its review thread reviewThread.
 type bodyKey struct {
-	entry   int
-	thread  string
-	comment int
+	entry        int
+	reviewThread string
+	comment      int
 }
 
 // conversationMsg delivers a loaded conversation, or why it failed, for
@@ -194,18 +200,18 @@ func (m Model) conversationLoaded(msg conversationMsg) Model {
 	m.conv.posted = ""
 	key := m.conv.row.Item.Key()
 	if msg.err != nil {
-		m.showError("Could not " + msg.err.Error()) // "read the conversation of <item> (profile <name>): …"
+		m.showError(fmt.Sprintf("Could not load: %v", msg.err))
 		return m
 	}
 	m.conv.conv, m.conv.loaded, m.conv.bodies = msg.conv, true, nil
 	m.conv.stops = conversationStops(msg.conv)
 	m.conv.cursor = min(m.conv.cursor, len(m.conv.stops)-1)
-	for !m.conv.visible(m.conv.cursor) { // a reload may move it into a folded thread
+	for !m.conv.visible(m.conv.cursor) { // a reload may move it under a fold
 		m.conv.cursor--
 	}
 	if posted != "" {
 		for i, s := range m.conv.stops {
-			if s.thread == nil && s.entry > 0 && msg.conv.Entries[s.entry-1].URL == posted {
+			if s.reviewThread == nil && s.entry > 0 && msg.conv.Entries[s.entry-1].URL == posted {
 				m.conv.cursor, m.conv.follow = i, true
 			}
 		}
@@ -219,16 +225,16 @@ func (m Model) conversationLoaded(msg conversationMsg) Model {
 // entryCounts counts c's comments and, on a pull request, its reviews and
 // review threads: "3 comments" or "1 comment, 2 reviews, 3 review threads".
 func entryCounts(c app.Conversation) string {
-	reviews, threads := 0, 0
+	reviews, reviewThreads := 0, 0
 	for _, e := range c.Entries {
 		if e.Review != nil {
 			reviews++
-			threads += len(e.Review.Threads)
+			reviewThreads += len(e.Review.ReviewThreads)
 		}
 	}
 	out := plural(len(c.Entries)-reviews, "comment")
 	if c.Kind == app.KindPullRequest {
-		out += ", " + plural(reviews, "review") + ", " + plural(threads, "review thread")
+		out += ", " + plural(reviews, "review") + ", " + plural(reviewThreads, "review thread")
 	}
 	return out
 }
@@ -255,9 +261,9 @@ func (m Model) updateConversation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.conv = conversation{}
 		m.focus = focusDetail
 	case key.Matches(msg, k.Up):
-		m.moveEntry(-1)
+		m.moveStop(-1)
 	case key.Matches(msg, k.Down):
-		m.moveEntry(1)
+		m.moveStop(1)
 	case key.Matches(msg, k.Right):
 		m.foldStop(false)
 	case key.Matches(msg, k.Left):
@@ -288,9 +294,9 @@ func (m *Model) scrollConversation(n int) {
 	}
 }
 
-// moveEntry moves the cursor n visible stops (back when negative),
+// moveStop moves the cursor n visible stops (back when negative),
 // within the loaded ones.
-func (m *Model) moveEntry(n int) {
+func (m *Model) moveStop(n int) {
 	c := &m.conv
 	if !c.loaded {
 		return
@@ -361,7 +367,7 @@ func (m *Model) syncConversation() {
 	if !c.loaded {
 		return
 	}
-	entries := conversationEntries(c.conv)
+	entries := c.conv.DescriptionAndEntries()
 	if c.bodies == nil || c.width != width || c.graphemes != m.graphemes {
 		c.bodies, c.width, c.graphemes = map[bodyKey][]string{}, width, m.graphemes
 	}
@@ -381,14 +387,14 @@ func (m *Model) syncConversation() {
 		}
 		return out
 	}
-	// comments are thread t's comments from index from, up to the next
-	// hidden one (a stop of its own), indented under the thread.
-	inner := width - len(threadIndent)
+	// comments are review thread t's comments from index from, up to the
+	// next hidden one (a stop of its own), indented under t.
+	inner := width - len(theme.ReviewThreadIndent)
 	comments := func(entry int, t *app.ReviewThread, from int) []string {
 		var out []string
 		for j := from; j < len(t.Comments) && !t.Comments[j].Hidden; j++ {
 			for _, l := range message(app.Entry{Message: t.Comments[j]}, bodyKey{entry, t.ID, j}, false, false, inner) {
-				out = append(out, threadIndent+l)
+				out = append(out, theme.ReviewThreadIndent+l)
 			}
 		}
 		return out
@@ -404,23 +410,23 @@ func (m *Model) syncConversation() {
 		}
 		first, selected, folded := len(lines), i == c.cursor, c.folded(s)
 		switch {
-		case s.thread == nil:
+		case s.reviewThread == nil:
 			lines = append(lines, message(entries[s.entry], bodyKey{entry: s.entry}, selected, folded, width)...)
 		case s.comment == 0:
-			lines = append(lines, m.threadHeader(*s.thread, folded, selected, width))
+			lines = append(lines, m.reviewThreadHeader(*s.reviewThread, folded, selected, width))
 			if folded {
 				break
 			}
-			for _, l := range m.diffLines(s.thread.DiffHunk, inner) {
-				lines = append(lines, threadIndent+l)
+			for _, l := range m.diffLines(s.reviewThread.DiffHunk, inner) {
+				lines = append(lines, theme.ReviewThreadIndent+l)
 			}
-			lines = append(lines, comments(s.entry, s.thread, 0)...)
+			lines = append(lines, comments(s.entry, s.reviewThread, 0)...)
 		default:
 			j := s.comment - 1
-			for _, l := range message(app.Entry{Message: *s.hidden}, bodyKey{s.entry, s.thread.ID, j}, selected, folded, inner) {
-				lines = append(lines, threadIndent+l)
+			for _, l := range message(app.Entry{Message: *s.hidden}, bodyKey{s.entry, s.reviewThread.ID, j}, selected, folded, inner) {
+				lines = append(lines, theme.ReviewThreadIndent+l)
 			}
-			lines = append(lines, comments(s.entry, s.thread, j+1)...)
+			lines = append(lines, comments(s.entry, s.reviewThread, j+1)...)
 		}
 		c.spans[i] = span{first, len(lines) - 1}
 	}
@@ -439,13 +445,9 @@ func (m *Model) syncConversation() {
 	}
 }
 
-// conversationEntries are the description, as an entry, then the entries.
-func conversationEntries(c app.Conversation) []app.Entry {
-	return append([]app.Entry{{Message: c.Description}}, c.Entries...)
-}
-
-// renderBody renders a message body at width; an empty description says
-// so. Should glamour fail, the body shows as plain text.
+// renderBody renders a message body at width, cleaned once for both
+// glamour and the plain-text fallback; an empty description says so.
+// Should glamour fail, the body shows as plain text.
 func (m Model) renderBody(body string, width int, description bool) []string {
 	if strings.TrimSpace(body) == "" {
 		if description {
@@ -467,16 +469,6 @@ func (m Model) renderBody(body string, width int, description bool) []string {
 	}
 	return lines
 }
-
-var (
-	entryAuthor = lipgloss.NewStyle().Bold(true).Foreground(mochaBlue)
-
-	// verdictStyles color the verdicts; others are neutral (muted).
-	verdictStyles = map[app.ReviewState]lipgloss.Style{
-		app.ReviewApproved:         lipgloss.NewStyle().Bold(true).Foreground(mochaGreen),
-		app.ReviewChangesRequested: lipgloss.NewStyle().Bold(true).Foreground(mochaRed),
-	}
-)
 
 // entryHeader is an entry's header line: the cursor mark, an unfolded
 // hidden message's fold marker (▾), the author, a review's verdict in its
@@ -501,16 +493,12 @@ func (m Model) entryHeader(e app.Entry, selected bool, width int) string {
 	verdict, styledVerdict := "", ""
 	if e.Review != nil {
 		label := e.Review.State.Label()
-		style, ok := verdictStyles[e.Review.State]
-		if !ok {
-			style = muted
-		}
-		verdict, styledVerdict = " · "+label, muted.Render(" · ")+style.Render(label)
+		verdict, styledVerdict = " · "+label, muted.Render(" · ")+theme.Verdict(e.Review.State).Render(label)
 	}
 	if selected {
 		return activeRow.Width(width).Render(ansi.Truncate("› "+author+verdict+tail, width, "…"))
 	}
-	return ansi.Truncate("  "+muted.Render(marker)+entryAuthor.Render(m.text(e.Author))+styledVerdict+muted.Render(tail), width, "…")
+	return ansi.Truncate("  "+muted.Render(marker)+theme.Author.Render(m.text(e.Author))+styledVerdict+muted.Render(tail), width, "…")
 }
 
 // hiddenLine is a folded hidden message's one line: the cursor mark, the
@@ -524,32 +512,16 @@ func (m Model) hiddenLine(msg app.Message, selected bool, width int) string {
 	return ansi.Truncate("  "+muted.Render(text), width, "…")
 }
 
-// threadIndent indents a review thread's hunk and comments under its
-// header.
-const threadIndent = "  "
-
 // diffContext is how many of a diff hunk's last lines a review thread
 // shows under the hunk's header: the code just above and at the commented
 // line, as GitHub's conversation shows it.
 const diffContext = 4
 
-var (
-	threadStyle = lipgloss.NewStyle().Bold(true).Foreground(mochaMauve)
-
-	// diffStyles color a diff hunk's lines by their first byte: added,
-	// deleted, and the hunk's header; context lines are muted.
-	diffStyles = map[byte]lipgloss.Style{
-		'+': lipgloss.NewStyle().Foreground(mochaGreen),
-		'-': lipgloss.NewStyle().Foreground(mochaRed),
-		'@': lipgloss.NewStyle().Foreground(mochaSky),
-	}
-)
-
-// threadHeader is a review thread's header line: the cursor mark, the
+// reviewThreadHeader is a review thread's header line: the cursor mark, the
 // fold marker (▾ unfolded, ▸ folded), the anchor, "resolved" and
 // "outdated" when it is, and when folded how many comments it holds.
 // Under the cursor the line is highlighted like a list row.
-func (m Model) threadHeader(t app.ReviewThread, folded, selected bool, width int) string {
+func (m Model) reviewThreadHeader(t app.ReviewThread, folded, selected bool, width int) string {
 	marker, rest := "▾ ", []string{}
 	if folded {
 		marker = "▸ "
@@ -570,10 +542,10 @@ func (m Model) threadHeader(t app.ReviewThread, folded, selected bool, width int
 	if selected {
 		return activeRow.Width(width).Render(ansi.Truncate("› "+marker+anchor+tail, width, "…"))
 	}
-	return ansi.Truncate("  "+muted.Render(marker)+threadStyle.Render(anchor)+muted.Render(tail), width, "…")
+	return ansi.Truncate("  "+muted.Render(marker)+theme.ReviewThread.Render(anchor)+muted.Render(tail), width, "…")
 }
 
-// diffLines are the shown lines of a thread's diff hunk, width wide: its
+// diffLines are the shown lines of a review thread's diff hunk, width wide: its
 // header, then its last diffContext lines, each colored, behind a bar.
 func (m Model) diffLines(hunk string, width int) []string {
 	all := strings.Split(strings.TrimRight(display.CleanBlock(hunk), "\n"), "\n")
@@ -586,13 +558,7 @@ func (m Model) diffLines(hunk string, width int) []string {
 	}
 	out := make([]string, len(shown))
 	for i, l := range shown {
-		style := muted
-		if l != "" {
-			if s, ok := diffStyles[l[0]]; ok {
-				style = s
-			}
-		}
-		out[i] = muted.Render("│ ") + style.Render(ansi.Truncate(m.text(l), width-2, "…"))
+		out[i] = muted.Render("│ ") + theme.DiffLine(l).Render(ansi.Truncate(m.text(l), width-2, "…"))
 	}
 	return out
 }
@@ -636,16 +602,22 @@ func (m Model) conversationKeys() []key.Binding {
 	case m.canFold(true):
 		scroll = key.NewBinding(key.WithKeys(k.Left.Keys()...), key.WithHelp("←", "fold"))
 	}
-	return []key.Binding{
-		key.NewBinding(key.WithKeys("j", "k"), key.WithHelp("j/k", "entry")), scroll,
-		hint(k.Refresh, "reload"), k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"), hint(k.Clear, "back"),
+	// Until something loaded, nothing moves, scrolls, or folds; while a
+	// load runs, r does nothing.
+	var keys []key.Binding
+	if m.conv.loaded {
+		keys = append(keys, key.NewBinding(key.WithKeys("j", "k"), key.WithHelp("j/k", "move")), scroll)
 	}
+	if !m.conv.loading {
+		keys = append(keys, hint(k.Refresh, "reload"))
+	}
+	return append(keys, k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"), hint(k.Clear, "back"))
 }
 
 // conversationHelp is the full help (`?`) in the conversation.
 func (k keyMap) conversationHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{hint(k.Up, "previous entry"), hint(k.Down, "next entry"), hint(k.Right, "unfold"), hint(k.Left, "fold"),
+		{hint(k.Up, "move up"), hint(k.Down, "move down"), hint(k.Right, "unfold"), hint(k.Left, "fold"),
 			hint(k.PageUp, "page up"), hint(k.PageDown, "page down")},
 		{hint(k.Refresh, "reload"), k.Comment, k.Open, hint(k.Copy, "copy link"), hint(k.Clear, "back to the detail")},
 		{k.Help, k.Quit},

@@ -6,11 +6,11 @@
                  ╭────────────────────────────────────────────────────────────────╮                 
                  │ Keys                                                           │                 
                  │                                                                │                 
-                 │ k/↑  previous entry    r   reload                ? toggle help │                 
-                 │ j/↓  next entry        c   comment               q quit        │                 
-                 │ →/l  unfold            o   open in browser                     │                 
-                 │ ←/h  fold              y   copy link                           │                 
-                 │ pgup page up           esc back to the detail                  │                 
+                 │ k/↑  move up      r   reload                ? toggle help      │                 
+                 │ j/↓  move down    c   comment               q quit             │                 
+                 │ →/l  unfold       o   open in browser                          │                 
+                 │ ←/h  fold         y   copy link                                │                 
+                 │ pgup page up      esc back to the detail                       │                 
                  │ pgdn page down                                                 │                 
                  │                                                                │                 
                  │ Mouse: the wheel scrolls the conversation.                     │                 
