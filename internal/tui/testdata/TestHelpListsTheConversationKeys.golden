@@ -3,14 +3,14 @@
                                                                                                     
                                                                                                     
                                                                                                     
-                                                                                                    
                  ╭────────────────────────────────────────────────────────────────╮                 
                  │ Keys                                                           │                 
                  │                                                                │                 
                  │ k/↑  previous entry    r   reload                ? toggle help │                 
-                 │ j/↓  next entry        o   open in browser       q quit        │                 
-                 │ pgup page up           y   copy link                           │                 
-                 │ pgdn page down         esc back to the detail                  │                 
+                 │ j/↓  next entry        c   comment               q quit        │                 
+                 │ pgup page up           o   open in browser                     │                 
+                 │ pgdn page down         y   copy link                           │                 
+                 │                        esc back to the detail                  │                 
                  │                                                                │                 
                  │ Mouse: the wheel scrolls the conversation.                     │                 
                  │ Shift-drag (Option-drag in some macOS terminals) selects text. │                 

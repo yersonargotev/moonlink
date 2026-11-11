@@ -200,3 +200,61 @@ func TestTheConversationOpensFromEveryList(t *testing.T) {
 		})
 	}
 }
+
+// c in the conversation opens the comment composer over it.
+func TestCInTheConversationOpensTheComposer(t *testing.T) {
+	tm, _, _ := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	press(tm, "cOn it\rq soon")
+
+	ctrlCAndGolden(t, tm) // q is typed into the comment
+}
+
+// After the comment posts, the conversation reloads with it and the cursor
+// lands on it, scrolled into view.
+func TestACommentPostedFromTheConversationShowsUnderTheCursor(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	b := roadmapBoard()
+	b.Items[0].Comments = 3 // acme/web#18, so the fake answers issuecomment-4
+	gh.SetBoard("github.com", "tok-alice", b)
+	openConversation(t, tm, "3 comments")
+	c := fake.IssueConversation()
+	c.Entries = append(c.Entries, app.Entry{Message: app.Message{Author: "alice", Association: "OWNER", CreatedAt: fake.Epoch,
+		Body: "On it", URL: "https://github.com/acme/web/issues/18#issuecomment-4"}})
+	gh.SetConversation("github.com", "tok-alice", "acme/web", 18, c) // what the reload reads
+	press(tm, "cOn it")
+	ctrlS(tm)
+	waitText(t, tm, "issuecomment-4")
+
+	if got, want := gh.Mutations(), []string{`tok-alice AddComment I_1 "On it"`}; !slices.Equal(got, want) {
+		t.Errorf("mutations = %q, want %q", got, want)
+	}
+	quitAndGolden(t, tm) // 4 comments, the cursor on alice's
+}
+
+// esc in the composer returns to the conversation as it was, cursor
+// included, without posting.
+func TestEscInTheComposerReturnsToTheConversation(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	press(tm, "jcdraft\x1b")
+	waitText(t, tm, "Comment discarded")
+
+	quitAndGolden(t, tm)
+	if got := gh.Mutations(); len(got) != 0 {
+		t.Errorf("mutations = %q, want none", got)
+	}
+}
+
+// A failed post is an error in the status line; the composer keeps the
+// text to retry, and the conversation is not reloaded.
+func TestAFailedPostFromTheConversationIsShownInTheStatusLine(t *testing.T) {
+	tm, _, gh := startConversation(t)
+	openConversation(t, tm, "3 comments")
+	gh.FailMutation("AddComment", errors.New("HTTP 502"))
+	press(tm, "cOn it")
+	ctrlS(tm)
+	waitText(t, tm, "HTTP 502")
+
+	ctrlCAndGolden(t, tm) // the composer with "On it", the error below
+}

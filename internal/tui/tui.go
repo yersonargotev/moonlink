@@ -368,7 +368,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case assignedMsg:
 		m = m.assigned(msg)
 	case commentedMsg:
-		m = m.commented(msg)
+		return m.commented(msg).conversationCommented(msg)
 	case conversationMsg:
 		m = m.conversationLoaded(msg)
 	case tea.MouseClickMsg, tea.MouseWheelMsg:
