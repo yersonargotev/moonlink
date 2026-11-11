@@ -25,8 +25,12 @@ import (
 // (comments and, on a pull request, reviews) in the order they were
 // written, each under a header (author, a review's colored verdict,
 // association, age, "edited") with its Markdown body rendered by
-// internal/markdown at the pane's width. A cursor (›) moves between
-// entries with j/k, keeping the entry in view; pgup/pgdn and the wheel
+// internal/markdown at the pane's width. Under each review sit the review
+// threads it opened: a header (fold marker, path:line, resolved,
+// outdated), the end of the diff hunk, and every comment. A cursor (›)
+// moves between entries and review threads with j/k, keeping it in view;
+// l/→ unfolds and h/← folds the review thread under it (resolved and
+// outdated ones start folded; folds survive a reload); pgup/pgdn and the wheel
 // scroll; r reloads; c opens the comment composer over the conversation,
 // which reloads after the comment posts with the cursor on it; o and y
 // open and copy the item's link; esc returns to the detail pane, with the
@@ -41,17 +45,67 @@ type conversation struct {
 	loading bool
 	loaded  bool // conv holds a fetched conversation
 	conv    app.Conversation
-	cursor  int    // entry under the cursor: 0 is the description
-	follow  bool   // scroll the cursor's entry into view on the next sync
-	posted  string // URL of a comment just posted, for the next load to put the cursor on
+	stops   []stop          // where the cursor stops, in order: stops[0] is the description
+	cursor  int             // index in stops
+	folds   map[string]bool // folded or not, by fold ID, where l/h changed the default
+	follow  bool            // scroll the cursor's stop into view on the next sync
+	posted  string          // URL of a comment just posted, for the next load to put the cursor on
 	vp      viewport.Model
 
-	// bodies are the entries' rendered bodies, for width and graphemes.
-	bodies    [][]string
+	// bodies are the rendered message bodies, for width and graphemes.
+	bodies    map[bodyKey][]string
 	width     int
 	graphemes bool
-	starts    []int // each entry's first content line, then the line count
+	starts    []int // each stop's first content line, then the line count
 }
+
+// stop is a place the cursor stops: an entry (the description is entry
+// 0), or one of a review entry's review threads.
+type stop struct {
+	entry  int
+	thread *app.ReviewThread // nil on the entry itself
+}
+
+// fold is how a stop folds: its fold ID (which outlives a reload), and
+// whether it starts folded; ok is false when it does not fold. Resolved
+// and outdated review threads fold, and start folded.
+func (s stop) fold() (id string, byDefault, ok bool) {
+	if s.thread == nil {
+		return "", false, false
+	}
+	return s.thread.ID, s.thread.FoldedByDefault(), true
+}
+
+// folded reports whether stop s is folded now.
+func (c *conversation) folded(s stop) bool {
+	id, byDefault, ok := s.fold()
+	if !ok {
+		return false
+	}
+	if f, set := c.folds[id]; set {
+		return f
+	}
+	return byDefault
+}
+
+// conversationStops are c's cursor stops: the description, then each
+// entry followed by the review threads it opened.
+func conversationStops(c app.Conversation) []stop {
+	stops := []stop{{entry: 0}}
+	for i, e := range c.Entries {
+		stops = append(stops, stop{entry: i + 1})
+		if e.Review != nil {
+			for j := range e.Review.Threads {
+				stops = append(stops, stop{entry: i + 1, thread: &e.Review.Threads[j]})
+			}
+		}
+	}
+	return stops
+}
+
+// bodyKey names a rendered body: stop's entry's, or (comment > 0) its
+// thread's comment comment-1's.
+type bodyKey struct{ stop, comment int }
 
 // conversationMsg delivers a loaded conversation, or why it failed, for
 // load generation gen.
@@ -106,11 +160,12 @@ func (m Model) conversationLoaded(msg conversationMsg) Model {
 		return m
 	}
 	m.conv.conv, m.conv.loaded, m.conv.bodies = msg.conv, true, nil
-	m.conv.cursor = min(m.conv.cursor, len(msg.conv.Entries))
+	m.conv.stops = conversationStops(msg.conv)
+	m.conv.cursor = min(m.conv.cursor, len(m.conv.stops)-1)
 	if posted != "" {
-		for i, e := range msg.conv.Entries {
-			if e.URL == posted {
-				m.conv.cursor, m.conv.follow = i+1, true
+		for i, s := range m.conv.stops {
+			if s.thread == nil && s.entry > 0 && msg.conv.Entries[s.entry-1].URL == posted {
+				m.conv.cursor, m.conv.follow = i, true
 			}
 		}
 		m.showOutcome(fmt.Sprintf("Commented on %s: %s", key, posted))
@@ -120,18 +175,19 @@ func (m Model) conversationLoaded(msg conversationMsg) Model {
 	return m
 }
 
-// entryCounts counts c's comments and, on a pull request, its reviews:
-// "3 comments" or "1 comment, 2 reviews".
+// entryCounts counts c's comments and, on a pull request, its reviews and
+// review threads: "3 comments" or "1 comment, 2 reviews, 3 review threads".
 func entryCounts(c app.Conversation) string {
-	reviews := 0
+	reviews, threads := 0, 0
 	for _, e := range c.Entries {
 		if e.Review != nil {
 			reviews++
+			threads += len(e.Review.Threads)
 		}
 	}
 	out := plural(len(c.Entries)-reviews, "comment")
 	if c.Kind == app.KindPullRequest {
-		out += ", " + plural(reviews, "review")
+		out += ", " + plural(reviews, "review") + ", " + plural(threads, "review thread")
 	}
 	return out
 }
@@ -161,6 +217,10 @@ func (m Model) updateConversation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveEntry(-1)
 	case key.Matches(msg, k.Down):
 		m.moveEntry(1)
+	case key.Matches(msg, k.Right):
+		m.foldStop(false)
+	case key.Matches(msg, k.Left):
+		m.foldStop(true)
 	case key.Matches(msg, k.PageUp):
 		m.conv.vp.ScrollUp(m.conversationPage())
 	case key.Matches(msg, k.PageDown):
@@ -187,13 +247,39 @@ func (m *Model) scrollConversation(n int) {
 	}
 }
 
-// moveEntry moves the cursor n entries, within the loaded ones.
+// moveEntry moves the cursor n stops, within the loaded ones.
 func (m *Model) moveEntry(n int) {
 	if !m.conv.loaded {
 		return
 	}
-	m.conv.cursor = max(min(m.conv.cursor+n, len(m.conv.conv.Entries)), 0)
+	m.conv.cursor = max(min(m.conv.cursor+n, len(m.conv.stops)-1), 0)
 	m.conv.follow = true
+}
+
+// canFold reports whether l/→ (fold false) or h/← (fold true) acts: the
+// cursor is on a stop that folds and is not folded that way already.
+func (m Model) canFold(fold bool) bool {
+	c := &m.conv
+	if !c.loaded {
+		return false
+	}
+	s := c.stops[c.cursor]
+	_, _, ok := s.fold()
+	return ok && c.folded(s) != fold
+}
+
+// foldStop folds (fold) or unfolds the stop under the cursor, keeping it
+// in view, if it folds.
+func (m *Model) foldStop(fold bool) {
+	if !m.canFold(fold) {
+		return
+	}
+	c := &m.conv
+	id, _, _ := c.stops[c.cursor].fold()
+	if c.folds == nil {
+		c.folds = map[string]bool{}
+	}
+	c.folds[id], c.follow = fold, true
 }
 
 // conversationPage is how far pgup/pgdn scroll: the lines visible above
@@ -221,20 +307,44 @@ func (m *Model) syncConversation() {
 	}
 	entries := conversationEntries(c.conv)
 	if c.bodies == nil || c.width != width || c.graphemes != m.graphemes {
-		c.bodies, c.width, c.graphemes = make([][]string, len(entries)), width, m.graphemes
-		for i, e := range entries {
-			c.bodies[i] = m.renderBody(e.Body, width, i == 0)
+		c.bodies, c.width, c.graphemes = map[bodyKey][]string{}, width, m.graphemes
+	}
+	// body is the rendered body of stop i's entry (comment 0) or of its
+	// thread's comment comment-1, at w.
+	body := func(i, comment int, msg app.Message, w int) []string {
+		k := bodyKey{i, comment}
+		if _, ok := c.bodies[k]; !ok {
+			c.bodies[k] = m.renderBody(msg.Body, w, i == 0)
 		}
+		return c.bodies[k]
 	}
 	var lines []string
-	c.starts = make([]int, 0, len(entries)+1)
-	for i, e := range entries {
+	c.starts = make([]int, 0, len(c.stops)+1)
+	for i, s := range c.stops {
 		if i > 0 {
 			lines = append(lines, "")
 		}
 		c.starts = append(c.starts, len(lines))
-		lines = append(lines, m.entryHeader(e, i == c.cursor, width))
-		lines = append(lines, c.bodies[i]...)
+		if s.thread == nil {
+			lines = append(lines, m.entryHeader(entries[s.entry], i == c.cursor, width))
+			lines = append(lines, body(i, 0, entries[s.entry].Message, width)...)
+			continue
+		}
+		folded := c.folded(s)
+		lines = append(lines, m.threadHeader(*s.thread, folded, i == c.cursor, width))
+		if folded {
+			continue
+		}
+		inner := width - len(threadIndent)
+		for _, l := range m.diffLines(s.thread.DiffHunk, inner) {
+			lines = append(lines, threadIndent+l)
+		}
+		for j, msg := range s.thread.Comments {
+			lines = append(lines, threadIndent+m.entryHeader(app.Entry{Message: msg}, false, inner))
+			for _, l := range body(i, j+1, msg, inner) {
+				lines = append(lines, threadIndent+l)
+			}
+		}
 	}
 	c.starts = append(c.starts, len(lines)+1) // as if a blank line followed
 	c.vp.SetContentLines(lines)
@@ -320,6 +430,79 @@ func (m Model) entryHeader(e app.Entry, selected bool, width int) string {
 	return ansi.Truncate("  "+entryAuthor.Render(author)+styledVerdict+muted.Render(tail), width, "…")
 }
 
+// threadIndent indents a review thread's hunk and comments under its
+// header.
+const threadIndent = "  "
+
+// diffContext is how many of a diff hunk's last lines a review thread
+// shows under the hunk's header: the code just above and at the commented
+// line, as GitHub's conversation shows it.
+const diffContext = 4
+
+var (
+	threadStyle = lipgloss.NewStyle().Bold(true).Foreground(mochaMauve)
+
+	// diffStyles color a diff hunk's lines by their first byte: added,
+	// deleted, and the hunk's header; context lines are muted.
+	diffStyles = map[byte]lipgloss.Style{
+		'+': lipgloss.NewStyle().Foreground(mochaGreen),
+		'-': lipgloss.NewStyle().Foreground(mochaRed),
+		'@': lipgloss.NewStyle().Foreground(mochaSky),
+	}
+)
+
+// threadHeader is a review thread's header line: the cursor mark, the
+// fold marker (▾ unfolded, ▸ folded), the anchor, "resolved" and
+// "outdated" when it is, and when folded how many comments it holds.
+// Under the cursor the line is highlighted like a list row.
+func (m Model) threadHeader(t app.ReviewThread, folded, selected bool, width int) string {
+	marker, rest := "▾ ", []string{}
+	if folded {
+		marker = "▸ "
+	}
+	if t.Resolved {
+		rest = append(rest, "resolved")
+	}
+	if t.Outdated {
+		rest = append(rest, "outdated")
+	}
+	if folded {
+		rest = append(rest, plural(len(t.Comments), "comment"))
+	}
+	anchor, tail := m.text(t.Anchor()), ""
+	if len(rest) > 0 {
+		tail = " · " + strings.Join(rest, " · ")
+	}
+	if selected {
+		return activeRow.Width(width).Render(ansi.Truncate("› "+marker+anchor+tail, width, "…"))
+	}
+	return ansi.Truncate("  "+muted.Render(marker)+threadStyle.Render(anchor)+muted.Render(tail), width, "…")
+}
+
+// diffLines are the shown lines of a thread's diff hunk, width wide: its
+// header, then its last diffContext lines, each colored, behind a bar.
+func (m Model) diffLines(hunk string, width int) []string {
+	all := strings.Split(strings.TrimRight(display.CleanBlock(hunk), "\n"), "\n")
+	if len(all) == 1 && all[0] == "" {
+		return nil
+	}
+	shown := all
+	if len(all) > diffContext+1 {
+		shown = append([]string{all[0]}, all[len(all)-diffContext:]...)
+	}
+	out := make([]string, len(shown))
+	for i, l := range shown {
+		style := muted
+		if l != "" {
+			if s, ok := diffStyles[l[0]]; ok {
+				style = s
+			}
+		}
+		out[i] = muted.Render("│ ") + style.Render(ansi.Truncate(m.text(l), width-2, "…"))
+	}
+	return out
+}
+
 // viewConversation is the conversation pane, width by height: a heading
 // with the item, then the loading line or the scrolled conversation; or
 // the comment composer, while it is open.
@@ -349,9 +532,18 @@ Shift-drag (Option-drag in some macOS terminals) selects text.`
 // conversationKeys are the footer's keys in the conversation.
 func (m Model) conversationKeys() []key.Binding {
 	k := m.keys
+	// l/→ or h/← where it acts, by its arrow alone, in place of pgup/pgdn
+	// (still in the help) so that esc back fits 100 columns; the keys run
+	// the same decision, so the footer cannot drift from them.
+	scroll := key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll"))
+	switch {
+	case m.canFold(false):
+		scroll = key.NewBinding(key.WithKeys(k.Right.Keys()...), key.WithHelp("→", "unfold"))
+	case m.canFold(true):
+		scroll = key.NewBinding(key.WithKeys(k.Left.Keys()...), key.WithHelp("←", "fold"))
+	}
 	return []key.Binding{
-		key.NewBinding(key.WithKeys("j", "k"), key.WithHelp("j/k", "entry")),
-		key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/pgdn", "scroll")),
+		key.NewBinding(key.WithKeys("j", "k"), key.WithHelp("j/k", "entry")), scroll,
 		hint(k.Refresh, "reload"), k.Comment, hint(k.Open, "open"), hint(k.Copy, "copy"), hint(k.Clear, "back"),
 	}
 }
@@ -359,7 +551,8 @@ func (m Model) conversationKeys() []key.Binding {
 // conversationHelp is the full help (`?`) in the conversation.
 func (k keyMap) conversationHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{hint(k.Up, "previous entry"), hint(k.Down, "next entry"), hint(k.PageUp, "page up"), hint(k.PageDown, "page down")},
+		{hint(k.Up, "previous entry"), hint(k.Down, "next entry"), hint(k.Right, "unfold thread"), hint(k.Left, "fold thread"),
+			hint(k.PageUp, "page up"), hint(k.PageDown, "page down")},
 		{hint(k.Refresh, "reload"), k.Comment, k.Open, hint(k.Copy, "copy link"), hint(k.Clear, "back to the detail")},
 		{k.Help, k.Quit},
 	}

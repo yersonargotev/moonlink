@@ -139,9 +139,68 @@ func TestPRViewJSONIncludesTheReviews(t *testing.T) {
 	}
 }
 
+// pr view --json gives each review the review threads it opened: anchor,
+// diff side, resolved and outdated flags, diff hunk, and every comment.
+func TestPRViewJSONIncludesEachReviewsThreads(t *testing.T) {
+	code, out, errOut := runApp(t, prConversationApp(t), "pr", "view", "acme/web#21", "--json")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	type thread struct {
+		ID        string          `json:"id"`
+		Path      string          `json:"path"`
+		Line      int             `json:"line"`
+		StartLine int             `json:"startLine"`
+		DiffSide  string          `json:"diffSide"`
+		Resolved  bool            `json:"resolved"`
+		Outdated  bool            `json:"outdated"`
+		DiffHunk  string          `json:"diffHunk"`
+		Comments  []viewedMessage `json:"comments"`
+	}
+	var got struct {
+		Entries []struct {
+			ID      string   `json:"id"`
+			Threads []thread `json:"threads"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("stdout is not a JSON object: %v\n%s", err, out)
+	}
+	threads := map[string][]thread{}
+	for _, e := range got.Entries {
+		threads[e.ID] = e.Threads
+	}
+	const url = "https://github.com/acme/web/pull/21"
+	bobs := threads["PRR_1"]
+	if len(bobs) != 2 || len(threads["PRR_3"]) != 1 || threads["IC_21"] != nil || threads["PRR_2"] != nil {
+		t.Fatalf("threads by entry = %+v, want 2 under PRR_1, 1 under PRR_3, none elsewhere", threads)
+	}
+	wantOpen := thread{ID: "PRRT_1", Path: "auth/session.go", Line: 42, DiffSide: "RIGHT",
+		DiffHunk: "@@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {\n" +
+			"     http.SetCookie(w, &http.Cookie{\n         Name:  \"session\",\n-        Path:  \"/api\",\n+        Path:  \"/\",",
+		Comments: []viewedMessage{
+			{ID: "PRRC_1", Author: "bob", Association: "MEMBER", CreatedAt: "2026-01-02T09:00:00Z",
+				Body: "This drops the cookie's `Secure` flag.", URL: url + "#discussion_r1"},
+			{ID: "PRRC_4", Author: "alice", Association: "MEMBER", CreatedAt: "2026-01-05T08:30:00Z",
+				Body: "Restored it in the last commit.", URL: url + "#discussion_r4"},
+		}}
+	if !reflect.DeepEqual(bobs[0], wantOpen) {
+		t.Errorf("open thread =\n%+v\nwant\n%+v", bobs[0], wantOpen)
+	}
+	if r := bobs[1]; !r.Resolved || r.Outdated || r.StartLine != 10 || r.Line != 14 || len(r.Comments) != 2 {
+		t.Errorf("resolved thread = %+v, want resolved, lines 10-14, 2 comments", r)
+	}
+	if o := threads["PRR_3"][0]; !o.Outdated || o.Resolved || o.Line != 7 {
+		t.Errorf("outdated thread = %+v, want outdated at line 7", o)
+	}
+}
+
 // Off a terminal, each review's header names its verdict; a review
-// without a body is its header alone.
-func TestPRViewOffATerminalPrintsTheReviews(t *testing.T) {
+// without a body is its header alone. Under a review, each review thread
+// it opened prints in full, resolved and outdated ones too: its anchor,
+// its diff hunk, and its comments, a late reply among them.
+func TestPRViewOffATerminalPrintsTheReviewsAndTheirThreadsInFull(t *testing.T) {
 	code, out, errOut := runApp(t, prConversationApp(t), "pr", "view", "acme/web#21")
 
 	if code != 0 {
@@ -156,13 +215,49 @@ func TestPRViewOffATerminalPrintsTheReviews(t *testing.T) {
 		"bob · changes requested · member · 2026-01-02 09:00 UTC\n" +
 		"The fix works, but please add a test:\n\n- sign in\n- follow the redirect\n" +
 		"\n" +
+		"  auth/session.go:42\n" +
+		"  @@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {\n" +
+		"       http.SetCookie(w, &http.Cookie{\n" +
+		"           Name:  \"session\",\n" +
+		"  -        Path:  \"/api\",\n" +
+		"  +        Path:  \"/\",\n" +
+		"\n" +
+		"  bob · member · 2026-01-02 09:00 UTC\n" +
+		"  This drops the cookie's `Secure` flag.\n" +
+		"\n" +
+		"  alice · member · 2026-01-05 08:30 UTC\n" +
+		"  Restored it in the last commit.\n" +
+		"\n" +
+		"  auth/session_test.go:10-14 · resolved\n" +
+		"  @@ -0,0 +1,14 @@\n" +
+		"  +package auth\n" +
+		"  +\n" +
+		"  +func TestSetSession(t *testing.T) {\n" +
+		"  +    // ...\n" +
+		"  +}\n" +
+		"\n" +
+		"  bob · member · 2026-01-02 09:00 UTC\n" +
+		"  Cover the redirect here too.\n" +
+		"\n" +
+		"  alice · member · 2026-01-03 09:00 UTC\n" +
+		"  Done.\n" +
+		"\n" +
 		"carol · contributor · 2026-01-03 09:00 UTC\n" +
 		"Tried it locally, signs in fine.\n" +
 		"\n" +
 		"bob · approved · member · 2026-01-05 06:00 UTC\n" +
 		"\n" +
 		"dave · commented · 2026-01-05 08:00 UTC · edited\n" +
-		"Nit: `next` could be `redirectTo`.\n"
+		"Nit: `next` could be `redirectTo`.\n" +
+		"\n" +
+		"  auth/redirect.go:7 · outdated\n" +
+		"  @@ -5,3 +5,3 @@\n" +
+		"   func redirect(w http.ResponseWriter, r *http.Request) {\n" +
+		"  -    next := r.URL.Query().Get(\"next\")\n" +
+		"  +    next := r.FormValue(\"next\")\n" +
+		"\n" +
+		"  dave · 2026-01-05 08:00 UTC\n" +
+		"  `next` is user input; validate it.\n"
 	if out != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
 	}

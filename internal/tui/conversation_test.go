@@ -223,11 +223,50 @@ func TestAPullRequestsConversationShowsItsReviews(t *testing.T) {
 	quitAndGolden(t, tm)
 }
 
+// Under the review that opened it, an open review thread shows its anchor,
+// the end of its diff hunk, and its comments, alice's late reply among
+// them; the resolved thread below it is one folded line. The cursor stops
+// on threads: j from bob's review lands on the open one.
+func TestReviewThreadsShowUnderTheReviewThatOpenedThem(t *testing.T) {
+	tm := startPRConversation(t)
+	openConversation(t, tm, "3 reviews")
+	press(tm, "jj")
+
+	quitAndGolden(t, tm)
+}
+
+// Resolved and outdated threads start folded; l/→ unfolds the thread
+// under the cursor and h/← folds it again, and the footer offers
+// whichever applies.
+func TestLAndHUnfoldAndFoldTheThreadUnderTheCursor(t *testing.T) {
+	for _, tc := range []struct{ name, keys string }{
+		{"ResolvedFolded", "jjj"},
+		{"ResolvedUnfolded", "jjjl"},
+		{"ResolvedFoldedAgain", "jjjlh"},
+		{"OpenFolded", "jjh"},
+		{"OutdatedUnfoldedWithTheArrow", "jjjjjjj\x00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm := startPRConversation(t)
+			openConversation(t, tm, "3 reviews")
+			for _, r := range tc.keys {
+				if r == '\x00' {
+					tm.Send(tea.KeyPressMsg{Code: tea.KeyRight})
+					continue
+				}
+				press(tm, string(r))
+			}
+			quitAndGolden(t, tm)
+		})
+	}
+}
+
 // Each verdict has its own color: approved, changes requested, and the
 // neutral commented are told apart at a glance.
 func TestReviewVerdictsHaveDistinctColors(t *testing.T) {
 	tm := startPRConversation(t)
 	openConversation(t, tm, "3 reviews")
+	press(tm, "jjh") // fold the open thread, so that every verdict shows
 	tm.Type("q")
 	view := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).View().Content
 

@@ -694,6 +694,92 @@ func TestConversationInterleavesAPullRequestsReviewsAcrossPages(t *testing.T) {
 	}
 }
 
+// On a pull request, Conversation reads every page of review threads and
+// of each thread's comments, and puts each thread under the review that
+// opened it (its first comment's), with every reply, however late. An
+// empty "commented" review that opened a thread is kept; one that only
+// replied is not; a thread opened in a pending review is not shown.
+func TestConversationPutsEveryReviewThreadUnderTheReviewThatOpenedIt(t *testing.T) {
+	const pr = "https://github.com/acme/web/pull/21"
+	comment := func(id, author, review, at, body string) string {
+		return `{"id":"` + id + `","url":"` + pr + `#discussion_r` + id + `","author":{"login":"` + author + `"},
+			"authorAssociation":"MEMBER","body":"` + body + `","createdAt":"` + at + `","lastEditedAt":null,
+			"state":"SUBMITTED","diffHunk":"@@ -1,3 +1,3 @@\n-a\n+b","pullRequestReview":{"id":"` + review + `"}}`
+	}
+	review := func(id, state, body, at string) string {
+		return `{"id":"` + id + `","url":"` + pr + `#pullrequestreview-` + id + `","author":{"login":"bob"},
+			"authorAssociation":"MEMBER","body":"` + body + `","state":"` + state + `",
+			"createdAt":"` + at + `","submittedAt":"` + at + `","lastEditedAt":null}`
+	}
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"issueOrPullRequest":{"__typename":"PullRequest","id":"PR_1","title":"Fix login redirect",
+			"url":"` + pr + `","author":{"login":"carol"},"authorAssociation":"CONTRIBUTOR","body":"Fixes #18.",
+			"createdAt":"2026-01-01T10:00:00Z","lastEditedAt":null,
+			"comments":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]},
+			"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":"R1"},"nodes":[
+				` + review("PRR_1", "CHANGES_REQUESTED", "Needs a test.", "2026-01-02T10:00:00Z") + `,
+				` + review("PRR_2", "COMMENTED", "", "2026-01-03T10:00:00Z") + `,
+				` + review("PRR_3", "COMMENTED", "", "2026-01-06T10:00:00Z") + `,
+				{"id":"PRR_4","url":"","author":{"login":"dave"},"authorAssociation":"MEMBER","body":"","state":"PENDING",
+				 "createdAt":"2026-01-07T10:00:00Z","submittedAt":null,"lastEditedAt":null}]},
+			"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"T1"},"nodes":[
+				{"id":"PRRT_1","isResolved":false,"isOutdated":false,"path":"auth/login.go","line":12,"startLine":null,
+				 "originalLine":12,"originalStartLine":null,"diffSide":"RIGHT",
+				 "comments":{"pageInfo":{"hasNextPage":true,"endCursor":"TC1"},"nodes":[
+					` + comment("1", "bob", "PRR_1", "2026-01-02T09:00:00Z", "Why here?") + `]}},
+				{"id":"PRRT_2","isResolved":false,"isOutdated":true,"path":"auth/old.go","line":null,"startLine":null,
+				 "originalLine":7,"originalStartLine":null,"diffSide":"LEFT",
+				 "comments":{"pageInfo":{"hasNextPage":false,"endCursor":"x"},"nodes":[
+					` + comment("2", "bob", "PRR_1", "2026-01-02T09:30:00Z", "Gone now.") + `]}}]}}}}}`,
+		`{"data":{"node":{"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":"T2"},"nodes":[
+				{"id":"PRRT_3","isResolved":true,"isOutdated":false,"path":"auth/cookie.go","line":14,"startLine":10,
+				 "originalLine":14,"originalStartLine":10,"diffSide":"RIGHT",
+				 "comments":{"pageInfo":{"hasNextPage":false,"endCursor":"x"},"nodes":[
+					` + comment("3", "bob", "PRR_2", "2026-01-03T10:00:00Z", "Rename?") + `]}},
+				{"id":"PRRT_4","isResolved":false,"isOutdated":false,"path":"auth/draft.go","line":1,"startLine":null,
+				 "originalLine":1,"originalStartLine":null,"diffSide":"RIGHT",
+				 "comments":{"pageInfo":{"hasNextPage":false,"endCursor":"x"},"nodes":[
+					` + comment("4", "dave", "PRR_4", "2026-01-07T10:00:00Z", "Draft") + `]}}]}}}}`,
+		`{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"TC2"},"nodes":[
+					` + comment("5", "carol", "PRR_3", "2026-01-06T10:00:00Z", "Because.") + `]}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 21)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	msg := func(id, author, when, body string) app.Message {
+		return app.Message{ID: id, Author: author, Association: "MEMBER", CreatedAt: at(when), Body: body, URL: pr + "#discussion_r" + id}
+	}
+	const hunk = "@@ -1,3 +1,3 @@\n-a\n+b"
+	want := []app.Entry{
+		{Message: app.Message{ID: "PRR_1", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-02T10:00:00Z"),
+			Body: "Needs a test.", URL: pr + "#pullrequestreview-PRR_1"},
+			Review: &app.Review{State: app.ReviewChangesRequested, Threads: []app.ReviewThread{
+				{ID: "PRRT_1", Path: "auth/login.go", Line: 12, Side: "RIGHT", DiffHunk: hunk, Comments: []app.Message{
+					msg("1", "bob", "2026-01-02T09:00:00Z", "Why here?"), msg("5", "carol", "2026-01-06T10:00:00Z", "Because.")}},
+				{ID: "PRRT_2", Path: "auth/old.go", Line: 7, Side: "LEFT", Outdated: true, DiffHunk: hunk, Comments: []app.Message{
+					msg("2", "bob", "2026-01-02T09:30:00Z", "Gone now.")}},
+			}}},
+		{Message: app.Message{ID: "PRR_2", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-03T10:00:00Z"),
+			URL: pr + "#pullrequestreview-PRR_2"},
+			Review: &app.Review{State: app.ReviewCommented, Threads: []app.ReviewThread{
+				{ID: "PRRT_3", Path: "auth/cookie.go", Line: 14, StartLine: 10, Side: "RIGHT", Resolved: true, DiffHunk: hunk,
+					Comments: []app.Message{msg("3", "bob", "2026-01-03T10:00:00Z", "Rename?")}},
+			}}},
+	}
+	if !reflect.DeepEqual(got.Entries, want) {
+		t.Errorf("entries =\n%+v\nwant\n%+v", got.Entries, want)
+	}
+	if len(rt.vars) != 3 || rt.vars[1]["id"] != "PR_1" || rt.vars[1]["after"] != "T1" ||
+		rt.vars[2]["id"] != "PRRT_1" || rt.vars[2]["after"] != "TC1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
 func TestConversationReportsMissingItem(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"Null", `{"data":{"repository":{"issueOrPullRequest":null}}}`},
