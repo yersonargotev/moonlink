@@ -51,3 +51,19 @@ _Avoid_: Pane, page, screen
 **Fold**:
 The collapsed or expanded state of a row that has rows under it: a pinned project over its project repositories, or a parent issue over its sub-issues.
 _Avoid_: Toggle, accordion
+
+**Conversation**:
+An item's description followed, in the order they were written, by its comments and, on a pull request, its reviews.
+_Avoid_: Timeline (GitHub's term, which also holds events), discussion (GitHub Discussions is a different thing), thread (alone)
+
+**Comment**:
+A top-level message in an item's conversation, not anchored to code.
+_Avoid_: Note, reply (that is a message inside a review thread)
+
+**Review**:
+A reviewer's verdict on a pull request (approved, changes requested, or commented), with optional text and the review threads it opened.
+_Avoid_: Approval (that is one kind of review)
+
+**Review thread**:
+The comments anchored to one place in a pull request's diff: the first one and its replies, which can be resolved or outdated.
+_Avoid_: Inline comment, code comment, thread (alone)
