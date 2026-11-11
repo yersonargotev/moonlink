@@ -8,14 +8,14 @@
                  │                                                                │                 
                  │ k/↑  previous entry    r   reload                ? toggle help │                 
                  │ j/↓  next entry        c   comment               q quit        │                 
-                 │ pgup page up           o   open in browser                     │                 
-                 │ pgdn page down         y   copy link                           │                 
-                 │                        esc back to the detail                  │                 
+                 │ →/l  unfold thread     o   open in browser                     │                 
+                 │ ←/h  fold thread       y   copy link                           │                 
+                 │ pgup page up           esc back to the detail                  │                 
+                 │ pgdn page down                                                 │                 
                  │                                                                │                 
                  │ Mouse: the wheel scrolls the conversation.                     │                 
                  │ Shift-drag (Option-drag in some macOS terminals) selects text. │                 
                  ╰────────────────────────────────────────────────────────────────╯                 
-                                                                                                    
                                                                                                     
                                                                                                     
                                                                                                     

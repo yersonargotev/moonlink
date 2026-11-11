@@ -1,0 +1,24 @@
+   Issues  [ PRs ]  Today                                                                           
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Conversation · acme/web#21 Fix login redirect                                                    ┃
+┃                                                                                                  ┃
+┃   bob · changes requested · member · 3d                                                          ┃
+┃   The fix works, but please add a test:                                                          ┃
+┃                                                                                                  ┃
+┃   • sign in                                                                                      ┃
+┃   • follow the redirect                                                                          ┃
+┃                                                                                                  ┃
+┃ › ▸ auth/session.go:42 · 2 comments                                                              ┃
+┃                                                                                                  ┃
+┃   ▸ auth/session_test.go:10-14 · resolved · 2 comments                                           ┃
+┃                                                                                                  ┃
+┃   carol · contributor · 2d                                                                       ┃
+┃   Tried it locally, signs in fine.                                                               ┃
+┃                                                                                                  ┃
+┃   bob · approved · member · 3h                                                                   ┃
+┃                                                                                                  ┃
+┃   dave · commented · 1h · edited                                                                 ┃
+┃ ↓ 3 more                                                                                         ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+Loaded the conversation of acme/web#21: 1 comment, 3 reviews, 3 review threads         Updated 09:00
+j/k entry • → unfold • r reload • c comment • o open • y copy • esc back • ? more • q quit          

@@ -142,9 +142,35 @@ const WorstCaseTitle = "Tab\there \x1b[31mred\x1b[0m bell\a rlo\u202eab 👩\u20
 // then, in the order they were written, bob's review requesting changes, a
 // comment by carol, bob's approval without a body, and dave's edited
 // "commented" review. Pending and empty "commented" reviews are not
-// entries, so there are none here.
+// entries, so there are none here. Bob's review opened an open thread on
+// auth/session.go:42, which alice answered last of all, and a resolved
+// one on a range of the test; dave's opened a thread since outdated.
 func PullRequestConversation() app.Conversation {
 	const url = "https://github.com/acme/web/pull/21"
+	thread := func(id, author, association string, at time.Time, body string) app.Message {
+		return app.Message{ID: "PRRC_" + id, Author: author, Association: app.Association(association), CreatedAt: at,
+			Body: body, URL: url + "#discussion_r" + id}
+	}
+	bobs := []app.ReviewThread{
+		{ID: "PRRT_1", Path: "auth/session.go", Line: 42, Side: "RIGHT",
+			DiffHunk: "@@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {\n" +
+				"     http.SetCookie(w, &http.Cookie{\n         Name:  \"session\",\n-        Path:  \"/api\",\n+        Path:  \"/\",",
+			Comments: []app.Message{
+				thread("1", "bob", "MEMBER", Epoch.AddDate(0, 0, -3), "This drops the cookie's `Secure` flag."),
+				thread("4", "alice", "MEMBER", Epoch.Add(-30*time.Minute), "Restored it in the last commit."),
+			}},
+		{ID: "PRRT_2", Path: "auth/session_test.go", StartLine: 10, Line: 14, Side: "RIGHT", Resolved: true,
+			DiffHunk: "@@ -0,0 +1,14 @@\n+package auth\n+\n+func TestSetSession(t *testing.T) {\n+    // ...\n+}",
+			Comments: []app.Message{
+				thread("2", "bob", "MEMBER", Epoch.AddDate(0, 0, -3), "Cover the redirect here too."),
+				thread("3", "alice", "MEMBER", Epoch.AddDate(0, 0, -2), "Done."),
+			}},
+	}
+	daves := []app.ReviewThread{
+		{ID: "PRRT_3", Path: "auth/redirect.go", Line: 7, Side: "RIGHT", Outdated: true,
+			DiffHunk: "@@ -5,3 +5,3 @@\n func redirect(w http.ResponseWriter, r *http.Request) {\n-    next := r.URL.Query().Get(\"next\")\n+    next := r.FormValue(\"next\")",
+			Comments: []app.Message{thread("5", "dave", "NONE", Epoch.Add(-time.Hour), "`next` is user input; validate it.")}},
+	}
 	return app.Conversation{
 		Kind: app.KindPullRequest, Title: "Fix login redirect", URL: url,
 		Description: app.Message{ID: "PR_1", Author: "alice", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -4),
@@ -152,7 +178,7 @@ func PullRequestConversation() app.Conversation {
 		Entries: []app.Entry{
 			{Message: app.Message{ID: "PRR_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -3),
 				Body: "The fix works, but please add a test:\n\n- sign in\n- follow the redirect", URL: url + "#pullrequestreview-1"},
-				Review: &app.Review{State: app.ReviewChangesRequested}},
+				Review: &app.Review{State: app.ReviewChangesRequested, Threads: bobs}},
 			{Message: app.Message{ID: "IC_21", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: Epoch.AddDate(0, 0, -2),
 				Body: "Tried it locally, signs in fine.", URL: url + "#issuecomment-21"}},
 			{Message: app.Message{ID: "PRR_2", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.Add(-3 * time.Hour),
@@ -160,7 +186,7 @@ func PullRequestConversation() app.Conversation {
 				Review: &app.Review{State: app.ReviewApproved}},
 			{Message: app.Message{ID: "PRR_3", Author: "dave", Association: "NONE", CreatedAt: Epoch.Add(-time.Hour), Edited: true,
 				Body: "Nit: `next` could be `redirectTo`.", URL: url + "#pullrequestreview-3"},
-				Review: &app.Review{State: app.ReviewCommented}},
+				Review: &app.Review{State: app.ReviewCommented, Threads: daves}},
 		},
 	}
 }

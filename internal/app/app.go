@@ -110,10 +110,43 @@ type Entry struct {
 	Review *Review // nil for a comment
 }
 
-// Review is what a review entry adds to its message.
+// Review is what a review entry adds to its message: its verdict and the
+// review threads it opened, in the order they were opened.
 type Review struct {
-	State ReviewState
+	State   ReviewState
+	Threads []ReviewThread
 }
+
+// ReviewThread is a review thread: the comments anchored to one place in a
+// pull request's diff. Comments[0] opened it; the rest are its replies in
+// order, however long after they were written (replies have no replies).
+type ReviewThread struct {
+	ID        string // node ID
+	Path      string
+	Line      int    // the commented line, or a range's last; 0 on a whole file
+	StartLine int    // a range's first line; 0 unless the thread spans lines
+	Side      string // the diff side: LEFT (the old code) or RIGHT
+	Resolved  bool
+	Outdated  bool   // the code changed since: Line is where it was
+	DiffHunk  string // the diff up to the commented line
+	Comments  []Message
+}
+
+// Anchor is where the thread points: "path:line", "path:start-end" for a
+// range, or "path" for a comment on the whole file.
+func (t ReviewThread) Anchor() string {
+	switch {
+	case t.Line == 0:
+		return t.Path
+	case t.StartLine != 0 && t.StartLine != t.Line:
+		return fmt.Sprintf("%s:%d-%d", t.Path, t.StartLine, t.Line)
+	}
+	return fmt.Sprintf("%s:%d", t.Path, t.Line)
+}
+
+// FoldedByDefault reports whether the thread starts folded: resolved and
+// outdated threads do, so open feedback stands out.
+func (t ReviewThread) FoldedByDefault() bool { return t.Resolved || t.Outdated }
 
 // ReviewState is a submitted review's verdict, as GitHub's
 // PullRequestReviewState spells it. Pending reviews are never entries.

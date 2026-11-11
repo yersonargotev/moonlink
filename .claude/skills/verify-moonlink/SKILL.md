@@ -94,7 +94,7 @@ scripts/moonlink-verify tui wait 'Updated [0-9]{2}:[0-9]{2}' 45   # first refres
 scripts/moonlink-verify tui keys l m                           # tmux key names: Enter Escape Left Right Tab BTab h j k l 1 2 3 s q
 scripts/moonlink-verify tui click 40 4                         # left-click a cell (0-based col and row, as in a capture)
 scripts/moonlink-verify tui wheel down 40 10                   # turn the wheel (up or down) over a cell
-scripts/moonlink-verify tui capture <label>                    # <label>.txt plain, <label>.ansi with colors
+scripts/moonlink-verify tui capture <label> [--all]            # <label>.txt plain, <label>.ansi with colors; --all adds the scrollback
 scripts/moonlink-verify tui clipboard                          # what the TUI last sent with OSC 52 (newest tmux buffer)
 scripts/moonlink-verify tui stop
 ```
@@ -157,7 +157,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop`, `config clear|org <owner>`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `config clear|org <owner>`, and `cleanup`.
 
 ## Maintenance
 

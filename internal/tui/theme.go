@@ -19,6 +19,7 @@ var (
 	mochaGreen    = lipgloss.Color("#a6e3a1")
 	mochaMauve    = lipgloss.Color("#cba6f7")
 	mochaRed      = lipgloss.Color("#f38ba8")
+	mochaSky      = lipgloss.Color("#89dceb")
 
 	pane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(mochaSurface2).Padding(0, 1)
 	focusedPane = pane.Border(lipgloss.ThickBorder()).BorderForeground(mochaBlue)

@@ -12,13 +12,13 @@
 ┃   • sign in                                                                                      ┃
 ┃   • follow the redirect                                                                          ┃
 ┃                                                                                                  ┃
-┃   carol · contributor · 2d                                                                       ┃
-┃   Tried it locally, signs in fine.                                                               ┃
-┃                                                                                                  ┃
-┃   bob · approved · member · 3h                                                                   ┃
-┃                                                                                                  ┃
-┃   dave · commented · 1h · edited                                                                 ┃
-┃   Nit:  next  could be  redirectTo .                                                             ┃
+┃   ▾ auth/session.go:42                                                                           ┃
+┃   │ @@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {                        ┃
+┃   │      http.SetCookie(w, &http.Cookie{                                                         ┃
+┃   │          Name:  "session",                                                                   ┃
+┃   │ -        Path:  "/api",                                                                      ┃
+┃   │ +        Path:  "/",                                                                         ┃
+┃ ↓ 16 more                                                                                        ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-Loaded the conversation of acme/web#21: 1 comment, 3 reviews                           Updated 09:00
+Loaded the conversation of acme/web#21: 1 comment, 3 reviews, 3 review threads         Updated 09:00
 j/k entry • pgup/pgdn scroll • r reload • c comment • o open • y copy • esc back • ? more • q quit  
