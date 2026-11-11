@@ -592,3 +592,56 @@ func TestLinkRepoReportsUnknownRepository(t *testing.T) {
 		t.Fatalf("err = %v, want repository not found", err)
 	}
 }
+
+// Conversation reads the description and every page of comments, the
+// later pages through the item's node, in the order they were written.
+func TestConversationReadsTheDescriptionAndEveryPageOfComments(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"repository":{"issueOrPullRequest":{"__typename":"Issue","id":"I_1","title":"Fix login",
+			"url":"https://github.com/acme/web/issues/18",
+			"author":{"login":"bob"},"authorAssociation":"MEMBER","body":"Login **fails**.",
+			"createdAt":"2026-01-01T10:00:00Z","lastEditedAt":"2026-01-01T11:00:00Z",
+			"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[
+				{"id":"IC_1","url":"https://github.com/acme/web/issues/18#issuecomment-1","author":{"login":"alice"},
+				 "authorAssociation":"OWNER","body":"On it","createdAt":"2026-01-02T10:00:00Z","lastEditedAt":null}]}}}}}`,
+		`{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[
+				{"id":"IC_2","url":"https://github.com/acme/web/issues/18#issuecomment-2","author":null,
+				 "authorAssociation":"NONE","body":"+1","createdAt":"2026-01-03T10:00:00Z","lastEditedAt":null}]}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 18)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	want := app.Conversation{
+		Kind: app.KindIssue, Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
+		Description: app.Message{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-01T10:00:00Z"),
+			Edited: true, Body: "Login **fails**.", URL: "https://github.com/acme/web/issues/18"},
+		Entries: []app.Entry{
+			{Message: app.Message{ID: "IC_1", Author: "alice", Association: "OWNER", CreatedAt: at("2026-01-02T10:00:00Z"),
+				Body: "On it", URL: "https://github.com/acme/web/issues/18#issuecomment-1"}},
+			{Message: app.Message{ID: "IC_2", Author: "ghost", Association: "NONE", CreatedAt: at("2026-01-03T10:00:00Z"),
+				Body: "+1", URL: "https://github.com/acme/web/issues/18#issuecomment-2"}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Conversation =\n%+v\nwant\n%+v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["owner"] != "acme" || rt.vars[0]["name"] != "web" || rt.vars[0]["number"] != float64(18) ||
+		rt.vars[1]["id"] != "I_1" || rt.vars[1]["after"] != "C1" {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestConversationReportsMissingItem(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issueOrPullRequest":null}}}`}))
+
+	_, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
+
+	if err == nil || !strings.Contains(err.Error(), "acme/web#99 not found") {
+		t.Fatalf("err = %v, want item not found", err)
+	}
+}

@@ -3,6 +3,7 @@ package fake
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 )
@@ -135,3 +136,25 @@ func SubIssueTreeBoard(user string) app.Board {
 // VS16 emoji, CJK, and a combining mark. The sandbox issue the
 // verify-moonlink TUI feature uses carries the same kinds of characters.
 const WorstCaseTitle = "Tab\there \x1b[31mred\x1b[0m bell\a rlo\u202eab 👩\u200d💻 🇨🇴 ❤\ufe0f 日本語 e\u0301"
+
+// IssueConversation is the conversation of RoadmapBoard's acme/web#18
+// ("Fix login"), as of Epoch: a Markdown description by bob, then three
+// comments in the order they were written, one of them edited and one by a
+// deleted account.
+func IssueConversation() app.Conversation {
+	return app.Conversation{
+		Kind: app.KindIssue, Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
+		Description: app.Message{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -8),
+			Body: "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in.",
+			URL:  "https://github.com/acme/web/issues/18"},
+		Entries: []app.Entry{
+			{Message: app.Message{ID: "IC_1", Author: "alice", Association: "OWNER", CreatedAt: Epoch.AddDate(0, 0, -3),
+				Edited: true, Body: "Reproduced. The cookie is set on the wrong path:\n\n```go\nhttp.SetCookie(w, &http.Cookie{Path: \"/api\"})\n```",
+				URL: "https://github.com/acme/web/issues/18#issuecomment-1"}},
+			{Message: app.Message{ID: "IC_2", Author: "ghost", Association: "NONE", CreatedAt: Epoch.Add(-5 * time.Hour),
+				Body: "Same here :+1:", URL: "https://github.com/acme/web/issues/18#issuecomment-2"}},
+			{Message: app.Message{ID: "IC_3", Author: "carol", Association: "CONTRIBUTOR", CreatedAt: Epoch.Add(-20 * time.Minute),
+				Body: "Fix in acme/web#21.", URL: "https://github.com/acme/web/issues/18#issuecomment-3"}},
+		},
+	}
+}

@@ -87,6 +87,57 @@ type GitHub interface {
 	// UnlinkRepo unlinks repository repo ("<owner>/<name>") from project
 	// projectID (unlinkProjectV2FromRepository).
 	UnlinkRepo(ctx context.Context, auth Auth, projectID, repo string) error
+	// Conversation fetches the conversation of issue or pull request
+	// repo#number ("<owner>/<name>"), whole (every page) and in order.
+	Conversation(ctx context.Context, auth Auth, repo string, number int) (Conversation, error)
+}
+
+// Conversation is an item's description followed by its entries in the
+// order they were written (by CreatedAt).
+type Conversation struct {
+	Kind        ItemKind
+	Title       string
+	URL         string
+	Description Message // the item's own body, author, and times
+	Entries     []Entry
+}
+
+// Entry is one entry of a Conversation after the description: a comment.
+// Reviews, on pull requests, are entries too and will carry their review
+// fields next to Message.
+type Entry struct {
+	Message
+}
+
+// Message is the authored text of a description or an entry.
+type Message struct {
+	ID          string // node ID
+	Author      string // login; "ghost" for a deleted account
+	Association Association
+	CreatedAt   time.Time
+	Edited      bool
+	Body        string // raw Markdown
+	URL         string
+}
+
+// Association is a message author's association with the repository, as
+// GitHub's CommentAuthorAssociation spells it: OWNER, MEMBER,
+// COLLABORATOR, CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER,
+// MANNEQUIN, or NONE.
+type Association string
+
+// Label is the association as shown to people: lowercase words
+// ("owner", "first-time contributor"), or "" for NONE.
+func (a Association) Label() string {
+	switch a {
+	case "", "NONE":
+		return ""
+	case "FIRST_TIME_CONTRIBUTOR":
+		return "first-time contributor"
+	case "FIRST_TIMER":
+		return "first-timer"
+	}
+	return strings.ToLower(strings.ReplaceAll(string(a), "_", " "))
 }
 
 // NewIssue is the input of GitHub.CreateIssue.
