@@ -36,3 +36,16 @@ func TestUnknownCommandExitsNonZero(t *testing.T) {
 		t.Fatalf("stderr = %q, want unknown command message", errOut)
 	}
 }
+
+func TestSkillShowPrintsTheAgentGuide(t *testing.T) {
+	code, out, errOut := run(t, "skill", "show")
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr: %q", code, errOut)
+	}
+	if !strings.HasPrefix(out, "# MoonLink agent guide\n") {
+		t.Fatalf("stdout does not start with the guide title: %q", out[:min(len(out), 80)])
+	}
+	if errOut != "" {
+		t.Fatalf("stderr = %q, want empty", errOut)
+	}
+}

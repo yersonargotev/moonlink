@@ -1,0 +1,45 @@
+# MoonLink agent guide
+
+MoonLink (`moonlink`) reads and changes GitHub Projects (v2), their issues, and their pull requests, across several GitHub accounts. This guide describes the commands of the installed version. For a command's flags, run it with `--help`.
+
+## Start here
+
+Run `moonlink doctor --json` first. It lists each profile (a GitHub account and the organizations reached through it) and whether its login works. MoonLink picks the profile from the owner in the reference you pass, so there is no profile flag. A non-zero exit means some check failed; reads can still work when only SSH or git checks fail, so read which check it was.
+
+Running `moonlink` with no command opens a terminal UI that needs a person at the keyboard. Always pass a command. `moonlink init` and `moonlink setup` are assistants for the person to run; if doctor reports no config or a broken login, ask them to run those.
+
+## References
+
+- A project is `<owner>/<number>`, for example `acme/7`.
+- An item (an issue or pull request) is `<owner>/<repo>#<number>`, for example `acme/shop#123`. Quote it in the shell.
+
+## Reads
+
+Run these freely. Each takes `--json`; use it and parse the result.
+
+- `moonlink project list --json`: the open projects each profile can reach.
+- `moonlink project repos <owner>/<number> --json`: the repositories linked to a project.
+- `moonlink today --json`: in-progress, up-next, and recently done items across the pinned projects.
+- `moonlink issue list --project <owner>/<number> --json`: the project's issues.
+- `moonlink pr list --project <owner>/<number> --json`: the project's pull requests.
+- `moonlink issue view <owner>/<repo>#<number> --json`: an issue's description and comments.
+- `moonlink pr view <owner>/<repo>#<number> --json`: a pull request's description, comments, and reviews.
+
+`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project, or `--all=false` for only the user's.
+
+## Writes
+
+These change GitHub, where other people see the result, or change the user's config. Run one only when the user explicitly asked for that change. When they did not, describe the command you would run and ask.
+
+- `moonlink issue create --project <owner>/<number> --repo <repo> --title <title> --json`: creates an issue, adds it to the project, and assigns it to the user. `--body` and `--status` are optional.
+- `moonlink issue comment <owner>/<repo>#<number> --body-file <path>`: comments on an issue. `--body-file -` reads standard input; `--body` takes short text.
+- `moonlink issue assign <owner>/<repo>#<number>`: assigns the user, or `--user <login>`.
+- `moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number>`: sets the project Status, matched by name without regard to case.
+- `moonlink project link <owner>/<number> <owner>/<repo>` and `moonlink project unlink <owner>/<number> <owner>/<repo>`: link or unlink a repository.
+- `moonlink project pin <owner>/<number>` and `moonlink project unpin <owner>/<number>`: change which projects the user's terminal UI and `today` show.
+
+`issue comment`, `issue assign`, `issue status`, and the `project` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed.
+
+## Errors
+
+A failed command exits non-zero and prints `Error: ...` on standard error. `no profile includes "<owner>"` means no configured account reaches that owner: check the reference, then `moonlink doctor --json`.

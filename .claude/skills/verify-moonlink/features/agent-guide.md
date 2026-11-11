@@ -1,0 +1,37 @@
+# Agent guide
+
+`moonlink skill show` prints the agent guide: the text that teaches a coding agent this version's CLI. The guide is built into the binary, so it prints without a config, a login, or the network.
+
+## Sub-features
+
+- `guide-show` prints the guide on stdout, with nothing on stderr and exit code `0`.
+- `guide-offline` prints the same guide when no config exists.
+- `guide-accurate` names commands that work as written: the guide's first step and its reads run against the sandbox.
+- `guide-writes` tells the agent to run a write only when the user explicitly asked for it.
+
+## How to get to it (user POV)
+
+- Run `moonlink skill show` in a terminal, or have a coding agent run it.
+- `moonlink skill --help` and `moonlink --help` list it.
+
+## Driving it with moonlink-verify
+
+Preconditions:
+
+- Baseline preconditions hold.
+
+- **Show.** Run `scripts/moonlink-verify cli guide-show -- skill show`. Exit code `0`, `guide-show.stderr` is empty, and stdout starts with `# MoonLink agent guide` and has the headings `## Start here`, `## References`, `## Reads`, `## Writes`, and `## Errors`.
+- **Writes rule.** In `guide-show.stdout`, the `## Writes` section says `Run one only when the user explicitly asked for that change.` and lists `issue create`, `issue comment`, `issue assign`, `issue status`, `project link`, `project unlink`, `project pin`, and `project unpin`.
+- **Help.** Run `scripts/moonlink-verify cli guide-help -- skill --help`. stdout lists `show` with `Print the agent guide`.
+- **Follow it.** Run the guide's own commands, with the sandbox project in place of `<owner>/<number>`:
+  - `scripts/moonlink-verify cli guide-doctor -- doctor --json` prints JSON with one profile named `sandbox` (exit code `1` in the disposable HOME, see [doctor.md](./doctor.md)).
+  - `scripts/moonlink-verify cli guide-projects -- project list --json` exits `0` and its JSON includes the sandbox project.
+  - `scripts/moonlink-verify cli guide-issues -- issue list --project "$MOONLINK_VERIFY_PROJECT" --all --json` exits `0` and prints a JSON array of items, each with a `key` of the form `<owner>/<repo>#<number>`.
+  - `scripts/moonlink-verify cli guide-view -- issue view "$MOONLINK_VERIFY_ITEM" --json` exits `0` and prints JSON.
+- **Offline.** Run `scripts/moonlink-verify config clear`, then `scripts/moonlink-verify cli guide-no-config -- skill show`. Exit code `0`, and `cmp` reports `guide-no-config.stdout` identical to `guide-show.stdout`.
+
+## Gotchas
+
+- **Offline** removes the run's config, like [init](./init.md). Run it last in a run, or in its own run.
+- The guide's writes are covered by their own features ([status](./status.md), [link](./link.md), [conversation](./conversation.md)). Do not run a write here to prove the guide.
+- A test in `internal/cli` fails when the guide names a command that does not exist, but it cannot tell whether a command works. **Follow it** is the live half.

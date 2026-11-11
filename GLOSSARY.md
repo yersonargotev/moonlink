@@ -75,3 +75,7 @@ _Avoid_: Approval (that is one kind of review)
 **Review thread**:
 The comments anchored to one place in a pull request's diff: the first one and its replies, which can be resolved or outdated.
 _Avoid_: Inline comment, code comment, thread (alone)
+
+**Agent guide**:
+The text MoonLink gives a coding agent to teach it the CLI, written for the installed version.
+_Avoid_: Skill (that is the wrapper an agent installs to reach the guide), prompt, manual
