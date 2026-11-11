@@ -1,0 +1,24 @@
+   Issues  [ PRs ]  Today                                                                           
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Conversation · acme/web#21 Fix login redirect                                                    ┃
+┃   The fix works, but please add a test:                                                          ┃
+┃                                                                                                  ┃
+┃   • sign in                                                                                      ┃
+┃   • follow the redirect                                                                          ┃
+┃   👍 2  👀 1                                                                                     ┃
+┃                                                                                                  ┃
+┃   ▾ auth/session.go:42                                                                           ┃
+┃   │ @@ -38,6 +38,6 @@ func setSession(w http.ResponseWriter, s Session) {                        ┃
+┃   │      http.SetCookie(w, &http.Cookie{                                                         ┃
+┃   │          Name:  "session",                                                                   ┃
+┃   │ -        Path:  "/api",                                                                      ┃
+┃   │ +        Path:  "/",                                                                         ┃
+┃     bob · member · 3d                                                                            ┃
+┃     This drops the cookie's  Secure  flag.                                                       ┃
+┃   › ▸ hidden: spam · eve                                                                         ┃
+┃     alice · member · 30m                                                                         ┃
+┃     Restored it in the last commit.                                                              ┃
+┃ ↓ 12 more                                                                                        ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+Loaded the conversation of acme/web#21: 1 comment, 3 reviews, 3 review threads         Updated 09:00
+j/k move • → unfold • r reload • c comment • o open • y copy • esc back • ? more • q quit           

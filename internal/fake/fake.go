@@ -119,6 +119,7 @@ type GitHub struct {
 	failures  map[string]error         // by method name, see FailMutation
 	holds     map[string]chan struct{} // by call prefix, see HoldMutation
 	repos     map[orgKey][]string      // see SetRepositories
+	convs     map[convKey]app.Conversation
 }
 
 type createdIssue struct {
@@ -275,6 +276,7 @@ func NewGitHub() *GitHub {
 		failures:  map[string]error{},
 		holds:     map[string]chan struct{}{},
 		repos:     map[orgKey][]string{},
+		convs:     map[convKey]app.Conversation{},
 	}
 }
 
@@ -456,7 +458,7 @@ func (g *GitHub) Mutations() []string {
 
 // FailMutation makes every later call to the mutation method (for example
 // "CreateIssue", "AddToProject", "AddAssignee", "AddComment", "LinkRepo", or
-// "UnlinkRepo") return err. For SetItemStatus use
+// "UnlinkRepo", or the read "Conversation") return err. For SetItemStatus use
 // FailStatusChanges.
 func (g *GitHub) FailMutation(method string, err error) {
 	g.mu.Lock()
@@ -465,11 +467,11 @@ func (g *GitHub) FailMutation(method string, err error) {
 }
 
 // HoldMutation makes later AddAssignee, AddComment, CreateIssue, LinkRepo,
-// and UnlinkRepo calls whose "<Method> <args...>" starts with prefix wait
-// until release is called, so a test can observe the UI before GitHub
-// answers. Args are "<contentID> <login>" for AddAssignee, "<contentID>" for
-// AddComment, and "<repo>" for the others; a bare method name holds every
-// call of it.
+// UnlinkRepo, and Conversation calls whose "<Method> <args...>" starts with
+// prefix wait until release is called, so a test can observe the UI before
+// GitHub answers. Args are "<contentID> <login>" for AddAssignee,
+// "<contentID>" for AddComment, "<repo>#<number>" for Conversation, and
+// "<repo>" for the others; a bare method name holds every call of it.
 func (g *GitHub) HoldMutation(prefix string) (release func()) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

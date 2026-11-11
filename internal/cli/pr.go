@@ -12,6 +12,7 @@ func newPRCmd(a *app.App) *cobra.Command {
 		Short: "List and manage a project's pull requests",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newItemListCmd(a, app.KindPullRequest, "List the project's pull requests you authored or are assigned to (or all with --all)"))
+	cmd.AddCommand(newItemListCmd(a, app.KindPullRequest, "List the project's pull requests you authored or are assigned to (or all with --all)"),
+		newViewCmd(a, app.KindPullRequest, "Print the conversation of a pull request: its description, then its comments and reviews in the order they were written"))
 	return cmd
 }

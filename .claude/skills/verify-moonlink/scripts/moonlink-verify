@@ -22,15 +22,17 @@ Usage: moonlink-verify <command> [args]
   snapshot <owner>/<repo>#<n>   record the item's Status so cleanup restores it (do this before a TUI status change)
   gh-links                      print the sandbox project's linked repositories, read through gh
   snapshot-links                record the linked repositories so cleanup restores them (do this before a TUI link change)
-  tui start [--ssh]             launch the TUI in a private tmux server (120x40); --ssh fakes an SSH session
+  tui start [--ssh] [-- <args>] launch the TUI in a private tmux server (120x40); --ssh fakes an SSH session;
+                                with args, run that moonlink command on the tmux terminal instead (a TTY)
   tui keys <key>...             send tmux keys (e.g. j, Enter, Escape, 3, s, q)
   tui click <col> <row>         left-click a screen cell (0-based, as counted in a capture)
   tui wheel up|down <col> <row> turn the mouse wheel over a screen cell
   tui wait <regex> [seconds]    wait until the screen matches an extended regex (default 30s)
-  tui capture <label>           save the screen to evidence/<label>.txt (and .ansi)
+  tui capture <label> [--all]   save the screen to evidence/<label>.txt (and .ansi); --all adds the scrollback
   tui clipboard                 print what the TUI last sent with OSC 52 (the newest tmux buffer)
   tui stop                      kill the run's tmux server
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
+  config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
 Environment:
@@ -278,11 +280,14 @@ cmd_tui() {
     start)
       tm has-session -t "$SESSION" 2>/dev/null && die "TUI already running for this run"
       # --ssh makes the TUI believe it runs over SSH, so copying goes
-      # through OSC 52 instead of the OS clipboard.
-      local launch ssh=()
-      [[ "${1:-}" == --ssh ]] && ssh=(SSH_CONNECTION="127.0.0.1 22 127.0.0.1 22")
+      # through OSC 52 instead of the OS clipboard. Arguments after --
+      # run that command instead of the TUI, with a terminal as stdout.
+      local launch ssh=() args=()
+      if [[ "${1:-}" == --ssh ]]; then ssh=(SSH_CONNECTION="127.0.0.1 22 127.0.0.1 22"); shift; fi
+      if [[ "${1:-}" == -- ]]; then shift; args=("$@"); guard "$@"; fi
+      [[ -z "${1:-}" || ${#args[@]} -gt 0 ]] || die "usage: tui start [--ssh] [-- <moonlink args>]"
       launch="$(printf '%q ' env HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
-        GH_CONFIG_DIR="$V_GH_CONFIG_DIR" TERM=xterm-256color ${ssh[@]+"${ssh[@]}"} "$V_BIN")"
+        GH_CONFIG_DIR="$V_GH_CONFIG_DIR" TERM=xterm-256color ${ssh[@]+"${ssh[@]}"} "$V_BIN" ${args[@]+"${args[@]}"})"
       tm -f /dev/null new-session -d -s "$SESSION" -x 120 -y 40
       tm set-option -t "$SESSION" remain-on-exit on
       # OSC 52 from the TUI lands in a tmux buffer that `tui clipboard` reads.
@@ -304,12 +309,14 @@ cmd_tui() {
       die "timed out after ${secs}s waiting for: $re"
       ;;
     capture)
-      local label="${1:?label}"
+      local label="${1:?label}" range=()
+      # --all adds the scrollback, for `tui start -- <args>` output taller than the pane.
+      [ "${2:-}" = "--all" ] && range=(-S -)
       # The renderer may jump with hard tabs; expand them so columns line up.
       # Like the terminal (and unlike expand), a tab stops at the last column.
       local width
       width=$(tm display-message -p -t "$SESSION" '#{pane_width}')
-      tm capture-pane -p -t "$SESSION" |
+      tm capture-pane -p ${range[@]+"${range[@]}"} -t "$SESSION" |
         W="$width" perl -CSD -ne '
           chomp; my $o = "";
           for my $ch (split //) {
@@ -317,7 +324,7 @@ cmd_tui() {
             else { $o .= $ch }
           }
           print "$o\n"' >"$V_EVIDENCE/$label.txt"
-      tm capture-pane -p -e -t "$SESSION" >"$V_EVIDENCE/$label.ansi"
+      tm capture-pane -p -e ${range[@]+"${range[@]}"} -t "$SESSION" >"$V_EVIDENCE/$label.ansi"
       cat "$V_EVIDENCE/$label.txt"
       echo "[evidence $V_EVIDENCE/$label.txt]" >&2
       ;;
@@ -343,12 +350,15 @@ cmd_tui() {
       printf '%s\n' "$buf"
       ;;
     stop) tm kill-server 2>/dev/null || true ;;
-    *) die "usage: tui start [--ssh]|keys|click|wheel|wait|capture|clipboard|stop" ;;
+    *) die "usage: tui start [--ssh] [-- <moonlink args>]|keys|click|wheel|wait|capture|clipboard|stop" ;;
   esac
 }
 
 # cmd_config clear moves the run's config to the run dir, so `moonlink init`
-# can be driven as on a first run. Only the disposable HOME is touched.
+# can be driven as on a first run. cmd_config org <owner> adds owner to the
+# sandbox profile's organizations, so read-only commands such as `pr view`
+# can name items outside the sandbox (MoonLink picks a profile by owner).
+# Only the disposable HOME is touched; the evidence copy is refreshed.
 cmd_config() {
   load_run
   case "${1:-}" in
@@ -357,7 +367,16 @@ cmd_config() {
       mv "$V_CONFIG" "$RUN_DIR/config.yaml.cleared"
       echo "moved $V_CONFIG to $RUN_DIR/config.yaml.cleared"
       ;;
-    *) die "usage: config clear" ;;
+    org)
+      local owner="${2:-}"
+      [[ "$owner" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "usage: config org <owner>"
+      [[ -f "$V_CONFIG" ]] || die "no config at $V_CONFIG"
+      awk -v o="$owner" '/^    organizations: \[/ && index($0, " " o "]") == 0 && index($0, " " o ",") == 0 && index($0, "[" o "]") == 0 && index($0, "[" o ",") == 0 { sub(/\]$/, ", " o "]") } { print }' \
+        "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      grep '^    organizations:' "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|org <owner>" ;;
   esac
 }
 

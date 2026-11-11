@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Conversation · acme/web#18 Fix login                                                             ┃
+┃   ## Steps                                                                                       ┃
+┃                                                                                                  ┃
+┃   1. Open  /login                                                                                ┃
+┃   2. Submit valid credentials                                                                    ┃
+┃                                                                                                  ┃
+┃   The page reloads instead of signing in, and the session cookie never reaches the browser, so   ┃
+┃   every retry starts over.                                                                       ┃
+┃   👍 3  🎉 1                                                                                     ┃
+┃                                                                                                  ┃
+┃   alice · owner · 3d · edited                                                                    ┃
+┃   Reproduced. The cookie is set on the wrong path:                                               ┃
+┃                                                                                                  ┃
+┃     http.SetCookie(w, &http.Cookie{Path: "/api"})                                                ┃
+┃   ❤ 2                                                                                            ┃
+┃                                                                                                  ┃
+┃ › ▸ hidden: off-topic · ghost                                                                    ┃
+┃                                                                                                  ┃
+┃ ↓ 2 more                                                                                         ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+Loaded the conversation of acme/web#18: 3 comments                                     Updated 09:00
+j/k move • → unfold • r reload • c comment • o open • y copy • esc back • ? more • q quit           

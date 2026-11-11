@@ -22,6 +22,17 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	mouse := msg.Mouse()
+	if m.conv.open { // the wheel scrolls the conversation; clicks do nothing
+		if wheel, ok := msg.(tea.MouseWheelMsg); ok {
+			switch wheel.Button {
+			case tea.MouseWheelUp:
+				m.scrollConversation(-1)
+			case tea.MouseWheelDown:
+				m.scrollConversation(1)
+			}
+		}
+		return m, nil
+	}
 	top := lipgloss.Height(m.viewTabs())
 	height := m.bodyHeight()
 	x, y := mouse.X, mouse.Y-top // y is now relative to the panes

@@ -272,12 +272,12 @@ func TestRightAndLeftMoveFocusBetweenPanes(t *testing.T) {
 }
 
 // enter in the list focuses the highlighted item's detail (j/k then scroll
-// the detail, not the highlight); enter, esc, or h/← gives focus back.
+// the detail, not the highlight); esc or h/← gives focus back (enter opens
+// the conversation; see conversation_test.go).
 func TestEnterInTheListFocusesTheDetail(t *testing.T) {
 	for _, tc := range []struct{ name, keys string }{
 		{"Focused", "l\r"},
 		{"JKKeepTheHighlight", "l\rj"},
-		{"EnterReturnsToTheList", "l\r\r"},
 		{"EscReturnsToTheList", "l\r\x1b"},
 		{"LeftReturnsToTheList", "l\rh"},
 	} {

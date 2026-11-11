@@ -87,6 +87,179 @@ type GitHub interface {
 	// UnlinkRepo unlinks repository repo ("<owner>/<name>") from project
 	// projectID (unlinkProjectV2FromRepository).
 	UnlinkRepo(ctx context.Context, auth Auth, projectID, repo string) error
+	// Conversation fetches the conversation of issue or pull request
+	// repo#number ("<owner>/<name>"), whole (every page) and in order.
+	Conversation(ctx context.Context, auth Auth, repo string, number int) (Conversation, error)
+}
+
+// Conversation is an item's description followed by its entries in the
+// order they were written (by CreatedAt).
+type Conversation struct {
+	Kind        ItemKind
+	Title       string
+	URL         string
+	Description Message // the item's own body, author, and times
+	Entries     []Entry
+}
+
+// DescriptionAndEntries are the description, as an entry, then the
+// entries in order: what a conversation shows, top to bottom.
+func (c Conversation) DescriptionAndEntries() []Entry {
+	return append([]Entry{{Message: c.Description}}, c.Entries...)
+}
+
+// Entry is one entry of a Conversation after the description: a comment,
+// or on a pull request a review. A review's Message is its body (maybe
+// empty), and its CreatedAt is when it was submitted.
+type Entry struct {
+	Message
+	Review *Review // nil for a comment
+}
+
+// ReviewThreads are the review threads e opened: none unless a review.
+func (e Entry) ReviewThreads() []ReviewThread {
+	if e.Review == nil {
+		return nil
+	}
+	return e.Review.ReviewThreads
+}
+
+// Review is what a review entry adds to its message: its verdict and the
+// review threads it opened, in the order they were opened.
+type Review struct {
+	State         ReviewState
+	ReviewThreads []ReviewThread
+}
+
+// ReviewThread is a review thread: the comments anchored to one place in a
+// pull request's diff. Comments[0] opened it; the rest are its replies in
+// order, however long after they were written (replies have no replies).
+type ReviewThread struct {
+	ID        string // node ID
+	Path      string
+	Line      int    // the commented line, or a range's last; 0 on a whole file
+	StartLine int    // a range's first line; 0 unless it spans lines
+	Side      string // the diff side: LEFT (the old code) or RIGHT
+	Resolved  bool
+	Outdated  bool   // the code changed since: Line is where it was
+	DiffHunk  string // the diff up to the commented line
+	Comments  []Message
+}
+
+// Anchor is where the review thread points: "path:line", "path:start-end" for a
+// range, or "path" for a comment on the whole file.
+func (t ReviewThread) Anchor() string {
+	switch {
+	case t.Line == 0:
+		return t.Path
+	case t.StartLine != 0 && t.StartLine != t.Line:
+		return fmt.Sprintf("%s:%d-%d", t.Path, t.StartLine, t.Line)
+	}
+	return fmt.Sprintf("%s:%d", t.Path, t.Line)
+}
+
+// FoldedByDefault reports whether the review thread starts folded: resolved and
+// outdated ones do, so open feedback stands out.
+func (t ReviewThread) FoldedByDefault() bool { return t.Resolved || t.Outdated }
+
+// ReviewState is a review's verdict, as GitHub's PullRequestReviewState
+// spells it. Pending (unsubmitted) reviews are never entries.
+type ReviewState string
+
+const (
+	ReviewApproved         ReviewState = "APPROVED"
+	ReviewChangesRequested ReviewState = "CHANGES_REQUESTED"
+	ReviewCommented        ReviewState = "COMMENTED"
+	ReviewDismissed        ReviewState = "DISMISSED"
+	ReviewPending          ReviewState = "PENDING"
+)
+
+// Label is the verdict as shown to people: "approved", "changes
+// requested", "commented", or "dismissed".
+func (s ReviewState) Label() string {
+	return strings.ToLower(strings.ReplaceAll(string(s), "_", " "))
+}
+
+// Message is the authored text of a description or an entry.
+type Message struct {
+	ID          string // node ID
+	Author      string // login; "ghost" for a deleted account
+	Association Association
+	CreatedAt   time.Time
+	Edited      bool
+	Body        string // raw Markdown
+	URL         string
+
+	// Hidden is set on a comment GitHub hid (minimized), HiddenReason
+	// then as GitHub reports it: "off-topic", "spam", "outdated", ...
+	// (maybe ""). A description is never hidden.
+	Hidden       bool
+	HiddenReason string
+	Reactions    []Reaction // those given at least once, in GitHub's order
+}
+
+// HiddenLabel is how a hidden message is named: "hidden: <reason>", or
+// "hidden" when GitHub gave no reason.
+func (m Message) HiddenLabel() string {
+	if m.HiddenReason == "" {
+		return "hidden"
+	}
+	return "hidden: " + m.HiddenReason
+}
+
+// ReactionSummary is the message's reactions as one line, each emoji with
+// how many gave it, two spaces apart ("👍 3  🎉 1"), or "" without any.
+func (m Message) ReactionSummary() string {
+	parts := make([]string, len(m.Reactions))
+	for i, r := range m.Reactions {
+		parts[i] = fmt.Sprintf("%s %d", r.Content.Emoji(), r.Count)
+	}
+	return strings.Join(parts, "  ")
+}
+
+// Reaction is how many people (reactors) gave a message one reaction.
+type Reaction struct {
+	Content ReactionContent
+	Count   int
+}
+
+// ReactionContent is a reaction as GitHub's ReactionContent spells it:
+// THUMBS_UP, THUMBS_DOWN, LAUGH, HOORAY, CONFUSED, HEART, ROCKET, or EYES.
+type ReactionContent string
+
+// reactionEmoji are the emoji GitHub shows for each reaction.
+var reactionEmoji = map[ReactionContent]string{
+	"THUMBS_UP": "👍", "THUMBS_DOWN": "👎", "LAUGH": "😄", "HOORAY": "🎉",
+	"CONFUSED": "😕", "HEART": "❤️", "ROCKET": "🚀", "EYES": "👀",
+}
+
+// Emoji is the reaction's emoji, or its name in lowercase for one
+// GitHub may add later.
+func (c ReactionContent) Emoji() string {
+	if e, ok := reactionEmoji[c]; ok {
+		return e
+	}
+	return strings.ToLower(string(c))
+}
+
+// Association is a message author's association with the repository, as
+// GitHub's CommentAuthorAssociation spells it: OWNER, MEMBER,
+// COLLABORATOR, CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER,
+// MANNEQUIN, or NONE.
+type Association string
+
+// Label is the association as shown to people: lowercase words
+// ("owner", "first-time contributor"), or "" for NONE.
+func (a Association) Label() string {
+	switch a {
+	case "", "NONE":
+		return ""
+	case "FIRST_TIME_CONTRIBUTOR":
+		return "first-time contributor"
+	case "FIRST_TIMER":
+		return "first-timer"
+	}
+	return strings.ToLower(strings.ReplaceAll(string(a), "_", " "))
 }
 
 // NewIssue is the input of GitHub.CreateIssue.
