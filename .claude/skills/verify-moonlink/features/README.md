@@ -53,3 +53,4 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Link repositories](./link.md) covers `project link`, `project unlink`, and `project repos` (table and JSON), the TUI `L` picker (filter, link, confirm and unlink), and linked repositories in the new-issue form, all checked through gh and restored.
 - [Doctor](./doctor.md) covers `moonlink doctor` as a read-only health report against a disposable HOME.
 - [Agent guide](./agent-guide.md) covers `moonlink skill show`: the guide a coding agent reads, printed without a config, with its read commands run as written.
+- [Skill setup](./skill-setup.md) covers `moonlink skill setup`, `status` (table and JSON), and `remove`: installing the `moonlink-cli` stub for Claude Code and `~/.agents`, updating an outdated one, refusing a foreign one, and `CLAUDE_CONFIG_DIR`, all inside the disposable HOME.

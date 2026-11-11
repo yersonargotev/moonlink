@@ -26,6 +26,7 @@ The sandbox belongs to whoever runs the skill. Nothing here is tied to one user 
 | `MOONLINK_VERIFY_ITEM` | issue the Status journeys may change, as `<owner>/<repo>#<n>` | `octocat/sandbox#3` |
 | `MOONLINK_VERIFY_STATUS` | a Status option to set temporarily, different from the item's current one; avoid `Done` if project workflows close issues | `In Progress` |
 | `MOONLINK_VERIFY_ROOT` | optional state root, defaults to `$TMPDIR/moonlink-verify` | |
+| `MOONLINK_VERIFY_CLAUDE_CONFIG_DIR` | optional directory, relative to the disposable HOME, passed as `CLAUDE_CONFIG_DIR`; unset by default | `.claude-custom` |
 
 If any of these is missing, ask the user for it. Do not guess a project; a mutation lands in whatever you name.
 
@@ -33,6 +34,7 @@ Safety rules:
 
 - The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. The [link](features/link.md) journeys also link and unlink repositories on `MOONLINK_VERIFY_PROJECT` and restore its original links. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`. It refuses `project link` and `project unlink` unless `link` is in `MOONLINK_VERIFY_ALLOW` and the project is `MOONLINK_VERIFY_PROJECT`; the first one snapshots the linked repositories, and `cleanup` restores them. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
 - Never run the binary without the helper: a bare `moonlink` reads the user's real config and cache.
+- `moonlink skill setup` and `skill remove` write under HOME and `CLAUDE_CONFIG_DIR`. The helper never passes your own `CLAUDE_CONFIG_DIR` to the binary, so they stay inside the disposable HOME (see [features/skill-setup.md](features/skill-setup.md)).
 - Leave `GH_CONFIG_DIR` and the user's dotfiles alone. The helper reads gh's config dir from your environment and passes it through unchanged.
 
 ## Launch
