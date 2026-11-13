@@ -6,7 +6,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/theme"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
@@ -47,7 +49,13 @@ func (m Model) todayContent(inner int) listContent {
 	}
 
 	sel := min(m.sel[tabToday], max(s.Count()-1, 0))
-	rows := todayRows(m.shownRows(s.Rows()), sel, inner) // laid out together so columns align across groups
+	var groups []app.StatusGroup
+	for _, g := range s.Groups {
+		for range g.Rows {
+			groups = append(groups, g.ID)
+		}
+	}
+	rows := todayRows(m.shownRows(s.Rows()), groups, sel, inner) // laid out together so columns align across groups
 	c := listContent{lines: lines}
 	n := 0
 	for _, g := range s.Groups {
@@ -66,12 +74,12 @@ func (m Model) todayContent(inner int) listContent {
 }
 
 // todayRows lays rows out in columns: key, title, project, and marker
-// (styled like pull request states), a sub-issue's title after its
+// (colored by the row's group in groups, as theme.Status), a sub-issue's title after its
 // "↳ #<n>" parent hint. sel is the highlighted row's index.
 // The key and title are always shown; fitColumns hides the project, then
 // the marker, to keep the title usable. The project is hidden too when
 // every row shares it.
-func todayRows(rows []today.Row, sel, width int) []string {
+func todayRows(rows []today.Row, groups []app.StatusGroup, sel, width int) []string {
 	keyW, projW, markW := 0, 0, 0
 	projects := make([]string, len(rows))
 	for i, r := range rows {
@@ -101,7 +109,7 @@ func todayRows(rows []today.Row, sel, width int) []string {
 		if widths[1] >= 0 {
 			marker := pad(r.Marker, widths[1])
 			if i != sel {
-				marker = styleState(marker, r.Marker)
+				marker = paint(theme.Status(groups[i]), marker)
 			}
 			line += "  " + marker
 		}

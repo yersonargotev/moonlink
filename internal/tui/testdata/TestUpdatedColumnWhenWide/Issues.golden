@@ -3,8 +3,8 @@
 │ Projects                 │┃ Issues · acme/12 Roadmap                                                                          [mine 2/2] ┃
 │ acme                     │┃ › #18  Fix login redirect after the session expires                acme/storefront-che…  Waiting on de…   5m ┃
 │ › ▾ Roadmap #12          │┃   #5   Rate limit search                                           acme/api              In Progress      3h ┃
-│       api              2 │┃                                                                                                              ┃
-│       storefront-chec… 2 │┃                                                                                                              ┃
+│   ├── api              2 │┃                                                                                                              ┃
+│   └── storefront-chec… 2 │┃                                                                                                              ┃
 │ alice                    │┃                                                                                                              ┃
 │     Reading list #4      │┃                                                                                                              ┃
 │                          │┃                                                                                                              ┃

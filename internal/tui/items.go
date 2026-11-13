@@ -11,6 +11,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/theme"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
@@ -216,41 +217,36 @@ func (m Model) itemTabContent(inner int) listContent {
 			c.rowOf[i] = i
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
-		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now())
+		ref := m.board.Ref()
+		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now(),
+			func(status string) app.StatusGroup { return today.GroupOf(m.cfg, ref, status) })
 	}
 	return c
 }
 
-// stateStyles style pull request state labels so merged, open, draft, and
-// closed rows are told apart at a glance.
-var stateStyles = map[string]lipgloss.Style{
-	"open":   lipgloss.NewStyle().Foreground(mochaGreen),
-	"draft":  muted.Italic(true),
-	"merged": lipgloss.NewStyle().Foreground(mochaMauve),
-	"done":   lipgloss.NewStyle().Foreground(mochaMauve),
-	"closed": lipgloss.NewStyle().Foreground(mochaRed),
-}
-
-// styleState styles cell, value padded to its column, by stateStyles,
-// leaving the padding unstyled; a value without a style is returned as is.
-func styleState(cell, value string) string {
-	style, ok := stateStyles[value]
-	if !ok {
-		return cell
-	}
+// paint styles cell, value padded to its column, with style, leaving the
+// padding unstyled.
+func paint(style lipgloss.Style, cell string) string {
 	trimmed := strings.TrimRight(cell, " ")
 	return style.Render(trimmed) + cell[len(trimmed):]
 }
+
+// styleState styles a state cell in its theme.State color.
+func styleState(cell, value string) string { return paint(theme.State(value), cell) }
+
+// styleReview styles a review cell in its theme.Review color.
+func styleReview(cell, value string) string { return paint(theme.Review(value), cell) }
 
 // itemRows lays rows out in columns: number, title, repo, then (pull
 // requests only) state and review, then status, then updated (each row's
 // age at now, right-aligned and muted). The title takes the space the
 // other columns leave; fitColumns hides Updated, then Repo, then Review,
 // then State to keep it usable, and Status shrinks to 8 cells but is never
-// hidden. Repo is hidden too when every row shares it. The highlighted row
-// leaves cell colors to viewList. decos, when not nil, decorate each row's title
+// hidden. Repo is hidden too when every row shares it. State, Review, and
+// Status are colored (Status by group, its project Status group; nil
+// leaves it plain); the highlighted row leaves cell colors to viewList. decos, when not nil, decorate each row's title
 // (see decorate in tree.go).
-func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time) []string {
+func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time, group func(status string) app.StatusGroup) []string {
 	type itemColumn struct {
 		column
 		cap   int // widest the column grows
@@ -269,9 +265,13 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time)
 	}
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
 		cols = append(cols, itemColumn{column: column{drop: 4}, cap: 6, value: app.Item.StateLabel, style: styleState},
-			itemColumn{column: column{drop: 3}, cap: 8, value: app.Item.ReviewLabel})
+			itemColumn{column: column{drop: 3}, cap: 8, value: app.Item.ReviewLabel, style: styleReview})
 	}
-	cols = append(cols, itemColumn{cap: 14, floor: statusFloor, value: func(it app.Item) string { return it.Status }},
+	var styleStatus func(cell, value string) string
+	if group != nil {
+		styleStatus = func(cell, value string) string { return paint(theme.Status(group(value)), cell) }
+	}
+	cols = append(cols, itemColumn{cap: 14, floor: statusFloor, value: func(it app.Item) string { return it.Status }, style: styleStatus},
 		itemColumn{column: column{drop: 1}, cap: 3, value: func(it app.Item) string { return age(now, it.UpdatedAt) },
 			style: func(cell, value string) string { return strings.TrimSuffix(cell, value) + muted.Render(value) }, right: true})
 
@@ -382,17 +382,20 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		}
 		return lines
 	}
-	summary := []string{it.Key(), it.StateLabel()}
+	summary := []string{it.Key(), theme.State(it.StateLabel()).Render(it.StateLabel())}
 	if r := it.ReviewLabel(); r != "" {
-		summary = append(summary, r)
+		summary = append(summary, theme.Review(r).Render(r))
 	}
 	var lines []string
 	for _, l := range wrap(it.Title, width) {
 		lines = append(lines, heading.Render(l))
 	}
-	status := it.StatusLabel()
+	status := theme.Status(today.GroupOf(m.cfg, b.Ref(), it.Status)).Render(it.StatusLabel())
+	if it.Status == "" {
+		status = muted.Render(app.NoStatus)
+	}
 	if !it.InProject() { // a related pull request
-		status = "not in project"
+		status = muted.Render("not in project")
 	}
 	lines = append(lines, wrap(strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "), width)...)
 	lines = append(lines, field("Project", []string{b.Ref() + " " + b.Project.Title})...)

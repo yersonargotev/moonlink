@@ -3,8 +3,8 @@
 │ Projects                 │┃ PRs · acme/12 Roadmap                                      [all 5/5] ┃
 │ acme                     │┃   #21  Fix login redirect    acme/web  open                          ┃
 │ › ▾ Roadmap #12          │┃   #22  Dark mode toggle      acme/web  draft             In Progress ┃
-│       api              4 │┃   #19  Cache search results  acme/api  merged  approved  Done        ┃
-│       web              5 │┃   #7   Bump deps             acme/api  closed                        ┃
+│   ├── api              4 │┃   #19  Cache search results  acme/api  merged  approved  Done        ┃
+│   └── web              5 │┃   #7   Bump deps             acme/api  closed                        ┃
 │     Platform with a tit… │┃ › #23  Rewrite auth          acme/web  open    changes               ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃

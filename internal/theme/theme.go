@@ -46,12 +46,55 @@ var (
 		app.ReviewApproved:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Green)),
 		app.ReviewChangesRequested: lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Red)),
 	}
+	// states are GitHub's state colors in the palette: open green, merged
+	// mauve, closed red, a draft pull request muted.
+	states = map[string]lipgloss.Style{
+		"open":   fg(Green),
+		"draft":  fg(Overlay1).Italic(true),
+		"merged": fg(Mauve),
+		"closed": fg(Red),
+	}
+	reviews = map[string]lipgloss.Style{
+		"approved": fg(Green),
+		"changes":  fg(Red),
+		"review":   fg(Yellow),
+	}
+	statuses = map[app.StatusGroup]lipgloss.Style{
+		app.GroupInProgress: fg(Yellow),
+		app.GroupUpNext:     fg(Sapphire),
+		app.GroupDone:       fg(Mauve),
+	}
 	diff = map[byte]lipgloss.Style{
 		'+': lipgloss.NewStyle().Foreground(lipgloss.Color(Green)),
 		'-': lipgloss.NewStyle().Foreground(lipgloss.Color(Red)),
 		'@': lipgloss.NewStyle().Foreground(lipgloss.Color(Sky)),
 	}
 )
+
+func fg(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
+
+// plain is the style of a value without a color of its own.
+var plain = lipgloss.NewStyle()
+
+// State is the style of an item's state label (app.Item.StateLabel); an
+// unknown label is plain.
+func State(label string) lipgloss.Style { return lookup(states, label) }
+
+// Review is the style of a pull request's review label
+// (app.Item.ReviewLabel): approved green, changes requested red, review
+// required yellow; an unknown label is plain.
+func Review(label string) lipgloss.Style { return lookup(reviews, label) }
+
+// Status is the style of a project Status in group g: in progress yellow,
+// up next sapphire, done mauve; a Status in no group is plain.
+func Status(g app.StatusGroup) lipgloss.Style { return lookup(statuses, g) }
+
+func lookup[K comparable](m map[K]lipgloss.Style, k K) lipgloss.Style {
+	if s, ok := m[k]; ok {
+		return s
+	}
+	return plain
+}
 
 // ReviewThreadIndent is how far a review thread sits under its review.
 const ReviewThreadIndent = "  "
