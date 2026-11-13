@@ -76,7 +76,7 @@ func TestSidebarArrowKeysAreTheSameAsHL(t *testing.T) {
 	press(tm, "kkk")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyLeft}) // collapse Roadmap
 	view := finalView(t, tm)
-	for _, want := range []string{"› ▸ Roadmap #12", "  ▾ Platform with a tit…", "      platform-infras… 1", "      bob/tools        1"} {
+	for _, want := range []string{"› ▸ Roadmap #12", "  ▾ Platform with a tit…", "  ├── platform-infras… 1", "  └── bob/tools        1"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("sidebar lacks %q:\n%s", want, view)
 		}

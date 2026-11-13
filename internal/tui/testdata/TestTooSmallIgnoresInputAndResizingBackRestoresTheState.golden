@@ -3,8 +3,8 @@
 │ Projects                 │┃ PRs · acme/12 Roadmap                                     [mine 2/2] ┃
 │ acme                     │┃   #21  Fix login redirect loop on …  open   changes   Waiting on de… ┃
 │ › ▾ Roadmap #12          │┃ › #19  Cache search results          draft  approved  In Progress    ┃
-│       api              2 │┃                                                                      ┃
-│       storefront-chec… 2 │┃                                                                      ┃
+│   ├── api              2 │┃                                                                      ┃
+│   └── storefront-chec… 2 │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
 │                          │┃                                                                      ┃

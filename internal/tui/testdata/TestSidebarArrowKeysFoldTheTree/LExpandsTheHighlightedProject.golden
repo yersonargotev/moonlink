@@ -3,11 +3,11 @@
 ┃ Projects                 ┃│ Issues · acme/12 Roadmap                                  [mine 2/4] │
 ┃ acme                     ┃│ › #18  Fix login                               acme/web  In Progress │
 ┃   ▾ Roadmap #12          ┃│   #2   Login audit log                         acme/api  Done        │
-┃       api              4 ┃│                                                                      │
-┃       web              5 ┃│                                                                      │
+┃   ├── api              4 ┃│                                                                      │
+┃   └── web              5 ┃│                                                                      │
 ┃ › ▾ Platform with a tit… ┃│                                                                      │
-┃       platform-infras… 1 ┃│                                                                      │
-┃       bob/tools        1 ┃│                                                                      │
+┃   ├── platform-infras… 1 ┃│                                                                      │
+┃   └── bob/tools        1 ┃│                                                                      │
 ┃ alice                    ┃│                                                                      │
 ┃     Reading list #4      ┃│                                                                      │
 ┃                          ┃╰──────────────────────────────────────────────────────────────────────╯

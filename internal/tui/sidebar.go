@@ -206,8 +206,9 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 // line its index in nodes(), or -1 for headings and help text. A project
 // line is the cursor mark, the fold marker (▾ expanded,
 // ▸ collapsed, blank without children), then "<title> #<number>". A
-// project repository line is the cursor mark, a
-// four-cell indent (two past the project's title), then the repository
+// project repository line is the cursor mark, a four-cell tree guide
+// under the fold marker ("├── ", or "└── " for the project's last
+// repository; muted unless the line is highlighted), then the repository
 // (without its owner when that is the project's owner, whose heading is
 // above) with its item count right-aligned. A background marks the current
 // project and narrowed repository, with blue for the focused cursor.
@@ -257,9 +258,15 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
 				name = rest // the owner heading above already names it
 			}
-			const indent = "    "
+			guide := "├──"
+			if i == len(nodes)-1 || nodes[i+1].repo == "" {
+				guide = "└──"
+			}
 			tail := fmt.Sprintf(" %d", n.count)
-			line = prefix + indent + pad(m.text(name), max(width-2-len(indent)-len(tail), 1)) + tail
+			line = prefix + guide + " " + pad(m.text(name), max(width-6-len(tail), 1)) + tail
+			if i != cursor && !(n.pin == m.current && sameRepo(n.repo, m.narrow)) {
+				line = prefix + muted.Render(guide) + line[len(prefix)+len(guide):]
+			}
 		}
 		current := n.pin == m.current && (n.repo == "" || sameRepo(n.repo, m.narrow))
 		switch {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/moonlink-cli/moonlink/internal/theme"
 	"github.com/moonlink-cli/moonlink/internal/today"
 )
 
@@ -150,12 +151,14 @@ func pruneToMatches(rows []listRow, matches func(app.Item) bool) []listRow {
 	return out
 }
 
-// titleDeco is what a tree row draws around its title: the indent and
-// fold marker, then the parent hint, before it; the sub-issue progress
-// after it. A faint row (context for a filter's match) is muted whole.
+// titleDeco is what a tree row draws around its title: the tree guides
+// and fold marker, then the parent hint, before it; the sub-issue progress
+// after it. A parent's title is bold and its progress green once every
+// sub-issue is closed. A faint row (context for a filter's match) is muted
+// whole.
 type titleDeco struct {
-	prefix, hint, progress string
-	faint                  bool
+	prefix, hint, progress  string
+	parent, complete, faint bool
 }
 
 // treeDecos are rows' title decorations: none when no row nests or hints,
@@ -179,13 +182,15 @@ func (m Model) treeDecos(rows []listRow) []titleDeco {
 		if depthCap >= 0 {
 			depth = min(depth, depthCap)
 		}
-		d := titleDeco{prefix: strings.Repeat("  ", depth), faint: r.context}
+		d := titleDeco{prefix: treeGuides(rows, i, depth), parent: r.children, faint: r.context}
 		if folds {
 			switch {
 			case m.collapsedRow(r):
 				d.prefix += "▸ "
 			case r.children:
 				d.prefix += "▾ "
+			case r.depth > 0:
+				d.prefix += "─ "
 			default:
 				d.prefix += "  "
 			}
@@ -194,11 +199,43 @@ func (m Model) treeDecos(rows []listRow) []titleDeco {
 			d.hint = parentHint(*p)
 		}
 		if s := r.Item.SubIssues; s.Total > 0 {
-			d.progress = s.String()
+			d.progress, d.complete = s.String(), s.Completed == s.Total
 		}
 		out[i] = d
 	}
 	return out
+}
+
+// treeGuides draws the tree lines left of rows[i] for its last depth
+// levels (depth is r.depth, or less when the tree is capped): "├─" or "└─"
+// at its own level, as it has a later sibling or not, and "│ " or "  " at
+// each ancestor's level, as that ancestor has a later sibling or not.
+func treeGuides(rows []listRow, i, depth int) string {
+	d := rows[i].depth
+	var b strings.Builder
+	for level := d - depth + 1; level <= d; level++ {
+		more := false
+		for _, r := range rows[i+1:] {
+			if r.depth < level {
+				break
+			}
+			if r.depth == level {
+				more = true
+				break
+			}
+		}
+		switch {
+		case level == d && more:
+			b.WriteString("├─")
+		case level == d:
+			b.WriteString("└─")
+		case more:
+			b.WriteString("│ ")
+		default:
+			b.WriteString("  ")
+		}
+	}
+	return b.String()
 }
 
 // parentHint is "↳ #<n>", naming a sub-issue's parent.
@@ -255,13 +292,24 @@ func decorate(title string, d titleDeco, w int, styled bool) string {
 	}
 	title = ansi.Truncate(title, room, "…")
 	fill := strings.Repeat(" ", room-ansi.StringWidth(title))
+	prefix := d.prefix
 	if styled {
+		if g := strings.TrimRight(prefix, "▸▾ "); g != "" {
+			prefix = muted.Render(g) + prefix[len(g):]
+		}
 		if d.hint != "" {
 			hint = muted.Render(d.hint) + " "
 		}
+		if d.parent {
+			title = heading.Render(title)
+		}
 		if d.progress != "" {
-			progress = " " + muted.Render(d.progress)
+			style := muted
+			if d.complete {
+				style = theme.State("open")
+			}
+			progress = " " + style.Render(d.progress)
 		}
 	}
-	return d.prefix + hint + title + progress + fill
+	return prefix + hint + title + progress + fill
 }

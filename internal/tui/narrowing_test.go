@@ -153,7 +153,7 @@ func TestTheNarrowingFollowsARepositorySpelledInAnotherCase(t *testing.T) {
 	if !strings.Contains(view, "Roadmap › acme/web") || strings.Contains(view, "Rate limit search") {
 		t.Errorf("the refresh should keep the narrowing:\n%s", view)
 	}
-	if !strings.Contains(view, "›     Web ") {
+	if !strings.Contains(view, "› └── Web ") {
 		t.Errorf("the cursor and the narrowing mark should stay on the repository:\n%s", view)
 	}
 }

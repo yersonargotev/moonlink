@@ -30,9 +30,9 @@ func TestTheIssuesTabNestsSubIssuesUnderTheirParent(t *testing.T) {
 	view := finalView(t, tm)
 	requireLines(t, view,
 		"› #18  ▾ Login revamp 1/3",
-		"  #5       Rate limit login",
-		"  #19    ▾ Login form 1/1",
-		"  #20        Validate the login form",
+		"  #5   ├── Rate limit login",
+		"  #19  └─▾ Login form 1/1",
+		"  #20    └── Validate the login form",
 		"  #30    ↳ #1 Dark mode",
 	)
 }
@@ -66,7 +66,7 @@ func TestASubIssueWhoseParentIsNotMineIsARootWithAHint(t *testing.T) {
 	press(tm, "lm")
 	requireLines(t, finalView(t, tm),
 		"  #50  ▾ Session timeout 0/1",
-		"  #51      Warn before the session times out")
+		"  #51  └── Warn before the session times out")
 }
 
 // Narrowed to acme/api, acme/api#5's parent acme/web#18 is narrowed out,
@@ -93,11 +93,11 @@ func TestFoldKeysCollapseAndExpandParentsInTheIssuesList(t *testing.T) {
 		{"Left", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "l"); tm.Send(left) },
 			collapsed18, []string{"#19"}},
 		{"L", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "lhl") },
-			[]string{"› #18  ▾ Login revamp 1/3", "  #20        Validate"}, nil},
+			[]string{"› #18  ▾ Login revamp 1/3", "  #20    └── Validate"}, nil},
 		{"Right", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "lh"); tm.Send(right) },
 			[]string{"› #18  ▾ Login revamp 1/3", "  #19"}, nil},
 		{"HOnASubIssueCollapsesItsParent", func(_ *testing.T, tm *teatest.TestModel, _ *fake.GitHub) { press(tm, "ljjjh") },
-			[]string{"  #18  ▾ Login revamp 1/3", "› #19    ▸ Login form 1/1"}, []string{"#20"}},
+			[]string{"  #18  ▾ Login revamp 1/3", "› #19  └─▸ Login form 1/1"}, []string{"#20"}},
 		{"KeptAcrossTabsAndRefresh", func(t *testing.T, tm *teatest.TestModel, gh *fake.GitHub) {
 			press(tm, "lh23")
 			release := gh.HoldBoards()
@@ -169,16 +169,16 @@ func TestDeepNestingIndentsEveryLevelAndCapsItWhenNarrow(t *testing.T) {
 		want          []string
 	}{
 		{"Wide", 100, 24, []string{
-			"  #63        ▾ Level 4 of a",
-			"  #64          ▾ Level 5 of a",
-			"› #67                  Level 8 of a",
+			"  #63      └─▾ Level 4 of a",
+			"  #64        └─▾ Level 5 of a",
+			"› #67              └── Level 8 of a",
 		}},
 		{"Narrow", 80, 24, []string{
-			"  #63        ▾ Level 4 of a",
-			"  #64        ▾ Level 5 of a",
-			"› #67          Level 8 of a",
+			"  #63      └─▾ Level 4 of a",
+			"  #64      └─▾ Level 5 of a",
+			"› #67      └── Level 8 of a",
 		}},
-		{"Smallest", 60, 16, []string{"› #67          Level 8 of"}},
+		{"Smallest", 60, 16, []string{"› #67      └── Level 8 of"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startIssueTree(t)

@@ -29,8 +29,8 @@ func TestTheFilterShowsMatchesUnderTheirAncestors(t *testing.T) {
 	requireLines(t, view,
 		"[mine 1/15]",
 		"› #18  ▾ Login revamp 1/3",
-		"  #19    ▾ Login form 1/1",
-		"  #20        Validate the login form",
+		"  #19  └─▾ Login form 1/1",
+		"  #20    └── Validate the login form",
 	)
 	requireAbsent(t, view, "Rate limit login", "Dark mode", "Session")
 }
@@ -60,7 +60,7 @@ func TestAncestorsShownForAMatchAreFaint(t *testing.T) {
 		faint     bool
 	}{
 		{"Ancestor", "  #18  ▾ Login revamp", true},
-		{"Match", "  #20        Validate", false},
+		{"Match", "  #20    └── Validate", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startIssueTree(t)
@@ -82,15 +82,15 @@ func TestFoldKeysAreInertWhileFiltering(t *testing.T) {
 		want, not  []string
 	}{
 		{"CollapsedParentsShowTheirMatches", "lh/validate\r",
-			[]string{"› #18  ▾ Login revamp", "  #20        Validate"}, []string{"▸"}},
+			[]string{"› #18  ▾ Login revamp", "  #20    └── Validate"}, []string{"▸"}},
 		{"HCollapsesNothing", "l/validate\rh",
-			[]string{"› #18  ▾ Login revamp", "  #20        Validate"}, []string{"▸"}},
+			[]string{"› #18  ▾ Login revamp", "  #20    └── Validate"}, []string{"▸"}},
 		{"HDoesNotClimb", "l/validate\rjjh",
-			[]string{"  #19    ▾ Login form", "› #20        Validate"}, []string{"▸"}},
+			[]string{"  #19  └─▾ Login form", "› #20    └── Validate"}, []string{"▸"}},
 		{"ClearingRestoresACollapsedParent", "lh/validate\rl\x1b\x1b",
 			[]string{"› #18  ▸ Login revamp"}, []string{"#19", "#20"}},
 		{"ClearingRestoresAnExpandedParent", "l/validate\rh\x1b",
-			[]string{"› #18  ▾ Login revamp", "  #19    ▾ Login form"}, []string{"▸"}},
+			[]string{"› #18  ▾ Login revamp", "  #19  └─▾ Login form"}, []string{"▸"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tm := startIssueTree(t)

@@ -4,6 +4,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/moonlink-cli/moonlink/internal/theme"
 )
 
 // The left side of the status line holds one note of one of three kinds:
@@ -39,7 +41,7 @@ type note struct {
 type statusExpiredMsg struct{ gen int }
 
 // crossStyle styles the ✗ before errors, red like closed items.
-var crossStyle = stateStyles["closed"]
+var crossStyle = theme.State("closed")
 
 // cross is the red ✗ prefix of errors.
 func cross() string { return crossStyle.Render("✗ ") }
