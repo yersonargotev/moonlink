@@ -8,6 +8,7 @@
 - `guide-offline` prints the same guide when no config exists.
 - `guide-accurate` names commands that work as written: the guide's first step and its reads run against the sandbox.
 - `guide-lists` documents what the lists answer: `--state`, the `profile` each item names, and `reviewRequests` with the review-request rule of the user's own items.
+- `guide-omissions` says what the lists and `today` leave out (draft issues, issues and pull requests in no reachable project) and that an empty list means nothing in those projects.
 - `guide-writes` tells the agent to run a write only when the user explicitly asked for it.
 
 ## How to get to it (user POV)
@@ -26,6 +27,7 @@ Preconditions:
 - **State and which read.** In `guide-show.stdout`, the `## Reads` section says the lists print only open items, names `--state closed` and `--state all`, and says to use `today` for the daily view of the pinned projects and the lists for everything open in every reachable project.
 - **Profile.** In `guide-show.stdout`, the `## Reads` section says each item of `issue list` and `pr list` names its profile in `profile`, as `project list --json` and `doctor --json` name it, that the user of an item is the profile's user, and that a project two profiles reach is listed once per profile, its copies differing by `profile`.
 - **Review requests.** In `guide-show.stdout`, the `## Reads` section says the user's own items are the issues assigned to them, the pull requests they wrote, and the pull requests with a review request for them, that a request made to a team does not count, that each listed item has `reviewRequests` (`[]` for issues), and that in `today --json` an open pull request with a review request for the user has the `marker` `requested`.
+- **Omissions.** In `guide-show.stdout`, the `## Reads` section says that `today`, `issue list`, and `pr list` leave out a project's draft issues (no repository and no item reference) and the issues and pull requests in no project the user's profiles reach (for `today`, no pinned project), except the related pull requests of `pr list`, and that an empty list means nothing in those projects, not nothing on GitHub.
 - **Help.** Run `scripts/moonlink-verify cli guide-help -- skill --help`. stdout lists `show` with `Print the agent guide`.
 - **Follow it.** Run the guide's own commands, with the sandbox project in place of `<owner>/<number>`:
   - `scripts/moonlink-verify cli guide-doctor -- doctor --json` prints JSON with one profile named `sandbox` (exit code `1` in the disposable HOME, see [doctor.md](./doctor.md)).
