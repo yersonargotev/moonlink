@@ -12,7 +12,7 @@ import (
 // Board reads the users whose review is requested on every pull request it
 // reads: project items, the pull requests that close a project's issues,
 // and the open pull requests of the project repositories. A request made
-// to a team, or whose reviewer GitHub no longer returns, is left out.
+// to a team, or whose requestedReviewer GitHub returns as null, is left out.
 func TestBoardReadsUserReviewRequestsOfEveryPullRequest(t *testing.T) {
 	pull := func(id, number, reviewRequests string) string {
 		return `{"__typename":"PullRequest","id":"` + id + `","number":` + number + `,"title":"T","url":"u","state":"OPEN","isDraft":false,
