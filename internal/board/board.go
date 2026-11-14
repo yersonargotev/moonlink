@@ -73,6 +73,22 @@ type Query struct {
 	All  bool         // the whole project instead of only the profile user's items
 	Text string       // case-insensitive substring of the key, title, status, or an assignee
 	Repo string       // "" or the project repository ("<owner>/<name>", any case) the items must belong to
+	// State is the state the items must be in; the zero value selects
+	// every state.
+	State State
+}
+
+// State selects items by whether they are open, for Query.
+type State string
+
+const (
+	StateAny    State = ""
+	StateOpen   State = "open"
+	StateClosed State = "closed" // closed issues, and closed or merged pull requests
+)
+
+func (s State) selects(it app.Item) bool {
+	return s == StateAny || (s == StateOpen) == (it.State == app.StateOpen)
 }
 
 // Select returns the items matching q, in project order. A query for pull
@@ -99,7 +115,7 @@ func (b Board) Select(q Query) []app.Item {
 // requests.
 func (b Board) Selects(q Query, it app.Item) bool {
 	return (q.Kind == "" || it.Kind == q.Kind) && (q.Repo == "" || strings.EqualFold(it.Repo, q.Repo)) &&
-		(q.All || Mine(it, b.Profile.User)) && matches(it, strings.ToLower(strings.TrimSpace(q.Text)))
+		q.State.selects(it) && (q.All || Mine(it, b.Profile.User)) && matches(it, strings.ToLower(strings.TrimSpace(q.Text)))
 }
 
 // ProjectRepo is a project repository with its number of items.

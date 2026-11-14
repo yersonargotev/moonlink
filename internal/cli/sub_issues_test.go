@@ -43,7 +43,7 @@ func compact(raw json.RawMessage) string {
 }
 
 func TestIssueListJSONIncludesParentAndSubIssueProgress(t *testing.T) {
-	got := subIssuesJSON(t, "issue", "list", "--project", "acme/12")
+	got := subIssuesJSON(t, "issue", "list", "--project", "acme/12", "--state", "all")
 
 	want := map[string][2]string{
 		"acme/web#18": {`null`, `{"completed":1,"total":3}`},

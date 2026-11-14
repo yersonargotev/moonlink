@@ -102,8 +102,8 @@ Every view has a scriptable command. The list commands accept `--json`.
 
 ```sh
 moonlink today [--all] [--json]
-moonlink issue list [--project <owner>/<number>] [--all] [--json]
-moonlink pr list [--project <owner>/<number>] [--all] [--json]
+moonlink issue list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
+moonlink pr list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."]
 moonlink issue status <owner>/<repo>#<number> <status>
 moonlink issue assign <owner>/<repo>#<number>
@@ -113,6 +113,8 @@ moonlink project pin|unpin <owner>/<number>
 moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
+
+`issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
 Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 

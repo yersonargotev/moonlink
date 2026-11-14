@@ -32,7 +32,7 @@ func TestIssueStatusSetsTheProjectStatusByNameAsTheOwningProfile(t *testing.T) {
 	}
 
 	_, out, _ = runApp(t, a, "issue", "list", "--project", "acme/12")
-	if !strings.Contains(out, "acme/web#18  Fix login        Done") {
+	if !strings.Contains(out, "acme/web#18  Fix login  Done") {
 		t.Errorf("issue list after the change:\n%s", out)
 	}
 }
