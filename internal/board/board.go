@@ -43,9 +43,23 @@ func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board
 	if err != nil {
 		return Board{}, err
 	}
+	return load(ctx, a, prof, auth, owner, number)
+}
+
+// LoadAs loads the project owner/number as prof, whichever profile the
+// config would pick for owner.
+func LoadAs(ctx context.Context, a *app.App, prof config.Profile, owner string, number int) (Board, error) {
+	auth, err := gh.Auth(ctx, a.System, prof)
+	if err != nil {
+		return Board{}, fmt.Errorf("load %s/%d (profile %s): %w", owner, number, prof.Name, err)
+	}
+	return load(ctx, a, prof, auth, owner, number)
+}
+
+func load(ctx context.Context, a *app.App, prof config.Profile, auth app.Auth, owner string, number int) (Board, error) {
 	b, err := a.GitHub.Board(ctx, auth, owner, number)
 	if err != nil {
-		return Board{}, fmt.Errorf("load %s (profile %s): %w", ref, prof.Name, err)
+		return Board{}, fmt.Errorf("load %s/%d (profile %s): %w", owner, number, prof.Name, err)
 	}
 	return Board{Board: b, Profile: prof}, nil
 }

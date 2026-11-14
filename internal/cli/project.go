@@ -185,14 +185,14 @@ func newProjectListCmd(a *app.App) *cobra.Command {
 			if asJSON {
 				list := make([]listedProject, 0, len(found))
 				for _, d := range found {
-					list = append(list, listedProject{d.Owner, d.Number, d.Title, d.Profile, d.Host, d.URL})
+					list = append(list, listedProject{d.Owner, d.Number, d.Title, d.Profile.Name, d.Profile.Host, d.URL})
 				}
 				err = writeJSON(out, list)
 			} else {
 				tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 				fmt.Fprintln(tw, "PROJECT\tTITLE\tPROFILE")
 				for _, d := range found {
-					fmt.Fprintf(tw, "%s/%d\t%s\t%s\n", display.Clean(d.Owner), d.Number, display.Clean(d.Title), d.Profile)
+					fmt.Fprintf(tw, "%s/%d\t%s\t%s\n", display.Clean(d.Owner), d.Number, display.Clean(d.Title), d.Profile.Name)
 				}
 				err = tw.Flush()
 			}

@@ -27,6 +27,7 @@ Preconditions:
   - `scripts/moonlink-verify cli guide-doctor -- doctor --json` prints JSON with one profile named `sandbox` (exit code `1` in the disposable HOME, see [doctor.md](./doctor.md)).
   - `scripts/moonlink-verify cli guide-projects -- project list --json` exits `0` and its JSON includes the sandbox project.
   - `scripts/moonlink-verify cli guide-issues -- issue list --project "$MOONLINK_VERIFY_PROJECT" --all --json` exits `0` and prints a JSON array of items, each with a `key` of the form `<owner>/<repo>#<number>`.
+  - `scripts/moonlink-verify cli guide-pending -- issue list --json` (no `--project`) prints a JSON array of the user's issues across the projects of `guide-projects.stdout`, each with its `project` (see **Across projects** in [issue-list.md](./issue-list.md)).
   - `scripts/moonlink-verify cli guide-view -- issue view "$MOONLINK_VERIFY_ITEM" --json` exits `0` and prints JSON.
 - **Offline.** Run `scripts/moonlink-verify config clear`, then `scripts/moonlink-verify cli guide-no-config -- skill show`. Exit code `0`, and `cmp` reports `guide-no-config.stdout` identical to `guide-show.stdout`.
 

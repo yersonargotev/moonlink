@@ -53,6 +53,12 @@ func itemsJSON(t *testing.T, a *app.App, args ...string) []listedItem {
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)
 	}
+	return decodeItems(t, out)
+}
+
+// decodeItems decodes a list command's --json standard output.
+func decodeItems(t *testing.T, out string) []listedItem {
+	t.Helper()
 	var got []listedItem
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("stdout is not a JSON array: %v\n%s", err, out)
@@ -167,7 +173,6 @@ func TestIssueListErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"missing project", []string{"issue", "list"}, `required flag(s) "project" not set`},
 		{"bad ref", []string{"issue", "list", "--project", "acme"}, "want <owner>/<number>"},
 		{"no profile", []string{"issue", "list", "--project", "globex/1"}, `no profile includes "globex"`},
 		{"not on GitHub", []string{"issue", "list", "--project", "acme/99"}, "acme/99"},

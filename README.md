@@ -102,8 +102,8 @@ Every view has a scriptable command. The list commands accept `--json`.
 
 ```sh
 moonlink today [--all] [--json]
-moonlink issue list --project <owner>/<number> [--all] [--json]
-moonlink pr list --project <owner>/<number> [--all] [--json]
+moonlink issue list [--project <owner>/<number>] [--all] [--json]
+moonlink pr list [--project <owner>/<number>] [--all] [--json]
 moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."]
 moonlink issue status <owner>/<repo>#<number> <status>
 moonlink issue assign <owner>/<repo>#<number>
@@ -113,6 +113,8 @@ moonlink project pin|unpin <owner>/<number>
 moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
+
+Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 
 `issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, `inProject` (`false` for a related pull request, which `pr list` includes), author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
 

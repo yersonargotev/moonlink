@@ -19,8 +19,7 @@ import (
 // Discovered is an open project together with the profile that reaches it.
 type Discovered struct {
 	app.Project
-	Profile string
-	Host    string
+	Profile config.Profile
 }
 
 // OwnerError reports an owner whose projects could not be listed.
@@ -56,7 +55,7 @@ func Discover(ctx context.Context, a *app.App, cfg config.Config) (found []Disco
 			slices.SortFunc(ps, func(x, y app.Project) int { return cmp.Compare(x.Number, y.Number) })
 			for _, pr := range ps {
 				if !pr.Closed {
-					found = append(found, Discovered{Project: pr, Profile: p.Name, Host: p.Host})
+					found = append(found, Discovered{Project: pr, Profile: p})
 				}
 			}
 		}
