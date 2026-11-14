@@ -378,10 +378,13 @@ func (i Item) AssignedTo(login string) bool {
 	return slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, login) })
 }
 
-// ReviewRequestedFrom reports whether i has a review request for login.
+// ReviewRequestedFrom reports whether i is an open pull request with a
+// review request for login. GitHub keeps a request nobody answered on a
+// merged or closed pull request; that one no longer asks for a review.
 // Logins compare case-insensitively, as on GitHub.
 func (i Item) ReviewRequestedFrom(login string) bool {
-	return slices.ContainsFunc(i.ReviewRequests, func(r string) bool { return strings.EqualFold(r, login) })
+	return i.State == StateOpen &&
+		slices.ContainsFunc(i.ReviewRequests, func(r string) bool { return strings.EqualFold(r, login) })
 }
 
 // NoStatus is how an unset project Status is shown to people.

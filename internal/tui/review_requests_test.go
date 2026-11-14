@@ -26,25 +26,30 @@ func startReviews(t *testing.T, sys *fake.System) *teatest.TestModel {
 // The PRs tab counts a pull request with a review request for the user as
 // theirs, draft or not and related or not, and its review label reads
 // "requested" in the list and the detail. A request for someone else
-// neither makes the pull request theirs nor changes its label.
+// neither makes the pull request theirs nor changes its label, and neither
+// does a request nobody answered on a merged pull request (acme/api#54).
 func TestThePRsTabMarksPullRequestsWithAReviewRequestForMe(t *testing.T) {
 	t.Run("Mine", func(t *testing.T) {
 		tm := startReviews(t, pinnedSystem(t, pinnedConfig))
 		press(tm, "jjj") // acme/web#50, after the three pull requests alice wrote or is assigned
 		view := finalView(t, tm)
-		requireLines(t, view, "[mine 6/9]",
+		requireLines(t, view, "[mine 6/10]",
 			"› #50  Rotate session keys   acme/web  open    requested",
 			"#51  Passkey prototype     acme/web  draft   requested",
 			"#53  Trim cookie size      acme/web  open    requested",
 			"acme/web#50 · open · requested · In Progress · 0 comments")
-		if strings.Contains(view, "Paginate search") {
-			t.Errorf("a pull request whose review request is for someone else shows in the mine scope:\n%s", view)
+		for _, title := range []string{"Paginate search", "Drop legacy tokens"} {
+			if strings.Contains(view, title) {
+				t.Errorf("%q has no open review request for the user, but shows in the mine scope:\n%s", title, view)
+			}
 		}
 	})
 	t.Run("All", func(t *testing.T) {
 		tm := startReviews(t, pinnedSystem(t, pinnedConfig))
 		press(tm, "m")
-		requireLines(t, finalView(t, tm), "[all 9/9]", "#52  Paginate search       acme/api  open    review ")
+		requireLines(t, finalView(t, tm), "[all 10/10]",
+			"#52  Paginate search       acme/api  open    review ",
+			"#54  Drop legacy tokens    acme/api  merged  approved ")
 	})
 }
 
@@ -129,5 +134,5 @@ func TestTheCachedSnapshotKeepsReviewRequests(t *testing.T) {
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Fix login")
 	press(tm, "2")
-	requireLines(t, finalView(t, tm), "[mine 6/9]", "#50  Rotate session keys", "requested")
+	requireLines(t, finalView(t, tm), "[mine 6/10]", "#50  Rotate session keys", "requested")
 }

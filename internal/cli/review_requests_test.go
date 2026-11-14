@@ -26,7 +26,8 @@ type rawItem = map[string]any
 // A pull request someone else wrote is the user's when it has a review
 // request for them (logins compared without regard to case), draft or not,
 // in the project or related; a request for someone else does not make it
-// theirs.
+// theirs, and neither does a request nobody answered on a pull request that
+// is no longer open (acme/api#54).
 func TestPRListMineIncludesPullRequestsWithAReviewRequestForTheUser(t *testing.T) {
 	got := map[string]any{}
 	var keys []string
@@ -101,6 +102,7 @@ func TestPRListTableMarksReviewRequestsForTheUser(t *testing.T) {
 	want := map[string]string{
 		"acme/web#21": "-", "acme/web#22": "-", "acme/api#19": "approved", "acme/api#7": "-", "acme/web#23": "changes",
 		"acme/web#50": "requested", "acme/web#51": "requested", "acme/api#52": "review", "acme/web#53": "requested",
+		"acme/api#54": "approved", // merged: its unanswered review request no longer reads "requested"
 	}
 	if !reflect.DeepEqual(review, want) {
 		t.Errorf("REVIEW column = %v, want %v\n%s", review, want, out)

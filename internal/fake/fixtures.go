@@ -68,7 +68,8 @@ func RelatedPullsBoard(user string) app.Board {
 // ReviewRequestsBoard is RoadmapBoard with pull requests other people
 // wrote that carry review requests: in the project, acme/web#50 (for user,
 // with the login cased differently, and carol; In Progress), acme/web#51
-// (a draft, for user; Todo), and acme/api#52 (for carol only); and the
+// (a draft, for user; Todo), acme/api#52 (for carol only), and acme/api#54
+// (merged, with a request for user that nobody answered; Done); and the
 // related acme/web#53 (for user).
 func ReviewRequestsBoard(user string) app.Board {
 	recased := strings.ToUpper(user[:1]) + user[1:] // the user's login, cased differently
@@ -82,7 +83,10 @@ func ReviewRequestsBoard(user string) app.Board {
 			Author: "carol", ReviewRequests: []string{user}},
 		app.Item{ID: "PVTI_52", ContentID: "PR_52", Kind: app.KindPullRequest, Repo: "acme/api", Number: 52, Title: "Paginate search",
 			URL: "https://github.com/acme/api/pull/52", State: app.StateOpen, ReviewDecision: "REVIEW_REQUIRED", Status: "In Progress", StatusOptionID: "o2",
-			Author: "bob", ReviewRequests: []string{"carol"}})
+			Author: "bob", ReviewRequests: []string{"carol"}},
+		app.Item{ID: "PVTI_54", ContentID: "PR_54", Kind: app.KindPullRequest, Repo: "acme/api", Number: 54, Title: "Drop legacy tokens",
+			URL: "https://github.com/acme/api/pull/54", State: app.StateMerged, ReviewDecision: "APPROVED", Status: "Done", StatusOptionID: "o3",
+			Author: "bob", ReviewRequests: []string{user}})
 	b.Related = []app.Item{
 		{ContentID: "PR_53", Kind: app.KindPullRequest, Repo: "acme/web", Number: 53, Title: "Trim cookie size",
 			URL: "https://github.com/acme/web/pull/53", State: app.StateOpen, Author: "bob", ReviewRequests: []string{user}},
