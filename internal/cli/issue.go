@@ -161,13 +161,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			if err != nil {
 				return err
 			}
-			for _, w := range warnings {
-				fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", w)
-			}
-			if len(warnings) > 0 {
-				return exitCode(1)
-			}
-			return nil
+			return warn(cmd, warnings)
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>; omit it to list across every reachable project")

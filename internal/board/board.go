@@ -58,6 +58,9 @@ func LoadAs(ctx context.Context, a *app.App, prof config.Profile, owner string, 
 
 func load(ctx context.Context, a *app.App, prof config.Profile, auth app.Auth, owner string, number int) (Board, error) {
 	b, err := a.GitHub.Board(ctx, auth, owner, number)
+	if pe, ok := project.ScopeFailure(prof.Name, err); ok {
+		return Board{}, pe
+	}
 	if err != nil {
 		return Board{}, fmt.Errorf("load %s/%d (profile %s): %w", owner, number, prof.Name, err)
 	}

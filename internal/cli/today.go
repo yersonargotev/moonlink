@@ -40,15 +40,13 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var warnings []error
 			for _, p := range cfg.Pinned {
 				if e := failed[p.Ref()]; e != nil {
-					fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", e)
+					warnings = append(warnings, e)
 				}
 			}
-			if len(failed) > 0 {
-				return exitCode(1)
-			}
-			return nil
+			return warn(cmd, warnings)
 		},
 	}
 	addAllFlag(cmd, &all)

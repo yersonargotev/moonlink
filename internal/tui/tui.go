@@ -283,12 +283,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 	m.base, m.failed = msg.snap, msg.failed
 	m.dropSupersededEdits(msg.gen)
 	m.updated = m.app.Clock.Now()
-	var errs []error
-	for _, p := range m.cfg.Pinned {
-		if err := m.failed[p.Ref()]; err != nil {
-			errs = append(errs, err)
-		}
-	}
+	errs := m.failures()
 	m.refreshErr = nil
 	switch {
 	case len(errs) > 1:
@@ -707,4 +702,20 @@ func (m Model) viewTabs() string {
 		}
 	}
 	return b.String()
+}
+
+// failures are the errors of the pinned projects that failed to load, in
+// pin order. Errors with the same text count once: every project of a
+// profile whose token lacks a scope fails with the same
+// project.ProfileError.
+func (m Model) failures() []error {
+	var errs []error
+	seen := map[string]bool{}
+	for _, p := range m.cfg.Pinned {
+		if err := m.failed[p.Ref()]; err != nil && !seen[err.Error()] {
+			seen[err.Error()] = true
+			errs = append(errs, err)
+		}
+	}
+	return errs
 }

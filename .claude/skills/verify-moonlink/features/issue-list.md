@@ -12,6 +12,7 @@
 - `list-across-json` prints, without `--project`, one flat array in the same item schema; each item's `project` tells the projects apart, and the items of one project equal what `--project` prints for it under the same `--all` setting.
 - `list-across-table` adds a leading `PROJECT` column to the table, only without `--project`.
 - `list-across-partial` prints a `Warning: ...` line on stderr for each owner that cannot be listed and each project that fails to load, still prints the rest on stdout, and exits `1`.
+- `list-across-missing-scope` prints, for a profile whose token lacks the `project` scope, one `Warning: profile <name>: token lacks the read:project scope; run "moonlink doctor" for the fix` line, however many owners the profile has, in `project list`, `issue list`, and `pr list`. With `--project`, the same text is the command's `Error:` line.
 
 ## How to get to it (user POV)
 
@@ -37,6 +38,7 @@ Preconditions:
 - **Pull requests across projects.** Run `scripts/moonlink-verify cli list-across-prs -- pr list --all --json`. The entries of `$MOONLINK_VERIFY_PROJECT` are identical to `pr-list-json.stdout`, the related `moonlink#23` (`"inProject": false`) included.
 - **Table across projects.** Run `scripts/moonlink-verify cli list-across-table -- issue list --all`. The header is `PROJECT  KEY  TITLE  STATUS` and each row starts with its `<owner>/<n>`. `issue-list-table.stdout` (with `--project`) has no `PROJECT` column.
 - **Partial failure.** Read-only, and last, because it changes the run's config: run `scripts/moonlink-verify config org moonlink-verify-no-such-org` (an organization that does not exist), then `scripts/moonlink-verify cli list-across-partial -- issue list --all --json`. Exit code `1`. stderr is exactly one line, `Warning: moonlink-verify-no-such-org (profile sandbox): no user or organization "moonlink-verify-no-such-org" on github.com`. stdout is still valid JSON and `cmp` reports it identical to `list-across-issues-all.stdout`.
+- **Missing scope.** Read-only, after `config noscope` (see **Missing scope** in [today.md](./today.md); it needs `MOONLINK_VERIFY_NOSCOPE_USER`). Before it, keep a baseline: `scripts/moonlink-verify cli project-list-json -- project list --json`. After it, run `scripts/moonlink-verify cli noscope-project-list -- project list --json` and `scripts/moonlink-verify cli noscope-issues -- issue list --all --json`. Each exits `1` with exactly one stderr line, `Warning: profile noscope: token lacks the read:project scope; run "moonlink doctor" for the fix`, and `cmp` reports each stdout identical to its baseline (`project-list-json.stdout`, `list-across-issues-all.stdout`). `scripts/moonlink-verify cli noscope-one -- issue list --project "$MOONLINK_VERIFY_NOSCOPE_USER/1" --json` exits `1` with `Error: profile noscope: token lacks the read:project scope; run "moonlink doctor" for the fix`.
 
 ## Gotchas
 

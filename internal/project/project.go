@@ -6,6 +6,7 @@ package project
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -34,9 +35,33 @@ func (e *OwnerError) Error() string {
 
 func (e *OwnerError) Unwrap() error { return e.Err }
 
+// ProfileError reports a failure of the profile itself, whichever owner or
+// project met it: its token lacks a scope.
+type ProfileError struct {
+	Profile string
+	Err     error
+}
+
+func (e *ProfileError) Error() string { return fmt.Sprintf("profile %s: %v", e.Profile, e.Err) }
+
+func (e *ProfileError) Unwrap() error { return e.Err }
+
+// ScopeFailure returns err as a ProfileError of profile when a missing token
+// scope caused it, so every request the profile fails that way reports the
+// same text.
+func ScopeFailure(profile string, err error) (*ProfileError, bool) {
+	var scope *app.ScopeError
+	if !errors.As(err, &scope) {
+		return nil, false
+	}
+	return &ProfileError{profile, scope}, true
+}
+
 // Discover lists the open projects of every profile's owners (organizations,
 // then the user account), in config order and by number within an owner.
 // An owner that fails is reported in errs and skipped; the rest still list.
+// A profile whose token lacks a scope is reported once, as a ProfileError,
+// and its remaining owners are skipped.
 func Discover(ctx context.Context, a *app.App, cfg config.Config) (found []Discovered, errs []error) {
 	for _, p := range cfg.Profiles {
 		auth, err := gh.Auth(ctx, a.System, p)
@@ -48,6 +73,10 @@ func Discover(ctx context.Context, a *app.App, cfg config.Config) (found []Disco
 		}
 		for _, o := range p.Owners() {
 			ps, err := a.GitHub.Projects(ctx, auth, o)
+			if pe, ok := ScopeFailure(p.Name, err); ok {
+				errs = append(errs, pe)
+				break
+			}
 			if err != nil {
 				errs = append(errs, &OwnerError{p.Name, o, err})
 				continue

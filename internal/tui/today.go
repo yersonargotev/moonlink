@@ -38,10 +38,8 @@ func (m Model) todayContent(inner int) listContent {
 	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
 		lines = append(lines, m.glyph()+muted.Render("Loading"))
 	}
-	for _, p := range m.cfg.Pinned {
-		if err := m.failed[p.Ref()]; err != nil {
-			lines = append(lines, ansi.Truncate("Error: "+m.text(err.Error()), inner, "…"))
-		}
+	for _, err := range m.failures() {
+		lines = append(lines, ansi.Truncate("Error: "+m.text(err.Error()), inner, "…"))
 	}
 
 	if s.Count() == 0 && len(m.pins) > 0 && !(m.refreshing && len(m.snap.Boards) < len(m.pins)) {

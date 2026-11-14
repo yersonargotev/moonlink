@@ -3,6 +3,7 @@ package github_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"reflect"
@@ -858,5 +859,49 @@ func TestConversationReportsMissingItem(t *testing.T) {
 				t.Fatalf("err = %v, want item not found", err)
 			}
 		})
+	}
+}
+
+// scopeErrors is GitHub's answer to the Projects query from a token without
+// the project scope: one error per requested field, each with the same
+// sentence.
+func scopeErrors() string {
+	var errs []string
+	for _, field := range []string{"id", "number", "title", "url", "closed"} {
+		errs = append(errs, `{"type":"INSUFFICIENT_SCOPES","locations":[{"line":7,"column":17}],"message":"Your token has not been granted the required scopes to execute this query. The '`+field+
+			`' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['admin:public_key', 'gist', 'read:org', 'repo'] scopes. Please modify your token's scopes at: https://github.com/settings/tokens."}`)
+	}
+	return `{"data":{"repositoryOwner":null},"errors":[` + strings.Join(errs, ",") + `]}`
+}
+
+func TestAMissingScopeIsOneShortError(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: scopeErrors()}))
+	auth := app.Auth{Host: "github.com", Token: "t"}
+
+	_, projectsErr := c.Projects(context.Background(), auth, "acme")
+	_, boardErr := c.Board(context.Background(), auth, "acme", 12)
+
+	for name, err := range map[string]error{"Projects": projectsErr, "Board": boardErr} {
+		var scope *app.ScopeError
+		if !errors.As(err, &scope) || scope.Scope != "read:project" {
+			t.Fatalf("%s: err = %v, want a ScopeError for read:project", name, err)
+		}
+		if want := `token lacks the read:project scope; run "moonlink doctor" for the fix`; err.Error() != want {
+			t.Errorf("%s: err = %q, want %q", name, err, want)
+		}
+	}
+}
+
+func TestOtherGraphQLErrorsKeepTheirText(t *testing.T) {
+	body := `{"data":{"repositoryOwner":null},"errors":[
+		{"type":"INSUFFICIENT_SCOPES","message":"The 'id' field requires one of the following scopes: ['read:project'], but your token has only been granted the: ['repo'] scopes."},
+		{"type":"FORBIDDEN","message":"Resource protected by organization SAML enforcement."}]}`
+	c := github.New(github.WithTransport(&replay{status: 200, body: body}))
+
+	_, err := c.Projects(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme")
+
+	var scope *app.ScopeError
+	if err == nil || errors.As(err, &scope) || !strings.Contains(err.Error(), "SAML enforcement") {
+		t.Fatalf("err = %v, want GitHub's full text", err)
 	}
 }

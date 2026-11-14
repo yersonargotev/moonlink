@@ -174,3 +174,35 @@ Warning: acme-oss (profile work): Resource protected by organization SAML enforc
 		t.Errorf("stderr =\n%s\nwant\n%s", errOut, wantErr)
 	}
 }
+
+// missingProjectScope is what the GitHub adapter returns for a token without
+// the project scope.
+func missingProjectScope() error {
+	return &app.ScopeError{Scope: "read:project", Err: errors.New("GraphQL: Your token has not been granted the required scopes")}
+}
+
+func TestProjectListWarnsOncePerProfileAboutAMissingScope(t *testing.T) {
+	sys, gh := projectsMachine(t)
+	for _, owner := range []string{"acme", "acme-oss", "alice-acme"} {
+		gh.FailProjects("github.com", "tok-acme", owner, missingProjectScope())
+	}
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, out, errOut := runApp(t, a, "project", "list")
+
+	if code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	wantOut := `PROJECT       TITLE         PROFILE
+alice-labs/1  Experiments   personal
+alice/4       Reading list  personal
+`
+	if out != wantOut {
+		t.Errorf("stdout =\n%s\nwant\n%s", out, wantOut)
+	}
+	wantErr := `Warning: profile work: token lacks the read:project scope; run "moonlink doctor" for the fix
+`
+	if errOut != wantErr {
+		t.Errorf("stderr =\n%s\nwant\n%s", errOut, wantErr)
+	}
+}
