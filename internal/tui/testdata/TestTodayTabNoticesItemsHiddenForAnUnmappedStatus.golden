@@ -1,0 +1,24 @@
+   Issues    PRs  [ Today ]                                                                         
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
+┃ Projects                 ┃│ Today · since Fri Jan 2                                   [mine 5/6] │
+┃ acme                     ┃│ 2 items hidden: Status not mapped (no Status 1, Backlog 1)           │
+┃ › ▾ Roadmap #12          ┃│ In progress (2)                                                      │
+┃   ├── api              4 ┃│ › acme/web#18    Fix login                      acme/12  In Progress │
+┃   └── web              4 ┃│   alice/notes#7  Read DDIA                      alice/4  Cooking     │
+┃ alice                    ┃│ Up next (1)                                                          │
+┃     Reading list #4      ┃│   acme/api#5     Rate limit search              acme/12  Todo        │
+┃                          ┃│ Done since Friday (2)                                                │
+┃                          ┃│   acme/api#2     Login audit log                acme/12  done        │
+┃                          ┃│   acme/api#19    Cache search results           acme/12  merged      │
+┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
+┃                          ┃╭──────────────────────────────────────────────────────────────────────╮
+┃                          ┃│ Fix login                                                            │
+┃                          ┃│ acme/web#18 · open · In Progress · 0 comments                        │
+┃                          ┃│ Project    acme/12 Roadmap                                           │
+┃                          ┃│ Repo       acme/web                                                  │
+┃                          ┃│ Assignees  alice                                                     │
+┃                          ┃│ Branch     —                                                         │
+┃                          ┃│ PRs        —                                                         │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+enter select project • → list • ← collapse • y copy project link • L link repos •… • ? more • q quit

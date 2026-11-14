@@ -41,6 +41,9 @@ Usage: moonlink-verify <command> [args]
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   config noscope <user>         add a profile "noscope" for user, a gh login whose token lacks the project
                                 scope, and pin <user>/1 and <user>/2 (the missing-scope warning; read-only)
+  config map <Status> <group>   map the sandbox project's Status name to a Today group (in_progress, up_next,
+                                done) in the run's config, replacing any earlier mapping
+  config unmap                  remove the run's status_mapping
   config twin                   add a profile "twin" for the run's own user, so two profiles reach the sandbox
                                 project (the per-profile copies of a list without --project; read-only)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
@@ -444,6 +447,8 @@ cmd_tui() {
 # can be driven as on a first run. cmd_config org <owner> adds owner to the
 # sandbox profile's organizations, so read-only commands such as `pr view`
 # can name items outside the sandbox (MoonLink picks a profile by owner).
+# cmd_config map <Status> <group> writes a status_mapping for the sandbox
+# project (before pinned:, so noscope can still append pins); unmap drops it.
 # Only the disposable HOME is touched; the evidence copy is refreshed.
 cmd_config() {
   load_run
@@ -481,7 +486,23 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
-    *) die "usage: config clear|org <owner>|noscope <user>|twin" ;;
+    map | unmap)
+      [[ -f "$V_CONFIG" ]] && grep -q '^pinned:$' "$V_CONFIG" || die "no config with pins at $V_CONFIG"
+      local status="${2:-}" group="${3:-}"
+      if [[ "$1" == map ]]; then
+        [[ -n "$status" && "$status" != *[\"\\]* && "$group" =~ ^(in_progress|up_next|done)$ ]] ||
+          die "usage: config map <Status> in_progress|up_next|done"
+      fi
+      awk -v op="$1" -v p="$V_PROJECT" -v s="$status" -v g="$group" '
+        /^status_mapping:$/ { skip = 1; next }
+        skip && /^ / { next }
+        { skip = 0 }
+        /^pinned:$/ && op == "map" { print "status_mapping:"; print "  " p ":"; print "    \"" s "\": " g }
+        { print }' "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      cat "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|org <owner>|noscope <user>|map <Status> <group>|unmap|twin" ;;
   esac
 }
 

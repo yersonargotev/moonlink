@@ -1,13 +1,13 @@
    Issues    PRs  [ Today ]                                                                                                                 
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Today · since Sun Jan 4                                                                           [mine 3/3] ┃
-│ acme                     │┃ In progress (3)                                                                                              ┃
-│ › ▾ Roadmap #12          │┃ › acme/api#5     Rate limit search                                                      acme/12  In Progress ┃
-│   ├── api              2 │┃   acme/api#19    Cache search results                                                   acme/12  In Progress ┃
-│   └── storefront-chec… 2 │┃   alice/notes#7  Read Designing Data-Intensive Applications                             alice/4  Cooking     ┃
-│ alice                    │┃ Up next (0)                                                                                                  ┃
-│     Reading list #4      │┃ Done since yesterday (0)                                                                                     ┃
-│                          │┃                                                                                                              ┃
+│ Projects                 │┃ Today · since Fri Jan 2                                                                           [mine 3/3] ┃
+│ acme                     │┃ 2 items hidden: Status not mapped (Waiting on design review 2)                                               ┃
+│ › ▾ Roadmap #12          │┃ In progress (3)                                                                                              ┃
+│   ├── api              2 │┃ › acme/api#5     Rate limit search                                                      acme/12  In Progress ┃
+│   └── storefront-chec… 2 │┃   acme/api#19    Cache search results                                                   acme/12  In Progress ┃
+│ alice                    │┃   alice/notes#7  Read Designing Data-Intensive Applications                             alice/4  Cooking     ┃
+│     Reading list #4      │┃ Up next (0)                                                                                                  ┃
+│                          │┃ Done since Friday (0)                                                                                        ┃
 │                          │┃                                                                                                              ┃
 │                          │┃                                                                                                              ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

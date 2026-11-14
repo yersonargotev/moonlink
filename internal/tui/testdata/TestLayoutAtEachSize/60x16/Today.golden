@@ -1,11 +1,11 @@
    Issues    PRs  [ Today ]                                 
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Today · since Sun Jan 4                       [mine 3/3] ┃
+┃ Today · since Fri Jan 2                       [mine 3/3] ┃
+┃ 2 items hidden: Status not mapped (Waiting on design re… ┃
 ┃ In progress (3)                                          ┃
 ┃ › acme/api#5     Rate limit search           In Progress ┃
 ┃   acme/api#19    Cache search results        In Progress ┃
 ┃   alice/notes#7  Read Designing Data-Inten…  Cooking     ┃
-┃ Up next (0)                                              ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ╭──────────────────────────────────────────────────────────╮
 │ Rate limit search                                        │
