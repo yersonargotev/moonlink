@@ -65,6 +65,31 @@ func RelatedPullsBoard(user string) app.Board {
 	return b
 }
 
+// ReviewRequestsBoard is RoadmapBoard with pull requests other people
+// wrote that carry review requests: in the project, acme/web#50 (for user,
+// with the login cased differently, and carol; In Progress), acme/web#51
+// (a draft, for user; Todo), and acme/api#52 (for carol only); and the
+// related acme/web#53 (for user).
+func ReviewRequestsBoard(user string) app.Board {
+	shout := strings.ToUpper(user[:1]) + user[1:]
+	b := RoadmapBoard(user)
+	b.Items = append(b.Items,
+		app.Item{ID: "PVTI_50", ContentID: "PR_50", Kind: app.KindPullRequest, Repo: "acme/web", Number: 50, Title: "Rotate session keys",
+			URL: "https://github.com/acme/web/pull/50", State: app.StateOpen, ReviewDecision: "REVIEW_REQUIRED", Status: "In Progress", StatusOptionID: "o2",
+			Author: "bob", ReviewRequests: []string{shout, "carol"}},
+		app.Item{ID: "PVTI_51", ContentID: "PR_51", Kind: app.KindPullRequest, Repo: "acme/web", Number: 51, Title: "Passkey prototype",
+			URL: "https://github.com/acme/web/pull/51", State: app.StateOpen, Draft: true, Status: "Todo", StatusOptionID: "o1",
+			Author: "carol", ReviewRequests: []string{user}},
+		app.Item{ID: "PVTI_52", ContentID: "PR_52", Kind: app.KindPullRequest, Repo: "acme/api", Number: 52, Title: "Paginate search",
+			URL: "https://github.com/acme/api/pull/52", State: app.StateOpen, ReviewDecision: "REVIEW_REQUIRED", Status: "In Progress", StatusOptionID: "o2",
+			Author: "bob", ReviewRequests: []string{"carol"}})
+	b.Related = []app.Item{
+		{ContentID: "PR_53", Kind: app.KindPullRequest, Repo: "acme/web", Number: 53, Title: "Trim cookie size",
+			URL: "https://github.com/acme/web/pull/53", State: app.StateOpen, Author: "bob", ReviewRequests: []string{user}},
+	}
+	return b
+}
+
 // SubIssuesBoard is project acme/12 as seen by user, with sub-issues across
 // repositories: acme/web#18 is the parent of acme/api#5 (a cross-repository
 // sub-issue), of acme/web#19, and of acme/web#99, which is not in the

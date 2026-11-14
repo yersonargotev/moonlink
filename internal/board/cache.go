@@ -70,6 +70,9 @@ type (
 		// with no parent and no sub-issues.
 		Parent    *cacheIssueRef `json:"parent,omitempty"`
 		SubIssues cacheProgress  `json:"subIssues"`
+		// Added later still: a cache without it decodes with no review
+		// requests.
+		ReviewRequests []string `json:"reviewRequests,omitempty"`
 	}
 	cacheIssueRef struct {
 		Repo   string `json:"repo"`
@@ -149,7 +152,7 @@ func toCacheItem(it app.Item) cacheItem {
 	ci := cacheItem{
 		ID: it.ID, ContentID: it.ContentID, Kind: string(it.Kind), Repo: it.Repo, Number: it.Number,
 		Title: it.Title, URL: it.URL, State: string(it.State), Draft: it.Draft, ReviewDecision: it.ReviewDecision,
-		Status: it.Status, StatusOptionID: it.StatusOptionID, Author: it.Author, Assignees: it.Assignees,
+		Status: it.Status, StatusOptionID: it.StatusOptionID, Author: it.Author, Assignees: it.Assignees, ReviewRequests: it.ReviewRequests,
 		Comments: it.Comments, Branches: it.Branches, ClosedAt: it.ClosedAt, MergedAt: it.MergedAt, UpdatedAt: it.UpdatedAt,
 		SubIssues: cacheProgress{Completed: it.SubIssues.Completed, Total: it.SubIssues.Total},
 	}
@@ -187,7 +190,7 @@ func (ci cacheItem) item() app.Item {
 	it := app.Item{
 		ID: ci.ID, ContentID: ci.ContentID, Kind: app.ItemKind(ci.Kind), Repo: ci.Repo, Number: ci.Number,
 		Title: ci.Title, URL: ci.URL, State: app.ItemState(ci.State), Draft: ci.Draft, ReviewDecision: ci.ReviewDecision,
-		Status: ci.Status, StatusOptionID: ci.StatusOptionID, Author: ci.Author, Assignees: ci.Assignees,
+		Status: ci.Status, StatusOptionID: ci.StatusOptionID, Author: ci.Author, Assignees: ci.Assignees, ReviewRequests: ci.ReviewRequests,
 		Comments: ci.Comments, Branches: ci.Branches, ClosedAt: ci.ClosedAt, MergedAt: ci.MergedAt, UpdatedAt: ci.UpdatedAt,
 		SubIssues: app.SubIssueProgress{Completed: ci.SubIssues.Completed, Total: ci.SubIssues.Total},
 	}

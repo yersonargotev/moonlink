@@ -342,6 +342,7 @@ type Item struct {
 	StatusOptionID string
 	Author         string
 	Assignees      []string
+	ReviewRequests []string // pull requests: logins of the users whose review is requested; requests to teams are left out
 	Comments       int
 	Branches       []string         // linked branches (issues) or the head branch (pull requests)
 	PullRequests   []PullRef        // pull requests that close the issue
@@ -377,6 +378,12 @@ func (i Item) AssignedTo(login string) bool {
 	return slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, login) })
 }
 
+// ReviewRequestedFrom reports whether i has a review request for login.
+// Logins compare case-insensitively, as on GitHub.
+func (i Item) ReviewRequestedFrom(login string) bool {
+	return slices.ContainsFunc(i.ReviewRequests, func(r string) bool { return strings.EqualFold(r, login) })
+}
+
 // NoStatus is how an unset project Status is shown to people.
 const NoStatus = "No status"
 
@@ -398,10 +405,18 @@ func (i Item) StateLabel() string {
 	return string(i.State)
 }
 
-// ReviewLabel is a pull request's review decision as shown to people:
+// ReviewRequested is how a review request for the profile's user is shown
+// to people: the review label of the pull request and its marker in Today.
+const ReviewRequested = "requested"
+
+// ReviewLabel is a pull request's review as shown to user: ReviewRequested
+// when it has a review request for them, else its review decision:
 // "approved", "changes", "review" (review required), or "" when there is
 // none.
-func (i Item) ReviewLabel() string {
+func (i Item) ReviewLabel(user string) string {
+	if i.ReviewRequestedFrom(user) {
+		return ReviewRequested
+	}
 	switch i.ReviewDecision {
 	case "APPROVED":
 		return "approved"

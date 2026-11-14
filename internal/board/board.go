@@ -127,9 +127,10 @@ func (b Board) ProjectRepos() []ProjectRepo {
 }
 
 // Mine reports whether it belongs to user: assigned to them, or a pull
-// request they authored. Logins compare case-insensitively, as on GitHub.
+// request they authored or that has a review request for them. Logins
+// compare case-insensitively, as on GitHub.
 func Mine(it app.Item, user string) bool {
-	if it.Kind == app.KindPullRequest && strings.EqualFold(it.Author, user) {
+	if it.Kind == app.KindPullRequest && (strings.EqualFold(it.Author, user) || it.ReviewRequestedFrom(user)) {
 		return true
 	}
 	return it.AssignedTo(user)
