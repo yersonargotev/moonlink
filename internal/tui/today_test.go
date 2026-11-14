@@ -34,7 +34,7 @@ status_mapping:
 func jan(day, hour int) time.Time { return time.Date(2026, time.January, day, hour, 0, 0, 0, time.UTC) }
 
 // todayBoards are acme/12 and alice/4 for alice. With the fake clock at
-// Monday 2026-01-05 09:00, "since yesterday" is Sunday 00:00.
+// Monday 2026-01-05 09:00, the cut is Friday 2026-01-02 00:00.
 func todayBoards() []app.Board {
 	mine := []string{"alice"}
 	opts := []app.StatusOption{{ID: "o1", Name: "Todo"}, {ID: "o2", Name: "In Progress"}, {ID: "o3", Name: "Done"}}

@@ -1,6 +1,7 @@
 // Package today builds the Today summary: the user's items across loaded
-// project boards, grouped into In progress, Up next, and Done. The CLI (`moonlink today`) and the TUI's Today tab both build
-// it here from the boards of a board.Snapshot (board.Refresh), in pin order.
+// project boards, grouped into In progress, Up next, and Done. The CLI
+// (`moonlink today`) and the TUI's Today tab both build it here from the
+// boards of a board.Snapshot (board.Refresh), in pin order.
 //
 // An open item goes to the group its project Status maps to (per-project
 // config overrides first, then the default names below); open items with an
@@ -121,9 +122,9 @@ func Build(cfg config.Config, boards []board.Board, now time.Time, query func(bo
 		q.Kind = ""
 		hidden := map[string]int{}
 		for _, it := range b.Select(q) {
-			g, marker := place(cfg, b, it, s.Since)
+			g, marker, unmapped := place(cfg, b, it, s.Since)
 			switch {
-			case g == unmapped:
+			case unmapped:
 				hidden[it.Status]++
 			case g != "":
 				byID[g].Rows = append(byID[g].Rows, Row{Board: b, Item: it, Marker: marker})
@@ -136,30 +137,28 @@ func Build(cfg config.Config, boards []board.Board, now time.Time, query func(bo
 	return s
 }
 
-// Hidden is the notice for the open items left out for an unmapped Status,
+// Notice is the notice for the open items left out for an unmapped Status,
 // e.g. "3 items hidden: Status not mapped (Backlog 2, QA 1)", counting each
-// Status name across projects in first-seen order, or "" when none.
-func (s Summary) Hidden() string {
-	var names []string
+// Status name across projects, by name with "no Status" last, or "" when
+// none.
+func (s Summary) Notice() string {
 	counts := map[string]int{}
 	total := 0
 	for _, u := range s.Unmapped {
-		name := u.Status
-		if name == "" {
-			name = "no Status"
-		}
-		if _, ok := counts[name]; !ok {
-			names = append(names, name)
-		}
-		counts[name] += u.Count
+		counts[u.Status] += u.Count
 		total += u.Count
 	}
 	if total == 0 {
 		return ""
 	}
-	parts := make([]string, len(names))
-	for i, n := range names {
-		parts[i] = fmt.Sprintf("%s %d", n, counts[n])
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		if name != "" {
+			parts = append(parts, fmt.Sprintf("%s %d", name, counts[name]))
+		}
+	}
+	if n := counts[""]; n > 0 {
+		parts = append(parts, fmt.Sprintf("no Status %d", n))
 	}
 	noun := "items"
 	if total == 1 {
@@ -186,31 +185,30 @@ func (s Summary) Rows() []Row {
 	return rows
 }
 
-// unmapped is place's group for an open item whose Status maps to no group.
-const unmapped app.StatusGroup = "unmapped"
-
-func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (app.StatusGroup, string) {
+// place is the group and marker of it, or "" when it is left out; unmapped
+// is true for an open item whose Status maps to no group.
+func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (g app.StatusGroup, marker string, unmapped bool) {
 	switch it.State {
 	case app.StateMerged:
 		if !it.MergedAt.Before(since) {
-			return app.GroupDone, "merged"
+			return app.GroupDone, "merged", false
 		}
-		return "", ""
+		return "", "", false
 	case app.StateClosed:
 		if it.Kind == app.KindIssue && !it.ClosedAt.Before(since) {
-			return app.GroupDone, "done"
+			return app.GroupDone, "done", false
 		}
-		return "", ""
+		return "", "", false
 	}
-	g := GroupOf(cfg, b.Ref(), it.Status)
+	g = GroupOf(cfg, b.Ref(), it.Status)
 	if g == "" {
-		return unmapped, ""
+		return "", "", true
 	}
 	if g == app.GroupDone && it.UpdatedAt.Before(since) {
-		return "", ""
+		return "", "", false
 	}
 	if b.ReviewLabel(it) == app.ReviewRequested {
-		return g, app.ReviewRequested
+		return g, app.ReviewRequested, false
 	}
-	return g, it.Status
+	return g, it.Status, false
 }

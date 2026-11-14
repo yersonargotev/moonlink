@@ -257,8 +257,8 @@ func TestTodayOnTheWeekendTheCutIsFriday(t *testing.T) {
 	}
 }
 
-// An open item whose Status maps to done counts as done since yesterday
-// only when it was updated since then.
+// An open item whose Status maps to done is in the Done group only when it
+// was updated since the cut.
 func TestTodayOpenItemsWithADoneStatusNeedARecentUpdate(t *testing.T) {
 	a := todayApp(t, "")
 	b := todayBoard()
@@ -412,7 +412,7 @@ func TestTodayTableHasNoNoticeWhenNothingIsHidden(t *testing.T) {
 func TestTodayTableNoticeCountsPerStatusName(t *testing.T) {
 	code, out, errOut := runApp(t, unmappedApp(t, ""), "today")
 
-	if want := "\n5 items hidden: Status not mapped (no Status 1, Backlog 2, Cooking 1, Queued 1)\n"; code != 0 || !strings.HasSuffix(out, want) {
+	if want := "\n5 items hidden: Status not mapped (Backlog 2, Cooking 1, Queued 1, no Status 1)\n"; code != 0 || !strings.HasSuffix(out, want) {
 		t.Fatalf("exit %d, stderr %q, stdout\n%s\nwant suffix %q", code, errOut, out, want)
 	}
 }

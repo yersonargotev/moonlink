@@ -42,7 +42,7 @@ func (m Model) todayContent(inner int) listContent {
 	for _, err := range m.failures() {
 		lines = append(lines, ansi.Truncate("Error: "+m.text(err.Error()), inner, "…"))
 	}
-	if notice := s.Hidden(); notice != "" {
+	if notice := s.Notice(); notice != "" {
 		lines = append(lines, muted.Render(ansi.Truncate(m.text(notice), inner, "…")))
 	}
 

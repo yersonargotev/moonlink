@@ -68,7 +68,7 @@ func writeTodayTable(w io.Writer, s today.Summary) error {
 			return err
 		}
 	}
-	if n := s.Hidden(); n != "" {
+	if n := s.Notice(); n != "" {
 		fmt.Fprintf(w, "\n%s\n", n)
 	}
 	return nil
