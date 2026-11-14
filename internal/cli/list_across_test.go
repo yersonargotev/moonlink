@@ -171,8 +171,16 @@ func TestListWithoutProjectWarnsAboutAProjectThatFailsToLoad(t *testing.T) {
 		if want := "Warning: load alice/4 (profile personal): fake: project alice/4 not found on github.com for this token\n"; errOut != want {
 			t.Errorf("%s list: stderr =\n%s\nwant\n%s", kind, errOut, want)
 		}
-		if got := decodeItems(t, out); len(got) == 0 || got[len(got)-1].Project != "acme/12" {
-			t.Errorf("%s list: stdout lacks the projects after the failed one:\n%s", kind, out)
+		got := map[string]bool{}
+		for _, it := range decodeItems(t, out) {
+			got[it.Project] = true
+		}
+		want := map[string]bool{"alice-labs/1": true, "acme/12": true} // before and after the failed alice/4
+		if kind == "pr" {
+			want = map[string]bool{"acme/3": true, "acme/12": true}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s list: stdout has the projects %v, want those around the failed one:\n%s", kind, got, out)
 		}
 	}
 }
@@ -184,16 +192,51 @@ func TestListWithoutProjectWarnsAboutAnOwnerThatCannotBeListed(t *testing.T) {
 	gh.FailProjects("github.com", "tok-acme", "acme", errors.New("Resource protected by organization SAML enforcement"))
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-	code, out, errOut := runApp(t, a, "issue", "list", "--json")
+	for kind, want := range map[string][]string{
+		"issue": {"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4"},
+		"pr":    {},
+	} {
+		code, out, errOut := runApp(t, a, kind, "list", "--json")
 
-	if code != 1 {
-		t.Errorf("exit code %d, want 1", code)
+		if code != 1 {
+			t.Errorf("%s list: exit code %d, want 1", kind, code)
+		}
+		if want := "Warning: acme (profile work): Resource protected by organization SAML enforcement\n"; errOut != want {
+			t.Errorf("%s list: stderr =\n%s\nwant\n%s", kind, errOut, want)
+		}
+		if got := projectKeys(decodeItems(t, out)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s list: items = %v, want %v", kind, got, want)
+		}
 	}
-	if want := "Warning: acme (profile work): Resource protected by organization SAML enforcement\n"; errOut != want {
-		t.Errorf("stderr =\n%s\nwant\n%s", errOut, want)
+}
+
+// A project two profiles reach is listed once per profile, as `project
+// list` does, each time as that profile's user.
+func TestListWithoutProjectLoadsEachProjectAsTheProfileThatFoundIt(t *testing.T) {
+	sys, gh := acrossMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml",
+		strings.Replace(twoProfilesConfig, "organizations: [alice-labs]", "organizations: [alice-labs, acme]", 1))
+	roadmap := app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap"}
+	gh.SetProjects("github.com", "tok-alice", "acme", roadmap)
+	gh.SetBoard("github.com", "tok-alice", app.Board{Project: roadmap, Items: []app.Item{
+		{ID: "PVTI_50", Kind: app.KindIssue, Repo: "acme/web", Number: 50, Title: "Guest review", State: app.StateOpen, Assignees: []string{"alice"}},
+		{ID: "PVTI_18", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login", State: app.StateOpen, Assignees: []string{"alice-acme"}},
+	}})
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	want := []string{"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#50", "acme/12 acme/web#18", "acme/12 acme/api#2"}
+	if got := projectKeys(itemsJSON(t, a, "issue", "list")); !reflect.DeepEqual(got, want) {
+		t.Errorf("issues =\n%v\nwant\n%v", got, want)
 	}
-	if got, want := projectKeys(decodeItems(t, out)), []string{"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("items = %v, want %v", got, want)
+}
+
+// An explicit empty --project is still an invalid project, not a request
+// for every project.
+func TestListWithAnEmptyProjectIsAnError(t *testing.T) {
+	code, out, errOut := runApp(t, acrossApp(t), "issue", "list", "--project", "", "--json")
+
+	if code == 0 || out != "" || !strings.Contains(errOut, "want <owner>/<number>") {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want the invalid project error", code, out, errOut)
 	}
 }
 

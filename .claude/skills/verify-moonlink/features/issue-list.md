@@ -1,6 +1,6 @@
 # Issue list
 
-`moonlink issue list --project <owner>/<n>` lists one project's issues, aggregated across all its repositories. `pr list` does the same for pull requests, and adds the project's related pull requests (those that close one of its issues, and the open ones in its project repositories, though they are not project items). Both default to the user's own items, take `--all` for everyone's, and print a stable JSON schema with `--json`. Without `--project`, both list across every project `project list` returns, in its order, each loaded as its own profile's user.
+`moonlink issue list --project <owner>/<n>` lists one project's issues, aggregated across all its repositories. `pr list` does the same for pull requests, and adds the project's related pull requests (those that close one of its issues, and the open ones in its project repositories, though they are not project items). Both default to the user's own items, take `--all` for everyone's, and print a stable JSON schema with `--json`. Without `--project`, both list across every project `project list` returns, in its order, each loaded as the profile that reaches it (a project two profiles reach is listed once per profile, as `project list` shows it).
 
 ## Sub-features
 
@@ -9,7 +9,6 @@
 - `issue-list-table` prints `KEY  TITLE  STATUS` rows, with control and bidi characters removed from titles and statuses and a tab shown as a space (see `tui-worst-case` in [tui.md](./tui.md)). `--json` keeps the text as received.
 - `pr-list-json` prints the same schema for pull requests, with `draft` and `reviewDecision` filled in, and `parent` and `subIssues` always `null`.
 - `pr-list-related` lists the related pull requests after the project's own, with `"inProject": false` and `"status": ""` (`-` in the table). Issues, and pull requests that are project items, have `"inProject": true`.
-
 - `list-across-json` prints, without `--project`, one flat array in the same item schema; each item's `project` tells the projects apart, and the items of one project equal what `--project` prints for it under the same `--all` setting.
 - `list-across-table` adds a leading `PROJECT` column to the table, only without `--project`.
 - `list-across-partial` prints a `Warning: ...` line on stderr for each owner that cannot be listed and each project that fails to load, still prints the rest on stdout, and exits `1`.

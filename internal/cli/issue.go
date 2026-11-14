@@ -22,7 +22,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Short: "List and manage a project's issues",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the project's issues assigned to you (or all with --all)"))
+	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
 	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newIssueAssignCmd(a), newIssueCommentCmd(a))
 	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
 	return cmd
@@ -143,7 +143,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			}
 			var boards []board.Board
 			var warnings []error
-			if ref != "" {
+			if cmd.Flags().Changed("project") {
 				b, err := board.Load(cmd.Context(), a, cfg, ref)
 				if err != nil {
 					return err
@@ -156,7 +156,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			if asJSON {
 				err = writeItemsJSON(cmd.OutOrStdout(), boards, q)
 			} else {
-				err = writeItemsTable(cmd.OutOrStdout(), boards, q, ref == "")
+				err = writeItemsTable(cmd.OutOrStdout(), boards, q, !cmd.Flags().Changed("project"))
 			}
 			if err != nil {
 				return err
@@ -177,18 +177,13 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 }
 
 // loadReachableBoards loads, one after another, the board of every project
-// project.Discover finds, in its order. errs holds the owners that could
-// not be listed, then the projects that failed to load.
+// project.Discover finds, in its order and as the profile that found it.
+// errs holds the owners that could not be listed, then the projects that
+// failed to load.
 func loadReachableBoards(ctx context.Context, a *app.App, cfg config.Config) (boards []board.Board, errs []error) {
 	found, errs := project.Discover(ctx, a, cfg)
-	seen := map[string]bool{} // an owner in two profiles is discovered twice
 	for _, d := range found {
-		ref := fmt.Sprintf("%s/%d", d.Owner, d.Number)
-		if seen[ref] {
-			continue
-		}
-		seen[ref] = true
-		b, err := board.Load(ctx, a, cfg, ref)
+		b, err := board.LoadAs(ctx, a, d.Profile, d.Owner, d.Number)
 		if err != nil {
 			errs = append(errs, err)
 			continue
