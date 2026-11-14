@@ -1,17 +1,21 @@
 // Package today builds the Today summary: the user's items across loaded
-// project boards, grouped into In progress, Up next, and Done since
-// yesterday. The CLI (`moonlink today`) and the TUI's Today tab both build
-// it here from the boards of a board.Snapshot (board.Refresh), in pin order.
+// project boards, grouped into In progress, Up next, and Done. The CLI
+// (`moonlink today`) and the TUI's Today tab both build it here from the
+// boards of a board.Snapshot (board.Refresh), in pin order.
 //
 // An open item goes to the group its project Status maps to (per-project
 // config overrides first, then the default names below); open items with an
-// unmapped Status are left out. Done since yesterday holds issues closed and
-// pull requests merged since the start of the previous local day, plus open
-// items whose Status maps to done and that were updated since then. Older
-// done items and closed, unmerged pull requests are left out.
+// unmapped Status, or none, are left out and counted in Summary.Unmapped.
+// The Done group holds issues closed and pull requests merged since the
+// start of the previous working day (Since), plus open items whose Status
+// maps to done and that were updated since then. Older done items and
+// closed, unmerged pull requests are left out.
 package today
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,13 +35,21 @@ var defaults = map[string]app.StatusGroup{
 var titles = map[app.StatusGroup]string{
 	app.GroupInProgress: "In progress",
 	app.GroupUpNext:     "Up next",
-	app.GroupDone:       "Done since yesterday",
 }
 
 // Summary is the Today view.
 type Summary struct {
-	Since  time.Time // start of the previous local day
-	Groups []Group   // always one per app.StatusGroups, in that order
+	Since    time.Time  // start of the previous working day (Since)
+	Groups   []Group    // always one per app.StatusGroups, in that order
+	Unmapped []Unmapped // open items left out for their Status, in board order, then by Status
+}
+
+// Unmapped counts the selected open items of one board whose Status maps to
+// no group. Status is "" for items with no Status.
+type Unmapped struct {
+	Board  board.Board
+	Status string
+	Count  int
 }
 
 // Group is one Today group.
@@ -57,10 +69,29 @@ type Row struct {
 	Marker string
 }
 
-// Since is the start of the day before now, in now's location.
+// Since is the start of the previous working day: the most recent day
+// before now's, in now's location, that is Monday to Friday. From Tuesday to
+// Friday that is yesterday; on Saturday, Sunday, and Monday it is Friday.
 func Since(now time.Time) time.Time {
 	y, m, d := now.Date()
-	return time.Date(y, m, d-1, 0, 0, 0, 0, now.Location())
+	for {
+		d--
+		day := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+		if wd := day.Weekday(); wd != time.Saturday && wd != time.Sunday {
+			return day
+		}
+	}
+}
+
+// doneTitle is the Done group's title for the cut since as of now: "Done
+// since yesterday" when the cut is yesterday's start, else "Done since
+// Friday".
+func doneTitle(now, since time.Time) string {
+	y, m, d := now.Date()
+	if since.Equal(time.Date(y, m, d-1, 0, 0, 0, 0, now.Location())) {
+		return "Done since yesterday"
+	}
+	return "Done since Friday"
 }
 
 // GroupOf is the group status maps to in project ref, or "" if none.
@@ -77,7 +108,11 @@ func Build(cfg config.Config, boards []board.Board, now time.Time, query func(bo
 	s := Summary{Since: Since(now)}
 	byID := map[app.StatusGroup]*Group{}
 	for _, id := range app.StatusGroups {
-		s.Groups = append(s.Groups, Group{ID: id, Title: titles[id]})
+		title := titles[id]
+		if id == app.GroupDone {
+			title = doneTitle(now, s.Since)
+		}
+		s.Groups = append(s.Groups, Group{ID: id, Title: title})
 	}
 	for i := range s.Groups {
 		byID[s.Groups[i].ID] = &s.Groups[i]
@@ -85,14 +120,51 @@ func Build(cfg config.Config, boards []board.Board, now time.Time, query func(bo
 	for _, b := range boards {
 		q := query(b)
 		q.Kind = ""
+		hidden := map[string]int{}
 		for _, it := range b.Select(q) {
-			g, marker := place(cfg, b, it, s.Since)
-			if g != "" {
+			g, marker, unmapped := place(cfg, b, it, s.Since)
+			switch {
+			case unmapped:
+				hidden[it.Status]++
+			case g != "":
 				byID[g].Rows = append(byID[g].Rows, Row{Board: b, Item: it, Marker: marker})
 			}
 		}
+		for _, status := range slices.Sorted(maps.Keys(hidden)) {
+			s.Unmapped = append(s.Unmapped, Unmapped{Board: b, Status: status, Count: hidden[status]})
+		}
 	}
 	return s
+}
+
+// Notice is the notice for the open items left out for an unmapped Status,
+// e.g. "3 items hidden: Status not mapped (Backlog 2, QA 1)", counting each
+// Status name across projects, by name with "no Status" last, or "" when
+// none.
+func (s Summary) Notice() string {
+	counts := map[string]int{}
+	total := 0
+	for _, u := range s.Unmapped {
+		counts[u.Status] += u.Count
+		total += u.Count
+	}
+	if total == 0 {
+		return ""
+	}
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		if name != "" {
+			parts = append(parts, fmt.Sprintf("%s %d", name, counts[name]))
+		}
+	}
+	if n := counts[""]; n > 0 {
+		parts = append(parts, fmt.Sprintf("no Status %d", n))
+	}
+	noun := "items"
+	if total == 1 {
+		noun = "item"
+	}
+	return fmt.Sprintf("%d %s hidden: Status not mapped (%s)", total, noun, strings.Join(parts, ", "))
 }
 
 // Count is the number of rows in all groups.
@@ -113,25 +185,30 @@ func (s Summary) Rows() []Row {
 	return rows
 }
 
-func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (app.StatusGroup, string) {
+// place is the group and marker of it, or "" when it is left out; unmapped
+// is true for an open item whose Status maps to no group.
+func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (g app.StatusGroup, marker string, unmapped bool) {
 	switch it.State {
 	case app.StateMerged:
 		if !it.MergedAt.Before(since) {
-			return app.GroupDone, "merged"
+			return app.GroupDone, "merged", false
 		}
-		return "", ""
+		return "", "", false
 	case app.StateClosed:
 		if it.Kind == app.KindIssue && !it.ClosedAt.Before(since) {
-			return app.GroupDone, "done"
+			return app.GroupDone, "done", false
 		}
-		return "", ""
+		return "", "", false
 	}
-	g := GroupOf(cfg, b.Ref(), it.Status)
+	g = GroupOf(cfg, b.Ref(), it.Status)
+	if g == "" {
+		return "", "", true
+	}
 	if g == app.GroupDone && it.UpdatedAt.Before(since) {
-		return "", ""
+		return "", "", false
 	}
 	if b.ReviewLabel(it) == app.ReviewRequested {
-		return g, app.ReviewRequested
+		return g, app.ReviewRequested, false
 	}
-	return g, it.Status
+	return g, it.Status, false
 }

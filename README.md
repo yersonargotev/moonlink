@@ -118,6 +118,8 @@ moonlink project repos <owner>/<number> [--json]
 
 Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A related pull request has no Status, so `pr list` lists it once, under the first project that selects it (and under one profile's copy of a project two profiles reach); a pull request that is an item of two projects is listed for each. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 
+`today` groups your open items in the pinned projects by Status into In progress and Up next, and puts what you finished since the previous working day under Done. The previous working day is the most recent Monday to Friday before today: yesterday from Tuesday to Friday, and Friday on Saturday, Sunday, and Monday. The group reads `Done since yesterday` when that is yesterday and `Done since Friday` otherwise; there is no holiday calendar. An open item whose Status maps to no group (or that has no Status) is left out, and the table ends with a notice that counts them, for example `3 items hidden: Status not mapped (Backlog 2, QA 1)`; the TUI's Today tab shows the same notice under its heading. Add a `status_mapping` entry to place them. `today --json` lists them in `unmapped`, as `{ "project", "status", "count" }` (`status` is `""` for no Status), and `[]` when none are hidden.
+
 `issue list` and `pr list` read only the projects your profiles reach, and `today` only the pinned ones. They leave out a project's draft issues, which have no repository and no item reference, and every issue or pull request that is in none of those projects, except the related pull requests `pr list` adds from a project's repositories. An empty list means nothing in those projects, not nothing on GitHub.
 
 `issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, `inProject` (`false` for a related pull request, which `pr list` includes), author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
@@ -168,5 +170,7 @@ status_mapping:            # optional: map custom Status names to Today groups
   your-org/12:
     Cooking: in_progress   # in_progress, up_next, or done
 ```
+
+Today maps these Status names without configuration, ignoring case: `In progress`, `In review`, and `Doing` to `in_progress`; `Todo`, `Ready`, `Up next`, and `Backlog-ready` to `up_next`; `Done` and `Closed` to `done`. `status_mapping` overrides them per project and accepts only those three groups. Today counts the open items whose Status still maps to none in its `Status not mapped` notice.
 
 A profile always reaches its own user's projects, so `organizations` lists only organizations. If two profiles list the same organization, the first one is used.

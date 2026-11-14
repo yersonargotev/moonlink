@@ -27,7 +27,8 @@ func (m Model) summary(q board.Query) today.Summary {
 // todayContent is the Today tab's list: each group under a
 // "<title> (<count>)" heading, one row per item (key, title, project,
 // marker). Pins without a board yet show Loading (with the spinner) while a refresh runs;
-// pins whose last refresh failed show their error.
+// pins whose last refresh failed show their error; open items hidden for an
+// unmapped Status show as one notice.
 func (m Model) todayContent(inner int) listContent {
 	s := m.summary(m.query())
 	all := m.query()
@@ -40,6 +41,9 @@ func (m Model) todayContent(inner int) listContent {
 	}
 	for _, err := range m.failures() {
 		lines = append(lines, ansi.Truncate("Error: "+m.text(err.Error()), inner, "…"))
+	}
+	if notice := s.Notice(); notice != "" {
+		lines = append(lines, muted.Render(ansi.Truncate(m.text(notice), inner, "…")))
 	}
 
 	if s.Count() == 0 && len(m.pins) > 0 && !(m.refreshing && len(m.snap.Boards) < len(m.pins)) {

@@ -34,7 +34,7 @@ status_mapping:
 func jan(day, hour int) time.Time { return time.Date(2026, time.January, day, hour, 0, 0, 0, time.UTC) }
 
 // todayBoards are acme/12 and alice/4 for alice. With the fake clock at
-// Monday 2026-01-05 09:00, "since yesterday" is Sunday 00:00.
+// Monday 2026-01-05 09:00, the cut is Friday 2026-01-02 00:00.
 func todayBoards() []app.Board {
 	mine := []string{"alice"}
 	opts := []app.StatusOption{{ID: "o1", Name: "Todo"}, {ID: "o2", Name: "In Progress"}, {ID: "o3", Name: "Done"}}
@@ -153,5 +153,31 @@ func TestTodayAAssignsAndCCommentsOnTheHighlightedRow(t *testing.T) {
 
 func TestTodayShowsAProjectThatFailedToLoadAndTheRest(t *testing.T) {
 	tm, _, _ := startToday(t, todayBoards()[:1], "Refresh failed")
+	quitAndGolden(t, tm)
+}
+
+// todayBoardsWithUnmapped are todayBoards plus, on acme/12, an open item of
+// alice's with an unmapped Status and one with no Status.
+func todayBoardsWithUnmapped() []app.Board {
+	boards := todayBoards()
+	boards[0].Items = append(boards[0].Items,
+		app.Item{ID: "PVTI_8", Kind: app.KindIssue, Repo: "acme/web", Number: 40, Title: "Someday", State: app.StateOpen,
+			Status: "Backlog", Assignees: []string{"alice"}},
+		app.Item{ID: "PVTI_9", Kind: app.KindIssue, Repo: "acme/web", Number: 41, Title: "Untriaged", State: app.StateOpen,
+			Assignees: []string{"alice"}},
+	)
+	return boards
+}
+
+func TestTodayTabNoticesItemsHiddenForAnUnmappedStatus(t *testing.T) {
+	tm, _, _ := startToday(t, todayBoardsWithUnmapped(), "Updated 09:00")
+	quitAndGolden(t, tm)
+}
+
+func TestTodayTabShowsTheNoticeWhenEveryGroupIsEmpty(t *testing.T) {
+	boards := todayBoardsWithUnmapped()
+	boards[0].Items = boards[0].Items[len(boards[0].Items)-2:]
+	boards[1].Items = nil
+	tm, _, _ := startToday(t, boards, "Updated 09:00")
 	quitAndGolden(t, tm)
 }

@@ -48,6 +48,10 @@ _Avoid_: Child task, subtask, nested issue
 How many of a parent issue's sub-issues are closed out of the total, counting sub-issues outside the project.
 _Avoid_: Completion, percent done
 
+**Previous working day**:
+The most recent Monday to Friday before today, local time: yesterday from Tuesday to Friday, Friday on Saturday, Sunday, and Monday. Today's Done group starts at its start; there is no holiday calendar.
+_Avoid_: Yesterday (it is only yesterday from Tuesday to Saturday), last business day
+
 **Pane**:
 One of the three regions of the TUI that can hold the focus: the sidebar, the list, or the detail.
 _Avoid_: Panel, window, view (when meaning a region)

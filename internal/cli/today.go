@@ -22,7 +22,7 @@ func newTodayCmd(a *app.App) *cobra.Command {
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "today",
-		Short: "Show your in-progress, up-next, and done-since-yesterday items across pinned projects",
+		Short: "Show your in-progress, up-next, and recently done items across pinned projects",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(a.System)
@@ -68,14 +68,25 @@ func writeTodayTable(w io.Writer, s today.Summary) error {
 			return err
 		}
 	}
+	if n := s.Notice(); n != "" {
+		fmt.Fprintf(w, "\n%s\n", n)
+	}
 	return nil
 }
 
-// todaySummary is the stable `today --json` schema: since, then the three
-// groups in order (in_progress, up_next, done), each always present.
+// todaySummary is the stable `today --json` schema: since, the three
+// groups in order (in_progress, up_next, done), each always present, and
+// the open items left out for an unmapped Status (always an array).
 type todaySummary struct {
-	Since  time.Time    `json:"since"`
-	Groups []todayGroup `json:"groups"`
+	Since    time.Time       `json:"since"`
+	Groups   []todayGroup    `json:"groups"`
+	Unmapped []todayUnmapped `json:"unmapped"`
+}
+
+type todayUnmapped struct {
+	Project string `json:"project"`
+	Status  string `json:"status"` // "" for items with no Status
+	Count   int    `json:"count"`
 }
 
 type todayGroup struct {
@@ -97,7 +108,10 @@ type todayItem struct {
 }
 
 func writeTodayJSON(w io.Writer, s today.Summary) error {
-	out := todaySummary{Since: s.Since, Groups: make([]todayGroup, 0, len(s.Groups))}
+	out := todaySummary{Since: s.Since, Groups: make([]todayGroup, 0, len(s.Groups)), Unmapped: make([]todayUnmapped, 0, len(s.Unmapped))}
+	for _, u := range s.Unmapped {
+		out.Unmapped = append(out.Unmapped, todayUnmapped{Project: u.Board.Ref(), Status: u.Status, Count: u.Count})
+	}
 	for _, g := range s.Groups {
 		items := make([]todayItem, 0, len(g.Rows))
 		for _, r := range g.Rows {
