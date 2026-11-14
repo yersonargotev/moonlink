@@ -22,7 +22,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Short: "List and manage a project's issues",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
+	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the open issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
 	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newIssueAssignCmd(a), newIssueCommentCmd(a))
 	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
 	return cmd
@@ -121,22 +121,28 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-// newItemListCmd is `<kind> list [--project <owner>/<n>] [--all] [--json]`,
-// shared by the issue and pull request commands. Without --project it lists
+// newItemListCmd is `<kind> list [--project <owner>/<n>] [--state
+// open|closed|all] [--all] [--json]`, shared by the issue and pull request
+// commands. It lists open items unless --state says otherwise. Without --project it lists
 // across every project `project list` returns: an owner that cannot be
 // listed and a project that fails to load are each a warning on stderr,
 // and the command exits 1 after printing the rest.
 func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
-	var ref string
+	var ref, state string
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: short,
 		Long: short + ".\n" +
+			"Only open ones are listed unless --state says closed (for pull requests, closed or merged) or all.\n" +
 			"Without --project, list across every project `moonlink project list` returns, each as its own profile's user.\n" +
 			"Owners that cannot be listed and projects that fail to load are reported on stderr and the exit status is 1.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			selected, err := parseState(state)
+			if err != nil {
+				return err
+			}
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
@@ -152,7 +158,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			} else {
 				boards, warnings = loadReachableBoards(cmd.Context(), a, cfg)
 			}
-			q := board.Query{Kind: kind, All: allScope(cmd, cfg, all)}
+			q := board.Query{Kind: kind, All: allScope(cmd, cfg, all), State: selected}
 			if asJSON {
 				err = writeItemsJSON(cmd.OutOrStdout(), boards, q)
 			} else {
@@ -166,8 +172,22 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>; omit it to list across every reachable project")
 	addAllFlag(cmd, &all)
+	cmd.Flags().StringVar(&state, "state", "open", "which items to list: open, closed (for pull requests, closed or merged), or all")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
 	return cmd
+}
+
+// parseState reads a --state value.
+func parseState(s string) (board.State, error) {
+	switch s {
+	case "open":
+		return board.StateOpen, nil
+	case "closed":
+		return board.StateClosed, nil
+	case "all":
+		return board.StateAny, nil
+	}
+	return "", fmt.Errorf("--state %q: want one of: open, closed, all", s)
 }
 
 // loadReachableBoards loads, one after another, the board of every project

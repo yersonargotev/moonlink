@@ -10,7 +10,7 @@ import (
 )
 
 func TestPRListJSONShowsPullRequestsAuthoredByOrAssignedToTheProfileUser(t *testing.T) {
-	got := itemListJSON(t, "pr", "list", "--project", "acme/12")
+	got := itemListJSON(t, "pr", "list", "--project", "acme/12", "--state", "all")
 
 	want := []listedItem{
 		{Key: "acme/web#21", Kind: "pull_request", Repo: "acme/web", Number: 21, Title: "Fix login redirect", State: "open",
@@ -29,7 +29,7 @@ func TestPRListJSONShowsPullRequestsAuthoredByOrAssignedToTheProfileUser(t *test
 }
 
 func TestPRListAllShowsEveryPullRequestInProjectOrder(t *testing.T) {
-	got := itemListJSON(t, "pr", "list", "--project", "acme/12", "--all")
+	got := itemListJSON(t, "pr", "list", "--project", "acme/12", "--all", "--state", "all")
 
 	var keys []string
 	for _, it := range got {
@@ -56,7 +56,7 @@ func TestPRListIncludesRelatedPullRequests(t *testing.T) {
 	}
 	list := func(args ...string) []listed {
 		t.Helper()
-		code, out, errOut := runApp(t, a, append(args, "--project", "acme/12", "--json")...)
+		code, out, errOut := runApp(t, a, append(args, "--project", "acme/12", "--state", "all", "--json")...)
 		if code != 0 {
 			t.Fatalf("exit code %d, stderr %q", code, errOut)
 		}
@@ -93,7 +93,7 @@ func TestItemListJSONHasAStableSchema(t *testing.T) {
 			gh.SetBoard("github.com", "tok-acme", roadmapBoard())
 			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-			code, out, errOut := runApp(t, a, cmd, "list", "--project", "acme/12", "--all", "--json")
+			code, out, errOut := runApp(t, a, cmd, "list", "--project", "acme/12", "--all", "--state", "all", "--json")
 
 			if code != 0 {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
@@ -116,7 +116,7 @@ func TestPRListTableShowsKeyTitleStateReviewStatus(t *testing.T) {
 	gh.SetBoard("github.com", "tok-acme", roadmapBoard())
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-	code, out, errOut := runApp(t, a, "pr", "list", "--project", "acme/12")
+	code, out, errOut := runApp(t, a, "pr", "list", "--project", "acme/12", "--state", "all")
 
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)

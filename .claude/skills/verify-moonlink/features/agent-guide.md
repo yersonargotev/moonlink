@@ -22,12 +22,13 @@ Preconditions:
 
 - **Show.** Run `scripts/moonlink-verify cli guide-show -- skill show`. Exit code `0`, `guide-show.stderr` is empty, and stdout starts with `# MoonLink agent guide` and has the headings `## Start here`, `## References`, `## Reads`, `## Writes`, and `## Errors`.
 - **Writes rule.** In `guide-show.stdout`, the `## Writes` section says `Run one only when the user explicitly asked for that change.` and lists `issue create`, `issue comment`, `issue assign`, `issue status`, `project link`, `project unlink`, `project pin`, `project unpin`, and `packages install`.
+- **State and which read.** In `guide-show.stdout`, the `## Reads` section says the lists print only open items, names `--state closed` and `--state all`, and says to use `today` for the daily view of the pinned projects and the lists for everything open in every reachable project.
 - **Help.** Run `scripts/moonlink-verify cli guide-help -- skill --help`. stdout lists `show` with `Print the agent guide`.
 - **Follow it.** Run the guide's own commands, with the sandbox project in place of `<owner>/<number>`:
   - `scripts/moonlink-verify cli guide-doctor -- doctor --json` prints JSON with one profile named `sandbox` (exit code `1` in the disposable HOME, see [doctor.md](./doctor.md)).
   - `scripts/moonlink-verify cli guide-projects -- project list --json` exits `0` and its JSON includes the sandbox project.
   - `scripts/moonlink-verify cli guide-issues -- issue list --project "$MOONLINK_VERIFY_PROJECT" --all --json` exits `0` and prints a JSON array of items, each with a `key` of the form `<owner>/<repo>#<number>`.
-  - `scripts/moonlink-verify cli guide-pending -- issue list --json` (no `--project`) prints a JSON array of the user's issues across the projects of `guide-projects.stdout`, each with its `project` (see **Across projects** in [issue-list.md](./issue-list.md)).
+  - `scripts/moonlink-verify cli guide-pending -- issue list --json` (no `--project`) prints a JSON array of the user's open issues across the projects of `guide-projects.stdout`, each with its `project` (see **Across projects** in [issue-list.md](./issue-list.md)).
   - `scripts/moonlink-verify cli guide-view -- issue view "$MOONLINK_VERIFY_ITEM" --json` exits `0` and prints JSON.
 - **Offline.** Run `scripts/moonlink-verify config clear`, then `scripts/moonlink-verify cli guide-no-config -- skill show`. Exit code `0`, and `cmp` reports `guide-no-config.stdout` identical to `guide-show.stdout`.
 

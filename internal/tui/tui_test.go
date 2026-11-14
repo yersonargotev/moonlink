@@ -387,7 +387,7 @@ func TestItemListJSONMatchesTheItemTabs(t *testing.T) {
 			gh.SetBoard("github.com", "tok-alice", roadmapBoard())
 			var out, errOut bytes.Buffer
 			code := cli.Run(context.Background(), fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)),
-				append([]string{tc.args[0], "list", "--project", "acme/12", "--json"}, tc.args[1:]...), strings.NewReader(""), &out, &errOut)
+				append([]string{tc.args[0], "list", "--project", "acme/12", "--state", "all", "--json"}, tc.args[1:]...), strings.NewReader(""), &out, &errOut)
 			if code != 0 {
 				t.Fatalf("%s list: exit %d, %s", tc.args[0], code, errOut.String())
 			}
