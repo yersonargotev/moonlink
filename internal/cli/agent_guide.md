@@ -27,7 +27,7 @@ Run these freely. Each takes `--json`; use it and parse the result.
 - `moonlink issue view <owner>/<repo>#<number> --json`: an issue's description and comments.
 - `moonlink pr view <owner>/<repo>#<number> --json`: a pull request's description, comments, and reviews.
 
-`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts.
+`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts. Each item of `issue list` and `pr list` names that profile in `profile`, as `project list --json` and `doctor --json` name it: the user of an item is that profile's account. A project two profiles reach is listed once per profile, and its two copies differ by `profile`.
 
 `issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project or an owner fails: each failure is a `Warning:` line on standard error and the exit status is 1. A profile whose token lacks a scope is one line, `Warning: profile <name>: token lacks the <scope> scope; run "moonlink doctor" for the fix`, and `moonlink doctor` prints the `gh` command that adds it.
 
