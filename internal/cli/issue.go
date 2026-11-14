@@ -135,6 +135,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 		Long: short + ".\n" +
 			"Only open ones are listed unless --state says closed (for pull requests, closed or merged) or all.\n" +
 			"Without --project, list across every project `moonlink project list` returns, each as its own profile's user.\n" +
+			"A related pull request, which has no Status, is listed once, under the first project that selects it.\n" +
 			"Owners that cannot be listed and projects that fail to load are reported on stderr and the exit status is 1.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -212,8 +213,35 @@ func parseState(s string) (board.State, error) {
 	return "", fmt.Errorf("--state %q: want one of: %s", s, stateNames())
 }
 
-// writeItemsTable prints the items q selects from each board, with a
-// leading PROJECT column when withProject.
+// listedRow is an item and the board it is listed under.
+type listedRow struct {
+	board board.Board
+	item  app.Item
+}
+
+// listRows is what q selects from each board, in board order. A related
+// pull request has no Status, so across boards it is listed once, under the
+// first board that selects it; an item of two projects is listed for each.
+func listRows(boards []board.Board, q board.Query) []listedRow {
+	var rows []listedRow
+	listedRelated := map[string]bool{} // host and item reference
+	for _, b := range boards {
+		for _, it := range b.Select(q) {
+			if !it.InProject() {
+				id := b.Profile.Host + " " + it.Key()
+				if listedRelated[id] {
+					continue
+				}
+				listedRelated[id] = true
+			}
+			rows = append(rows, listedRow{b, it})
+		}
+	}
+	return rows
+}
+
+// writeItemsTable prints listRows, with a leading PROJECT column when
+// withProject.
 func writeItemsTable(w io.Writer, boards []board.Board, q board.Query, withProject bool) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	if withProject {
@@ -224,16 +252,15 @@ func writeItemsTable(w io.Writer, boards []board.Board, q board.Query, withProje
 	} else {
 		fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
 	}
-	for _, b := range boards {
-		for _, it := range b.Select(q) {
-			if withProject {
-				fmt.Fprintf(tw, "%s\t", display.Clean(b.Ref()))
-			}
-			if q.Kind == app.KindPullRequest {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(b.ReviewLabel(it)), orDash(display.Clean(it.Status)))
-			} else {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
-			}
+	for _, r := range listRows(boards, q) {
+		b, it := r.board, r.item
+		if withProject {
+			fmt.Fprintf(tw, "%s\t", display.Clean(b.Ref()))
+		}
+		if q.Kind == app.KindPullRequest {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(b.ReviewLabel(it)), orDash(display.Clean(it.Status)))
+		} else {
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
 		}
 	}
 	return tw.Flush()
@@ -274,13 +301,11 @@ type listedProgress struct {
 	Total     int `json:"total"`
 }
 
-// writeItemsJSON prints the items q selects from each board as one array.
+// writeItemsJSON prints listRows as one array.
 func writeItemsJSON(w io.Writer, boards []board.Board, q board.Query) error {
 	list := []listedItem{}
-	for _, b := range boards {
-		for _, it := range b.Select(q) {
-			list = append(list, toListed(b, it))
-		}
+	for _, r := range listRows(boards, q) {
+		list = append(list, toListed(r.board, r.item))
 	}
 	return writeJSON(w, list)
 }

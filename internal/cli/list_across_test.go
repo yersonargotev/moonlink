@@ -87,7 +87,8 @@ func TestListWithoutProjectCoversEveryReachableProject(t *testing.T) {
 }
 
 // What the cross-project form prints for a project is what --project
-// prints for it, whole items included.
+// prints for it, whole items included, when no two projects share a
+// related pull request.
 func TestListWithoutProjectMatchesEachProjectsOwnList(t *testing.T) {
 	a := acrossApp(t)
 	for _, kind := range []string{"issue", "pr"} {
@@ -259,5 +260,58 @@ func TestProjectStaysRequiredOutsideTheListCommands(t *testing.T) {
 		if code, _, errOut := runApp(t, a, args...); code == 0 || !strings.Contains(errOut, `required flag(s) "project" not set`) {
 			t.Errorf("%v: exit %d, stderr %q; want the required-flag error", args, code, errOut)
 		}
+	}
+}
+
+// sharedRepoMachine is acrossMachine with acme/3 also showing the
+// repository acme/web: acme/web#40 is a related pull request of both acme/3
+// and acme/12, and acme/web#21 is an item of both, with its own Status in
+// each.
+func sharedRepoMachine(t *testing.T) (*fake.System, *fake.GitHub) {
+	t.Helper()
+	sys, gh := acrossMachine(t)
+	shared := platformBoard()
+	roadmap := fake.RelatedPullsBoard("alice-acme")
+	pr21 := roadmap.Items[2]
+	pr21.ID, pr21.Status = "PVTI_33", "Review"
+	shared.Items = append(shared.Items, pr21)
+	shared.Related = roadmap.Related[:1]
+	gh.SetBoard("github.com", "tok-acme", shared)
+	return sys, gh
+}
+
+// Without --project, a related pull request lists once, under the first
+// project that selects it; one that is an item of two projects lists once
+// for each, and --project lists every related pull request as before.
+func TestListWithoutProjectListsARelatedPullRequestOnce(t *testing.T) {
+	sys, gh := sharedRepoMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	want := []string{"acme/3 acme/infra#2", "acme/3 acme/web#21", "acme/3 acme/web#40",
+		"acme/12 acme/web#21", "acme/12 acme/web#22", "acme/12 acme/web#23"}
+	if got := projectKeys(itemsJSON(t, a, "pr", "list", "--all")); !reflect.DeepEqual(got, want) {
+		t.Errorf("pr list --all =\n%v\nwant\n%v", got, want)
+	}
+	for ref, want := range map[string][]string{
+		"acme/3":  {"acme/3 acme/infra#2", "acme/3 acme/web#21", "acme/3 acme/web#40"},
+		"acme/12": {"acme/12 acme/web#21", "acme/12 acme/web#22", "acme/12 acme/web#23", "acme/12 acme/web#40"},
+	} {
+		if got := projectKeys(itemsJSON(t, a, "pr", "list", "--all", "--project", ref)); !reflect.DeepEqual(got, want) {
+			t.Errorf("pr list --all --project %s =\n%v\nwant\n%v", ref, got, want)
+		}
+	}
+
+	code, out, errOut := runApp(t, a, "pr", "list")
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	wantTable := "PROJECT  KEY           TITLE               STATE  REVIEW  STATUS\n" +
+		"acme/3   acme/infra#2  Pin runner image    open   -       -\n" +
+		"acme/3   acme/web#21   Fix login redirect  open   -       Review\n" +
+		"acme/3   acme/web#40   Fix login cookie    open   review  -\n" +
+		"acme/12  acme/web#21   Fix login redirect  open   -       -\n" +
+		"acme/12  acme/web#22   Dark mode toggle    draft  -       In Progress\n"
+	if out != wantTable {
+		t.Errorf("pr list =\n%s\nwant\n%s", out, wantTable)
 	}
 }
