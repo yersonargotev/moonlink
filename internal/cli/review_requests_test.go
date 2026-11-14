@@ -46,7 +46,7 @@ func rawItems(t *testing.T, a *app.App, args ...string) []map[string]any {
 func TestPRListMineIncludesPullRequestsWithAReviewRequestForTheUser(t *testing.T) {
 	got := map[string]any{}
 	var keys []string
-	for _, it := range rawItems(t, reviewApp(t), "pr", "list", "--project", "acme/12") {
+	for _, it := range rawItems(t, reviewApp(t), "pr", "list", "--project", "acme/12", "--state", "all") {
 		keys = append(keys, it["key"].(string))
 		got[it["key"].(string)] = it["reviewRequests"]
 	}
@@ -68,8 +68,8 @@ func TestPRListMineIncludesPullRequestsWithAReviewRequestForTheUser(t *testing.T
 // null. `issue status --json` and `issue create --json` share the schema.
 func TestReviewRequestsIsAlwaysPresentInTheItemSchema(t *testing.T) {
 	for _, args := range [][]string{
-		{"issue", "list", "--project", "acme/12", "--all"},
-		{"pr", "list", "--project", "acme/12", "--all"},
+		{"issue", "list", "--project", "acme/12", "--all", "--state", "all"},
+		{"pr", "list", "--project", "acme/12", "--all", "--state", "all"},
 		{"issue", "status", "acme/web#18", "Done", "--project", "acme/12"},
 		{"issue", "create", "--project", "acme/12", "--repo", "acme/web", "--title", "Audit sessions"},
 	} {
@@ -93,7 +93,7 @@ func TestReviewRequestsIsAlwaysPresentInTheItemSchema(t *testing.T) {
 // profile's user, and the review decision otherwise; reviewDecision in
 // JSON is unchanged.
 func TestPRListTableMarksReviewRequestsForTheUser(t *testing.T) {
-	code, out, errOut := runApp(t, reviewApp(t), "pr", "list", "--project", "acme/12", "--all")
+	code, out, errOut := runApp(t, reviewApp(t), "pr", "list", "--project", "acme/12", "--all", "--state", "all")
 
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)
@@ -110,7 +110,7 @@ func TestPRListTableMarksReviewRequestsForTheUser(t *testing.T) {
 	if !reflect.DeepEqual(review, want) {
 		t.Errorf("REVIEW column = %v, want %v\n%s", review, want, out)
 	}
-	for _, it := range rawItems(t, reviewApp(t), "pr", "list", "--project", "acme/12") {
+	for _, it := range rawItems(t, reviewApp(t), "pr", "list", "--project", "acme/12", "--state", "all") {
 		if it["key"] == "acme/web#50" && it["reviewDecision"] != "REVIEW_REQUIRED" {
 			t.Errorf("acme/web#50 reviewDecision = %v, want REVIEW_REQUIRED", it["reviewDecision"])
 		}

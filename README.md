@@ -102,8 +102,8 @@ Every view has a scriptable command. The list commands accept `--json`.
 
 ```sh
 moonlink today [--all] [--json]
-moonlink issue list [--project <owner>/<number>] [--all] [--json]
-moonlink pr list [--project <owner>/<number>] [--all] [--json]
+moonlink issue list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
+moonlink pr list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."]
 moonlink issue status <owner>/<repo>#<number> <status>
 moonlink issue assign <owner>/<repo>#<number>
@@ -114,12 +114,15 @@ moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
 
+`issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
+
 Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 
 `issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, `inProject` (`false` for a related pull request, which `pr list` includes), author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
 
 - `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
+- `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is that profile's account. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
 - `reviewRequests`: the logins of the users whose review is requested on a pull request; `[]` for issues and for pull requests with none. Requests made to teams are left out.
 
 The CLI uses the same `mine` scope as the TUI. In the `pr list` table, the `REVIEW` column reads `requested` when a review request is for you, and the review decision otherwise; in `today`, such an open pull request has the marker `requested` in place of its Status.
