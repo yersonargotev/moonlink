@@ -363,7 +363,7 @@ func (g *GitHub) FailBoard(host, token, owner string, number int, err error) {
 
 // Board serves the scripted board, without its related pull requests when
 // related is app.WithoutRelated.
-func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int, related app.Related) (app.Board, error) {
+func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int, related app.RelatedPulls) (app.Board, error) {
 	g.mu.Lock()
 	g.calls++
 	if related {

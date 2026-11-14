@@ -374,7 +374,7 @@ type boardContent struct {
 // Board pages through the project's items, then, when related, adds the
 // related pull requests (see relatedPulls). Project fields repeat on every
 // page; the first page's are kept.
-func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int, related app.Related) (app.Board, error) {
+func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int, related app.RelatedPulls) (app.Board, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
 		return app.Board{}, err

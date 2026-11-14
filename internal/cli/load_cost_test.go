@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,5 +88,31 @@ func TestOnlyPRListReadsRelatedPullRequests(t *testing.T) {
 		if got := gh.RelatedReads(); got != tc.want {
 			t.Errorf("%v read the related pull requests of %d boards, want %d", tc.args, got, tc.want)
 		}
+	}
+}
+
+// A token lookup that fails is not retried for the profile's other pinned
+// projects. They fail with the same text, which is one warning, as before.
+func TestTodayDoesNotRetryAFailedTokenLookup(t *testing.T) {
+	sys, gh := acrossMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", todayConfig(`  - owner: acme
+    number: 3
+    title: Platform
+`))
+	sys.Respond("gh auth token -u alice-acme --hostname github.com", fake.Response{Err: errors.New("no oauth token found for alice-acme")})
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	code, _, errOut := runApp(t, a, "today")
+
+	wantErr := "Warning: no oauth token found for alice-acme\n"
+	if code != 1 || errOut != wantErr {
+		t.Errorf("exit code %d, stderr %q, want 1 and %q", code, errOut, wantErr)
+	}
+	want := []string{
+		"gh auth token -u alice-acme --hostname github.com",
+		"gh auth token -u alice --hostname github.com",
+	}
+	if got := tokenLookups(sys); !reflect.DeepEqual(got, want) {
+		t.Errorf("today token lookups =\n%v\nwant\n%v", got, want)
 	}
 }

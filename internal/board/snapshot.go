@@ -6,7 +6,6 @@ import (
 
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/gh"
 )
 
 // Snapshot is the last fetched board of every pinned project. The TUI
@@ -32,7 +31,7 @@ func (s Snapshot) Board(ref string) (Board, bool) {
 // keyed by the pin's ref; failed is nil when every project loaded. One
 // refresh asks gh for a profile's token once.
 func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot) (s Snapshot, failed map[string]error) {
-	loader := Loader{App: a, Auths: gh.NewAuths(a.System), Related: app.WithRelated}
+	loader := NewLoader(a, app.WithRelated)
 	for _, p := range cfg.Pinned {
 		b, err := loader.Load(ctx, cfg, p.Ref())
 		if err != nil {

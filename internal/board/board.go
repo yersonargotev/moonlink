@@ -36,16 +36,22 @@ func (b Board) Ref() string { return fmt.Sprintf("%s/%d", b.Project.Owner, b.Pro
 // requests, as the profile whose owners include its owner, using that
 // profile's own gh token.
 func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board, error) {
-	return Loader{App: a, Auths: gh.NewAuths(a.System), Related: app.WithRelated}.Load(ctx, cfg, ref)
+	return NewLoader(a, app.WithRelated).Load(ctx, cfg, ref)
 }
 
 // Loader loads the boards of one command or one refresh. Every board it
-// loads takes its profile's identity from Auths, so gh is asked for a
+// loads shares the loader's token lookups, so gh is asked for a
 // profile's token once however many of the profile's projects are loaded.
 type Loader struct {
-	App     *app.App
-	Auths   *gh.Auths
-	Related app.Related // whether the boards carry their related pull requests
+	app     *app.App
+	auths   *gh.Auths
+	related app.RelatedPulls
+}
+
+// NewLoader returns a Loader that has looked up no token yet. related says
+// whether its boards carry their related pull requests.
+func NewLoader(a *app.App, related app.RelatedPulls) Loader {
+	return Loader{app: a, auths: gh.NewAuths(a.System), related: related}
 }
 
 // Load fetches project ref ("<owner>/<number>") as the profile whose owners
@@ -55,17 +61,32 @@ func (l Loader) Load(ctx context.Context, cfg config.Config, ref string) (Board,
 	if err != nil {
 		return Board{}, err
 	}
-	prof, auth, err := l.Auths.AuthFor(ctx, cfg, owner)
+	prof, auth, err := l.auths.AuthFor(ctx, cfg, owner)
 	if err != nil {
 		return Board{}, err
 	}
 	return l.load(ctx, prof, auth, owner, number)
 }
 
-// LoadAs loads the project owner/number as prof, whichever profile the
-// config would pick for owner.
-func (l Loader) LoadAs(ctx context.Context, prof config.Profile, owner string, number int) (Board, error) {
-	auth, err := l.Auths.Auth(ctx, prof)
+// LoadReachable loads, one after another, the board of every project
+// project.Discover finds, in its order and as the profile that found it,
+// whichever profile the config would pick for its owner. errs holds the
+// owners that could not be listed, then the projects that failed to load.
+func (l Loader) LoadReachable(ctx context.Context, cfg config.Config) (boards []Board, errs []error) {
+	found, errs := project.Discover(ctx, l.app, l.auths, cfg)
+	for _, d := range found {
+		b, err := l.loadAs(ctx, d.Profile, d.Owner, d.Number)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		boards = append(boards, b)
+	}
+	return boards, errs
+}
+
+func (l Loader) loadAs(ctx context.Context, prof config.Profile, owner string, number int) (Board, error) {
+	auth, err := l.auths.Auth(ctx, prof)
 	if err != nil {
 		return Board{}, fmt.Errorf("load %s/%d (profile %s): %w", owner, number, prof.Name, err)
 	}
@@ -73,7 +94,7 @@ func (l Loader) LoadAs(ctx context.Context, prof config.Profile, owner string, n
 }
 
 func (l Loader) load(ctx context.Context, prof config.Profile, auth app.Auth, owner string, number int) (Board, error) {
-	b, err := l.App.GitHub.Board(ctx, auth, owner, number, l.Related)
+	b, err := l.app.GitHub.Board(ctx, auth, owner, number, l.related)
 	if pe, ok := project.ScopeFailure(prof.Name, err); ok {
 		return Board{}, pe
 	}

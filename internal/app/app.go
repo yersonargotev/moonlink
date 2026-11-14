@@ -57,7 +57,7 @@ type GitHub interface {
 	// issues and redacted items are left out. With WithRelated it also
 	// reads the related pull requests (Board.Related), which costs further
 	// requests; with WithoutRelated it leaves them empty.
-	Board(ctx context.Context, auth Auth, owner string, number int, related Related) (Board, error)
+	Board(ctx context.Context, auth Auth, owner string, number int, related RelatedPulls) (Board, error)
 	// Issue fetches issue repo#number ("<owner>/<name>") with the same
 	// fields as a Board item. Project fields (ID, Status) are left empty.
 	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
@@ -282,12 +282,12 @@ type StatusChange struct {
 	OptionID  string
 }
 
-// Related says whether GitHub.Board reads the related pull requests.
-type Related bool
+// RelatedPulls says whether GitHub.Board reads the related pull requests.
+type RelatedPulls bool
 
 const (
-	WithRelated    Related = true
-	WithoutRelated Related = false
+	WithRelated    RelatedPulls = true
+	WithoutRelated RelatedPulls = false
 )
 
 // Board is a project with its Status field and its items: everything the
