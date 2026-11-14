@@ -250,3 +250,24 @@ func TestInvalidStatusMappingGroupIsAConfigError(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 }
+
+func TestTodayWarnsOncePerProfileAboutAMissingScope(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", todayConfig("  - owner: alice\n    number: 4\n    title: Reading list\n"))
+	gh.SetBoard("github.com", "tok-acme", todayBoard())
+	gh.FailBoard("github.com", "tok-alice", "alice-labs", 1, missingProjectScope())
+	gh.FailBoard("github.com", "tok-alice", "alice", 4, missingProjectScope())
+
+	code, out, errOut := runApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)), "today", "--json")
+
+	if code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	if want := "Warning: profile personal: token lacks the read:project scope; run \"moonlink doctor\" for the fix\n"; errOut != want {
+		t.Errorf("stderr =\n%s\nwant\n%s", errOut, want)
+	}
+	var got todayJSON
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.Groups[0].Count != 2 {
+		t.Fatalf("stdout = %s (%v), want acme/12's items", out, err)
+	}
+}

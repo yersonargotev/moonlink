@@ -486,6 +486,20 @@ type Auth struct {
 	Token string
 }
 
+// ScopeError is a GitHub request refused because Auth's token lacks an
+// OAuth scope. It replaces GitHub's own text, which repeats one long
+// sentence per requested field; Err keeps that original error.
+type ScopeError struct {
+	Scope string // the scope GitHub asks for, e.g. "read:project"
+	Err   error
+}
+
+func (e *ScopeError) Error() string {
+	return fmt.Sprintf("token lacks the %s scope; run \"moonlink doctor\" for the fix", e.Scope)
+}
+
+func (e *ScopeError) Unwrap() error { return e.Err }
+
 // OrgAccess is the outcome of GitHub.OrgAccess.
 type OrgAccess string
 

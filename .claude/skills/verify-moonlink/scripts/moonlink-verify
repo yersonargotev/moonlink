@@ -38,6 +38,8 @@ Usage: moonlink-verify <command> [args]
                                 run bare apm there, without MoonLink's tokens, as the control; same evidence files
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
+  config noscope <user>         add a profile "noscope" for user, a gh login whose token lacks the project
+                                scope, and pin <user>/1 and <user>/2 (the missing-scope warning; read-only)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
 Environment:
@@ -441,7 +443,18 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       grep '^    organizations:' "$V_CONFIG"
       ;;
-    *) die "usage: config clear|org <owner>" ;;
+    noscope)
+      local user="${2:-}"
+      [[ "$user" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "usage: config noscope <user>"
+      [[ -f "$V_CONFIG" ]] && grep -q '^pinned:$' "$V_CONFIG" || die "no config with pins at $V_CONFIG"
+      grep -q '^  - name: noscope$' "$V_CONFIG" && die "the config already has a noscope profile"
+      awk -v u="$user" -v h="$V_HOST" '/^pinned:$/ { print "  - name: noscope"; print "    host: " h; print "    user: " u } { print }' \
+        "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      printf '  - owner: %s\n    number: 1\n    title: "No scope 1"\n  - owner: %s\n    number: 2\n    title: "No scope 2"\n' "$user" "$user" >>"$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      cat "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|org <owner>|noscope <user>" ;;
   esac
 }
 

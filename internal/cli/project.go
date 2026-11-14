@@ -199,15 +199,27 @@ func newProjectListCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, e := range errs {
-				fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", e)
-			}
-			if len(errs) > 0 {
-				return exitCode(1)
-			}
-			return nil
+			return warn(cmd, errs)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print projects as JSON")
 	return cmd
+}
+
+// warn prints each of errs as a warning on stderr and, when there are any,
+// returns exit status 1. Errors with the same text print once: every
+// project of a profile whose token lacks a scope fails with the same
+// project.ProfileError.
+func warn(cmd *cobra.Command, errs []error) error {
+	seen := map[string]bool{}
+	for _, e := range errs {
+		if msg := e.Error(); !seen[msg] {
+			seen[msg] = true
+			fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", msg)
+		}
+	}
+	if len(errs) > 0 {
+		return exitCode(1)
+	}
+	return nil
 }

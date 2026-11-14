@@ -250,7 +250,7 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 // by the review that opened them (their first comment's), each review's in
 // the order they were opened. A review thread whose first comment is in a pending
 // review is in no submitted review, so in no entry.
-func reviewThreads(ctx context.Context, gql *api.GraphQLClient, id string, first gqlPage[gqlReviewThread]) (map[string][]app.ReviewThread, error) {
+func reviewThreads(ctx context.Context, gql *graphQLClient, id string, first gqlPage[gqlReviewThread]) (map[string][]app.ReviewThread, error) {
 	all, err := restOf(ctx, gql, conversationReviewThreadsQuery, id, "reviewThreads", first)
 	if err != nil {
 		return nil, err
@@ -276,7 +276,7 @@ func reviewThreads(ctx context.Context, gql *api.GraphQLClient, id string, first
 // restOf follows first, the first page of node id's connection field, to
 // its last page with query (taking $id and $after, and selecting field on
 // the node) and returns every node of every page.
-func restOf[T any](ctx context.Context, gql *api.GraphQLClient, query, id, field string, first gqlPage[T]) ([]T, error) {
+func restOf[T any](ctx context.Context, gql *graphQLClient, query, id, field string, first gqlPage[T]) ([]T, error) {
 	out, page := first.Nodes, first
 	for page.PageInfo.HasNextPage {
 		var resp struct {

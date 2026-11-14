@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -37,18 +38,59 @@ func New(opts ...Option) *Client {
 	return c
 }
 
-func (c *Client) graphQL(auth app.Auth) (*api.GraphQLClient, error) {
-	return api.NewGraphQLClient(api.ClientOptions{
+func (c *Client) graphQL(auth app.Auth) (*graphQLClient, error) {
+	gql, err := api.NewGraphQLClient(api.ClientOptions{
 		Host:      auth.Host,
 		AuthToken: auth.Token,
 		Timeout:   30 * time.Second,
 		Transport: c.transport,
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &graphQLClient{gql}, nil
+}
+
+// graphQLClient is go-gh's client with missing-scope failures reported as
+// an app.ScopeError.
+type graphQLClient struct{ raw *api.GraphQLClient }
+
+func (g *graphQLClient) DoWithContext(ctx context.Context, query string, variables map[string]any, response any) error {
+	return scopeError(g.raw.DoWithContext(ctx, query, variables, response))
+}
+
+// requiredScopes matches the scopes in GitHub's INSUFFICIENT_SCOPES message:
+// "The 'id' field requires one of the following scopes: ['read:project'], but ...".
+var requiredScopes = regexp.MustCompile(`requires one of the following scopes: \[([^\]]+)\]`)
+
+// scopeError returns err as an app.ScopeError when every GraphQL error in
+// it is the same missing scope (GitHub sends one per requested field), and
+// err itself otherwise.
+func scopeError(err error) error {
+	var gqlErr *api.GraphQLError
+	if !errors.As(err, &gqlErr) || len(gqlErr.Errors) == 0 {
+		return err
+	}
+	var list string // "'read:project'", or "'a', 'b'" when either scope would do
+	for i, e := range gqlErr.Errors {
+		m := requiredScopes.FindStringSubmatch(e.Message)
+		if e.Type != "INSUFFICIENT_SCOPES" || m == nil {
+			return err
+		}
+		if i > 0 && m[1] != list {
+			return err
+		}
+		list = m[1]
+	}
+	scopes := strings.Split(strings.ReplaceAll(list, "'", ""), ", ")
+	return &app.ScopeError{Scope: strings.Join(scopes, " or "), Err: err}
 }
 
 const orgAccessQuery = `query($org: String!) { organization(login: $org) { projectsV2(first: 1) { totalCount } } }`
 
-// OrgAccess reads the org's Projects, which SAML enforcement protects.
+// OrgAccess reads the org's Projects, which SAML enforcement protects. It
+// asks go-gh's client itself: doctor prints its error, and an
+// app.ScopeError would send the reader of `moonlink doctor` to doctor.
 func (c *Client) OrgAccess(ctx context.Context, auth app.Auth, org string) (app.OrgAccess, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
@@ -59,7 +101,7 @@ func (c *Client) OrgAccess(ctx context.Context, auth app.Auth, org string) (app.
 			ProjectsV2 struct{ TotalCount int }
 		}
 	}
-	err = gql.DoWithContext(ctx, orgAccessQuery, map[string]any{"org": org}, &resp)
+	err = gql.raw.DoWithContext(ctx, orgAccessQuery, map[string]any{"org": org}, &resp)
 	var gqlErr *api.GraphQLError
 	var httpErr *api.HTTPError
 	switch {
@@ -421,7 +463,7 @@ const (
 // openPulls reads the open pull requests of the repositories of items, the
 // most recently updated openPullsPerRepo of each. A repository the token
 // cannot read contributes none.
-func (c *Client) openPulls(ctx context.Context, gql *api.GraphQLClient, items []app.Item) ([]app.Item, error) {
+func (c *Client) openPulls(ctx context.Context, gql *graphQLClient, items []app.Item) ([]app.Item, error) {
 	var repos []string
 	for _, it := range items {
 		if !slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, it.Repo) }) {

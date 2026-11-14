@@ -108,6 +108,7 @@ type GitHub struct {
 	projects  map[orgKey][]app.Project
 	errs      map[orgKey]error
 	boards    map[boardKey]app.Board
+	boardErrs map[boardKey]error
 	mutations []string
 	boardHold chan struct{} // while non-nil, Board waits for it to close
 	calls     int           // Board calls so far
@@ -271,6 +272,7 @@ func NewGitHub() *GitHub {
 		projects:  map[orgKey][]app.Project{},
 		errs:      map[orgKey]error{},
 		boards:    map[boardKey]app.Board{},
+		boardErrs: map[boardKey]error{},
 		issues:    map[string]createdIssue{},
 		numbers:   map[string]int{},
 		failures:  map[string]error{},
@@ -343,6 +345,13 @@ func (g *GitHub) SetBoard(host, token string, b app.Board) {
 	g.boards[boardKey{host, token, b.Project.Owner, b.Project.Number}] = b
 }
 
+// FailBoard makes Board for owner/number, as seen by token on host, return err.
+func (g *GitHub) FailBoard(host, token, owner string, number int, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.boardErrs[boardKey{host, token, owner, number}] = err
+}
+
 func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
 	g.mu.Lock()
 	g.calls++
@@ -353,6 +362,9 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if err, ok := g.boardErrs[boardKey{auth.Host, auth.Token, owner, number}]; ok {
+		return app.Board{}, err
+	}
 	b, ok := g.boards[boardKey{auth.Host, auth.Token, owner, number}]
 	if !ok {
 		return app.Board{}, fmt.Errorf("fake: project %s/%d not found on %s for this token", owner, number, auth.Host)

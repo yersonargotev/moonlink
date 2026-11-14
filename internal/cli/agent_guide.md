@@ -29,7 +29,7 @@ Run these freely. Each takes `--json`; use it and parse the result.
 
 `today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts.
 
-`issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project or an owner fails: each failure is a `Warning:` line on standard error and the exit status is 1.
+`issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project or an owner fails: each failure is a `Warning:` line on standard error and the exit status is 1. A profile whose token lacks a scope is one line, `Warning: profile <name>: token lacks the <scope> scope; run "moonlink doctor" for the fix`, and `moonlink doctor` prints the `gh` command that adds it.
 
 ## Writes
 
