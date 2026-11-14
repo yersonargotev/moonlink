@@ -33,6 +33,8 @@ Run these freely. Each takes `--json`; use it and parse the result.
 
 Use `today` for the daily view: only the pinned projects, grouped by Status, with what was finished since yesterday. Use `issue list` and `pr list` for everything open, in every reachable project, pinned or not.
 
+`today`, `issue list`, and `pr list` leave out two kinds of work. A project's draft issues are never listed: they have no repository and no item reference. Issues and pull requests that are in no project the user's profiles reach are not listed either (`today` reads only the pinned ones); the one exception is the related pull requests of `pr list`, which come from a project's repositories. So an empty list means nothing in those projects, not nothing on GitHub; when you say the user has nothing to do, say it is nothing in their projects.
+
 The user's own items are the issues assigned to them, the pull requests they wrote, and the open pull requests with a review request for them: someone asked that user, by name, for a review they have not submitted yet. A request made to a team does not count. Each listed item has `reviewRequests`, the logins whose review is requested (`[]` for issues). In `today --json`, an open pull request with a review request for the user has the `marker` `requested`.
 
 `issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project or an owner fails: each failure is a `Warning:` line on standard error and the exit status is 1. A profile whose token lacks a scope is one line, `Warning: profile <name>: token lacks the <scope> scope; run "moonlink doctor" for the fix`, and `moonlink doctor` prints the `gh` command that adds it.

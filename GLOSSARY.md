@@ -24,6 +24,10 @@ _Avoid_: Reviewer (that is anyone who reviewed), pending review
 An issue or pull request in a project.
 _Avoid_: Card, ticket, task
 
+**Draft issue**:
+A project entry that has only a title and a body and belongs to no repository, so it has no item reference. It is not an item, and MoonLink does not show it.
+_Avoid_: Draft (alone: a draft pull request is a different thing), note, card
+
 **Related pull request**:
 A pull request that is not an item of a project but closes one of its issues or is open in one of its project repositories; the PRs views list it after the project's own, without a project Status.
 _Avoid_: Linked PR (that is only the closing kind), external PR

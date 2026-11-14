@@ -118,6 +118,8 @@ moonlink project repos <owner>/<number> [--json]
 
 Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A related pull request has no Status, so `pr list` lists it once, under the first project that selects it (and under one profile's copy of a project two profiles reach); a pull request that is an item of two projects is listed for each. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 
+`issue list` and `pr list` read only the projects your profiles reach, and `today` only the pinned ones. They leave out a project's draft issues, which have no repository and no item reference, and every issue or pull request that is in none of those projects, except the related pull requests `pr list` adds from a project's repositories. An empty list means nothing in those projects, not nothing on GitHub.
+
 `issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, `inProject` (`false` for a related pull request, which `pr list` includes), author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
 
 - `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
