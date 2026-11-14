@@ -1,7 +1,6 @@
 package cli_test
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,20 +25,6 @@ func (p profiledItem) profile(t *testing.T) string {
 	return *p.Profile
 }
 
-// profiledItems runs args plus --json on a and decodes the listed items.
-func profiledItems(t *testing.T, a *app.App, args ...string) []profiledItem {
-	t.Helper()
-	code, out, errOut := runApp(t, a, append(args, "--json")...)
-	if code != 0 {
-		t.Fatalf("%v: exit code %d, stderr %q", args, code, errOut)
-	}
-	var got []profiledItem
-	if err := json.Unmarshal([]byte(out), &got); err != nil {
-		t.Fatalf("stdout is not a JSON array: %v\n%s", err, out)
-	}
-	return got
-}
-
 func TestListWithProjectNamesTheProfileOfEachItem(t *testing.T) {
 	a := acrossApp(t)
 	for _, tc := range []struct{ kind, ref, want string }{
@@ -47,7 +32,7 @@ func TestListWithProjectNamesTheProfileOfEachItem(t *testing.T) {
 		{"pr", "acme/12", "work"}, // project items and related pull requests
 		{"issue", "alice-labs/1", "personal"},
 	} {
-		items := profiledItems(t, a, tc.kind, "list", "--all", "--project", tc.ref)
+		items := itemsJSONAs[profiledItem](t, a, tc.kind, "list", "--all", "--project", tc.ref)
 		if len(items) == 0 {
 			t.Fatalf("%s list --project %s printed no items", tc.kind, tc.ref)
 		}
@@ -66,7 +51,7 @@ func TestListWithoutProjectNamesTheProfileOfEachItem(t *testing.T) {
 	want := map[string]string{"alice-labs/1": "personal", "acme/3": "work", "acme/12": "work"}
 	for _, kind := range []string{"issue", "pr"} {
 		seen := map[string]bool{}
-		for _, it := range profiledItems(t, a, kind, "list", "--all") {
+		for _, it := range itemsJSONAs[profiledItem](t, a, kind, "list", "--all") {
 			seen[it.Project] = true
 			if got := it.profile(t); got != want[it.Project] {
 				t.Errorf("%s list: %s in %s has profile %q, want %q", kind, it.Key, it.Project, got, want[it.Project])
@@ -92,7 +77,7 @@ func TestListWithoutProjectTellsTheCopiesOfASharedProjectApartByProfile(t *testi
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
 	got := []string{}
-	for _, it := range profiledItems(t, a, "issue", "list", "--all") {
+	for _, it := range itemsJSONAs[profiledItem](t, a, "issue", "list", "--all") {
 		if it.Project == "acme/12" && it.Key == "acme/web#18" {
 			got = append(got, it.profile(t))
 		}

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/moonlink-cli/moonlink/internal/fake"
@@ -45,6 +46,38 @@ func TestThePRsTabMarksPullRequestsWithAReviewRequestForMe(t *testing.T) {
 		press(tm, "m")
 		requireLines(t, finalView(t, tm), "[all 9/9]", "#52  Paginate search       acme/api  open    review ")
 	})
+}
+
+// The review column is as wide as "requested", its widest label: the label
+// is never cut, shorter labels are padded to it, and narrower terminals
+// take the room from the Repo column (hidden) and the Status column
+// (shrunk) instead.
+func TestThePRsTabFitsTheRequestedReviewLabelAtEachWidth(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		width int
+		rows  []string
+	}{
+		{"Wide", 100, []string{
+			"#19  Cache search results  acme/api  merged  approved   Done",
+			"#50  Rotate session keys   acme/web  open    requested  In Progre…",
+			"#52  Paginate search       acme/api  open    review     In Progre…"}},
+		{"RepoHidden", 64, []string{
+			"#19  Cache search results   merged  approved   Done",
+			"#50  Rotate session keys    open    requested  In Progress",
+			"#52  Paginate search        open    review     In Progress"}},
+		{"StatusShrunk", 60, []string{
+			"#19  Cache search results  merged  approved   Done",
+			"#50  Rotate session keys   open    requested  In Prog…",
+			"#52  Paginate search       open    review     In Prog…"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tm := startReviews(t, pinnedSystem(t, pinnedConfig))
+			tm.Send(tea.WindowSizeMsg{Width: tc.width, Height: 24})
+			press(tm, "m")
+			requireLines(t, finalView(t, tm), tc.rows...)
+		})
+	}
 }
 
 // Today lists the open pull requests with a review request for the user in

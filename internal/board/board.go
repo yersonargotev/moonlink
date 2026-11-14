@@ -118,6 +118,10 @@ func (b Board) Selects(q Query, it app.Item) bool {
 		q.State.selects(it) && (q.All || Mine(it, b.Profile.User)) && matches(it, strings.ToLower(strings.TrimSpace(q.Text)))
 }
 
+// ReviewLabel is the review label of it, one of b's pull requests, as shown
+// to the profile's user (see app.Item.ReviewLabel).
+func (b Board) ReviewLabel(it app.Item) string { return it.ReviewLabel(b.Profile.User) }
+
 // ProjectRepo is a project repository with its number of items.
 type ProjectRepo struct {
 	Repo  string // "<owner>/<name>"

@@ -20,20 +20,20 @@ Run these freely. Each takes `--json`; use it and parse the result.
 - `moonlink project list --json`: the open projects each profile can reach.
 - `moonlink project repos <owner>/<number> --json`: the repositories linked to a project.
 - `moonlink today --json`: the daily view of the pinned projects, grouped by Status: in-progress, up-next, and recently done items.
-- `moonlink issue list --json`: the user's open issues across every project `project list` returns. Each item names its `project`. Use this to answer what the user has pending.
+- `moonlink issue list --json`: the user's open issues across every project `project list` returns. Each item names its `project`. Use this to answer what the user has to do.
 - `moonlink pr list --json`: the same for pull requests.
 - `moonlink issue list --project <owner>/<number> --json`: one project's issues.
 - `moonlink pr list --project <owner>/<number> --json`: one project's pull requests.
 - `moonlink issue view <owner>/<repo>#<number> --json`: an issue's description and comments.
 - `moonlink pr view <owner>/<repo>#<number> --json`: a pull request's description, comments, and reviews.
 
-`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts. Each item of `issue list` and `pr list` names that profile in `profile`, as `project list --json` and `doctor --json` name it: the user of an item is that profile's account. A project two profiles reach is listed once per profile, and its two copies differ by `profile`.
+`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the user of the profile that reaches each project, so a list without `--project` can span several users. Each item of `issue list` and `pr list` names that profile in `profile`, as `project list --json` and `doctor --json` name it: the user of an item is the profile's user. A project two profiles reach is listed once per profile, and its two copies differ by `profile`.
 
 `issue list` and `pr list` print only open items. Pass `--state closed` for closed issues and closed or merged pull requests, or `--state all` for every state; each item's `state` still tells `merged` from `closed`. `--state` and `--all` are independent, so any pair of them works. `today` takes no `--state`.
 
 Use `today` for the daily view: only the pinned projects, grouped by Status, with what was finished since yesterday. Use `issue list` and `pr list` for everything open, in every reachable project, pinned or not.
 
-The user's own items are the issues assigned to them, the pull requests they wrote, and the pull requests with a review request for them: someone asked that user, by name, for a review they have not submitted yet. A request made to a team does not count. Each listed item has `reviewRequests`, the logins whose review is requested (`[]` for issues). In `today --json`, an open pull request waiting for the user's review has the `marker` `requested`.
+The user's own items are the issues assigned to them, the pull requests they wrote, and the pull requests with a review request for them: someone asked that user, by name, for a review they have not submitted yet. A request made to a team does not count. Each listed item has `reviewRequests`, the logins whose review is requested (`[]` for issues). In `today --json`, an open pull request with a review request for the user has the `marker` `requested`.
 
 `issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project or an owner fails: each failure is a `Warning:` line on standard error and the exit status is 1. A profile whose token lacks a scope is one line, `Warning: profile <name>: token lacks the <scope> scope; run "moonlink doctor" for the fix`, and `moonlink doctor` prints the `gh` command that adds it.
 

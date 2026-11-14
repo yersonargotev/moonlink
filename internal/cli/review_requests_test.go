@@ -1,7 +1,6 @@
 package cli_test
 
 import (
-	"encoding/json"
 	"reflect"
 	"regexp"
 	"strings"
@@ -21,23 +20,8 @@ func reviewApp(t *testing.T) *app.App {
 	return fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 }
 
-// rawItems runs args plus --json and decodes the output, an array of
-// objects or a single object, keeping every key as printed.
-func rawItems(t *testing.T, a *app.App, args ...string) []map[string]any {
-	t.Helper()
-	code, out, errOut := runApp(t, a, append(args, "--json")...)
-	if code != 0 {
-		t.Fatalf("%v: exit code %d, stderr %q", args, code, errOut)
-	}
-	if strings.HasPrefix(strings.TrimSpace(out), "{") {
-		out = "[" + out + "]"
-	}
-	var list []map[string]any
-	if err := json.Unmarshal([]byte(out), &list); err != nil {
-		t.Fatalf("%v: %v\n%s", args, err, out)
-	}
-	return list
-}
+// rawItem is a listed item with every key as printed.
+type rawItem = map[string]any
 
 // A pull request someone else wrote is the user's when it has a review
 // request for them (logins compared without regard to case), draft or not,
@@ -46,7 +30,7 @@ func rawItems(t *testing.T, a *app.App, args ...string) []map[string]any {
 func TestPRListMineIncludesPullRequestsWithAReviewRequestForTheUser(t *testing.T) {
 	got := map[string]any{}
 	var keys []string
-	for _, it := range rawItems(t, reviewApp(t), "pr", "list", "--project", "acme/12", "--state", "all") {
+	for _, it := range itemsJSONAs[rawItem](t, reviewApp(t), "pr", "list", "--project", "acme/12", "--state", "all") {
 		keys = append(keys, it["key"].(string))
 		got[it["key"].(string)] = it["reviewRequests"]
 	}
@@ -67,13 +51,8 @@ func TestPRListMineIncludesPullRequestsWithAReviewRequestForTheUser(t *testing.T
 // issues and for pull requests with none, so the key is never missing or
 // null. `issue status --json` and `issue create --json` share the schema.
 func TestReviewRequestsIsAlwaysPresentInTheItemSchema(t *testing.T) {
-	for _, args := range [][]string{
-		{"issue", "list", "--project", "acme/12", "--all", "--state", "all"},
-		{"pr", "list", "--project", "acme/12", "--all", "--state", "all"},
-		{"issue", "status", "acme/web#18", "Done", "--project", "acme/12"},
-		{"issue", "create", "--project", "acme/12", "--repo", "acme/web", "--title", "Audit sessions"},
-	} {
-		items := rawItems(t, reviewApp(t), args...)
+	check := func(args []string, items ...rawItem) {
+		t.Helper()
 		if len(items) == 0 {
 			t.Errorf("%v printed no items", args)
 		}
@@ -86,6 +65,22 @@ func TestReviewRequestsIsAlwaysPresentInTheItemSchema(t *testing.T) {
 				t.Errorf("%v: issue %v has reviewRequests %v", args, it["key"], logins)
 			}
 		}
+	}
+	for _, args := range [][]string{
+		{"issue", "list", "--project", "acme/12", "--all", "--state", "all"},
+		{"pr", "list", "--project", "acme/12", "--all", "--state", "all"},
+	} {
+		check(args, itemsJSONAs[rawItem](t, reviewApp(t), args...)...)
+	}
+	for _, args := range [][]string{ // these print the one item they wrote
+		{"issue", "status", "acme/web#18", "Done", "--project", "acme/12", "--json"},
+		{"issue", "create", "--project", "acme/12", "--repo", "acme/web", "--title", "Audit sessions", "--json"},
+	} {
+		code, out, errOut := runApp(t, reviewApp(t), args...)
+		if code != 0 {
+			t.Fatalf("%v: exit code %d, stderr %q", args, code, errOut)
+		}
+		check(args, decode[rawItem](t, out))
 	}
 }
 
@@ -110,7 +105,7 @@ func TestPRListTableMarksReviewRequestsForTheUser(t *testing.T) {
 	if !reflect.DeepEqual(review, want) {
 		t.Errorf("REVIEW column = %v, want %v\n%s", review, want, out)
 	}
-	for _, it := range rawItems(t, reviewApp(t), "pr", "list", "--project", "acme/12", "--state", "all") {
+	for _, it := range itemsJSONAs[rawItem](t, reviewApp(t), "pr", "list", "--project", "acme/12", "--state", "all") {
 		if it["key"] == "acme/web#50" && it["reviewDecision"] != "REVIEW_REQUIRED" {
 			t.Errorf("acme/web#50 reviewDecision = %v, want REVIEW_REQUIRED", it["reviewDecision"])
 		}

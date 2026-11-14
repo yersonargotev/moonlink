@@ -122,7 +122,7 @@ Without `--project`, `issue list` and `pr list` list across every project `proje
 
 - `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
-- `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is that profile's account. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
+- `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is the profile's user. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
 - `reviewRequests`: the logins of the users whose review is requested on a pull request; `[]` for issues and for pull requests with none. Requests made to teams are left out.
 
 The CLI uses the same `mine` scope as the TUI. In the `pr list` table, the `REVIEW` column reads `requested` when a review request is for you, and the review decision otherwise; in `today`, such an open pull request has the marker `requested` in place of its Status.
