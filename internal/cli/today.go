@@ -92,7 +92,7 @@ type todayItem struct {
 	Project string `json:"project"`
 	State   string `json:"state"`
 	Status  string `json:"status"`
-	Marker  string `json:"marker"` // "merged", "done", or the Status name
+	Marker  string `json:"marker"` // "merged", "done", "requested", or the Status name
 	URL     string `json:"url"`
 }
 

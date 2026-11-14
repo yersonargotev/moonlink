@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -22,7 +23,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Short: "List and manage a project's issues",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
+	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the open issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
 	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newIssueAssignCmd(a), newIssueCommentCmd(a))
 	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
 	return cmd
@@ -121,22 +122,28 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-// newItemListCmd is `<kind> list [--project <owner>/<n>] [--all] [--json]`,
-// shared by the issue and pull request commands. Without --project it lists
-// across every project `project list` returns: an owner that cannot be
-// listed and a project that fails to load are each a warning on stderr,
-// and the command exits 1 after printing the rest.
+// newItemListCmd is `<kind> list [--project <owner>/<n>] [--state <state>]
+// [--all] [--json]`, shared by the issue and pull request commands. It
+// lists open items unless --state (see listStates) says otherwise. Without
+// --project it lists across every project `project list` returns: an owner
+// that cannot be listed and a project that fails to load are each a
+// warning on stderr, and the command exits 1 after printing the rest.
 func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
-	var ref string
+	var ref, state string
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: short,
 		Long: short + ".\n" +
+			"Only open ones are listed unless --state says closed (for pull requests, closed or merged) or all.\n" +
 			"Without --project, list across every project `moonlink project list` returns, each as its own profile's user.\n" +
 			"Owners that cannot be listed and projects that fail to load are reported on stderr and the exit status is 1.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			selected, err := parseState(state)
+			if err != nil {
+				return err
+			}
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
@@ -152,7 +159,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			} else {
 				boards, warnings = loadReachableBoards(cmd.Context(), a, cfg)
 			}
-			q := board.Query{Kind: kind, All: allScope(cmd, cfg, all)}
+			q := board.Query{Kind: kind, All: allScope(cmd, cfg, all), State: selected}
 			if asJSON {
 				err = writeItemsJSON(cmd.OutOrStdout(), boards, q)
 			} else {
@@ -166,8 +173,39 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>; omit it to list across every reachable project")
 	addAllFlag(cmd, &all)
+	cmd.Flags().StringVar(&state, "state", listStates[0].name, "which items to list: "+stateNames()+"; closed covers merged pull requests")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
 	return cmd
+}
+
+// listStates are the --state values and what each selects, the default
+// first.
+var listStates = []struct {
+	name  string
+	state board.State
+}{
+	{"open", board.StateOpen},
+	{"closed", board.StateClosed},
+	{"all", board.StateAny},
+}
+
+// stateNames are the --state values, as help and errors list them.
+func stateNames() string {
+	names := make([]string, len(listStates))
+	for i, s := range listStates {
+		names[i] = s.name
+	}
+	return strings.Join(names, ", ")
+}
+
+// parseState reads a --state value.
+func parseState(s string) (board.State, error) {
+	for _, known := range listStates {
+		if s == known.name {
+			return known.state, nil
+		}
+	}
+	return "", fmt.Errorf("--state %q: want one of: %s", s, stateNames())
 }
 
 // loadReachableBoards loads, one after another, the board of every project
@@ -205,7 +243,7 @@ func writeItemsTable(w io.Writer, boards []board.Board, q board.Query, withProje
 				fmt.Fprintf(tw, "%s\t", display.Clean(b.Ref()))
 			}
 			if q.Kind == app.KindPullRequest {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel()), orDash(display.Clean(it.Status)))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(b.ReviewLabel(it)), orDash(display.Clean(it.Status)))
 			} else {
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
 			}
@@ -225,6 +263,7 @@ type listedItem struct {
 	State          string   `json:"state"`
 	Status         string   `json:"status"`
 	Project        string   `json:"project"`
+	Profile        string   `json:"profile"`   // the profile the item was read as, named as `project list --json` names it
 	InProject      bool     `json:"inProject"` // false for a related pull request, which has no Status
 	Author         string   `json:"author"`
 	Assignees      []string `json:"assignees"`
@@ -232,6 +271,7 @@ type listedItem struct {
 	PullRequests   []string `json:"pullRequests"`
 	Draft          bool     `json:"draft"`          // pull requests only
 	ReviewDecision string   `json:"reviewDecision"` // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
+	ReviewRequests []string `json:"reviewRequests"` // pull requests: logins of the users whose review is requested
 	URL            string   `json:"url"`
 	// Parent is the parent issue's item reference, possibly in another
 	// repository or outside the project; null when there is none.
@@ -265,9 +305,10 @@ func toListed(b board.Board, it app.Item) listedItem {
 	}
 	l := listedItem{
 		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-		State: string(it.State), Status: it.Status, Project: b.Ref(), InProject: it.InProject(), Author: it.Author,
+		State: string(it.State), Status: it.Status, Project: b.Ref(), Profile: b.Profile.Name, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
+		ReviewRequests: nonNil(it.ReviewRequests),
 	}
 	if it.Parent != nil {
 		key := it.Parent.Key()

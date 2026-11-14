@@ -48,7 +48,9 @@ type Group struct {
 }
 
 // Row is an item with the board it belongs to and its marker: "merged" for
-// a merged pull request, "done" for a closed issue, else its Status name.
+// a merged pull request, "done" for a closed issue, "requested" for an open
+// pull request with a review request for the board's profile user, else its
+// Status name.
 type Row struct {
 	Board  board.Board
 	Item   app.Item
@@ -127,6 +129,9 @@ func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (app.
 	g := GroupOf(cfg, b.Ref(), it.Status)
 	if g == app.GroupDone && it.UpdatedAt.Before(since) {
 		return "", ""
+	}
+	if b.ReviewLabel(it) == app.ReviewRequested {
+		return g, app.ReviewRequested
 	}
 	return g, it.Status
 }

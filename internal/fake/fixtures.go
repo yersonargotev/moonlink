@@ -15,7 +15,7 @@ import (
 // (assigned, approved), and two that are not user's (closed, and open with
 // changes requested).
 func RoadmapBoard(user string) app.Board {
-	shout := strings.ToUpper(user[:1]) + user[1:] // the user's login, cased differently
+	recased := strings.ToUpper(user[:1]) + user[1:] // the user's login, cased differently
 	mine := []string{user}
 	return app.Board{
 		Project: app.Project{ID: "PVT_12", Owner: "acme", Number: 12, Title: "Roadmap", URL: "https://github.com/orgs/acme/projects/12"},
@@ -24,7 +24,7 @@ func RoadmapBoard(user string) app.Board {
 		Items: []app.Item{
 			{ID: "PVTI_1", ContentID: "I_1", Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login",
 				URL: "https://github.com/acme/web/issues/18", State: app.StateOpen, Status: "In Progress", StatusOptionID: "o2",
-				Author: "bob", Assignees: []string{shout, "carol"}, Branches: []string{"18-fix-login"},
+				Author: "bob", Assignees: []string{recased, "carol"}, Branches: []string{"18-fix-login"},
 				PullRequests: []app.PullRef{{Repo: "acme/web", Number: 21, URL: "https://github.com/acme/web/pull/21"}}},
 			{ID: "PVTI_2", ContentID: "I_2", Kind: app.KindIssue, Repo: "acme/api", Number: 5, Title: "Rate limit search",
 				URL: "https://github.com/acme/api/issues/5", State: app.StateOpen, Status: "Todo", StatusOptionID: "o1",
@@ -38,7 +38,7 @@ func RoadmapBoard(user string) app.Board {
 				Author: "bob", Assignees: mine},
 			{ID: "PVTI_6", ContentID: "PR_2", Kind: app.KindPullRequest, Repo: "acme/web", Number: 22, Title: "Dark mode toggle",
 				URL: "https://github.com/acme/web/pull/22", State: app.StateOpen, Draft: true, Status: "In Progress", StatusOptionID: "o2",
-				Author: shout, Branches: []string{"30-dark-mode"}},
+				Author: recased, Branches: []string{"30-dark-mode"}},
 			{ID: "PVTI_7", ContentID: "PR_3", Kind: app.KindPullRequest, Repo: "acme/api", Number: 19, Title: "Cache search results",
 				URL: "https://github.com/acme/api/pull/19", State: app.StateMerged, ReviewDecision: "APPROVED", Status: "Done", StatusOptionID: "o3",
 				Author: "bob", Assignees: mine, Branches: []string{"19-cache"}},
@@ -61,6 +61,35 @@ func RelatedPullsBoard(user string) app.Board {
 			Author: user, Branches: []string{"18-fix-login"}},
 		{ContentID: "PR_41", Kind: app.KindPullRequest, Repo: "acme/api", Number: 41, Title: "Audit log writer",
 			URL: "https://github.com/acme/api/pull/41", State: app.StateMerged, Author: "bob"},
+	}
+	return b
+}
+
+// ReviewRequestsBoard is RoadmapBoard with pull requests other people
+// wrote that carry review requests: in the project, acme/web#50 (for user,
+// with the login cased differently, and carol; In Progress), acme/web#51
+// (a draft, for user; Todo), acme/api#52 (for carol only), and acme/api#54
+// (merged, with a request for user that nobody answered; Done); and the
+// related acme/web#53 (for user).
+func ReviewRequestsBoard(user string) app.Board {
+	recased := strings.ToUpper(user[:1]) + user[1:] // the user's login, cased differently
+	b := RoadmapBoard(user)
+	b.Items = append(b.Items,
+		app.Item{ID: "PVTI_50", ContentID: "PR_50", Kind: app.KindPullRequest, Repo: "acme/web", Number: 50, Title: "Rotate session keys",
+			URL: "https://github.com/acme/web/pull/50", State: app.StateOpen, ReviewDecision: "REVIEW_REQUIRED", Status: "In Progress", StatusOptionID: "o2",
+			Author: "bob", ReviewRequests: []string{recased, "carol"}},
+		app.Item{ID: "PVTI_51", ContentID: "PR_51", Kind: app.KindPullRequest, Repo: "acme/web", Number: 51, Title: "Passkey prototype",
+			URL: "https://github.com/acme/web/pull/51", State: app.StateOpen, Draft: true, Status: "Todo", StatusOptionID: "o1",
+			Author: "carol", ReviewRequests: []string{user}},
+		app.Item{ID: "PVTI_52", ContentID: "PR_52", Kind: app.KindPullRequest, Repo: "acme/api", Number: 52, Title: "Paginate search",
+			URL: "https://github.com/acme/api/pull/52", State: app.StateOpen, ReviewDecision: "REVIEW_REQUIRED", Status: "In Progress", StatusOptionID: "o2",
+			Author: "bob", ReviewRequests: []string{"carol"}},
+		app.Item{ID: "PVTI_54", ContentID: "PR_54", Kind: app.KindPullRequest, Repo: "acme/api", Number: 54, Title: "Drop legacy tokens",
+			URL: "https://github.com/acme/api/pull/54", State: app.StateMerged, ReviewDecision: "APPROVED", Status: "Done", StatusOptionID: "o3",
+			Author: "bob", ReviewRequests: []string{user}})
+	b.Related = []app.Item{
+		{ContentID: "PR_53", Kind: app.KindPullRequest, Repo: "acme/web", Number: 53, Title: "Trim cookie size",
+			URL: "https://github.com/acme/web/pull/53", State: app.StateOpen, Author: "bob", ReviewRequests: []string{user}},
 	}
 	return b
 }

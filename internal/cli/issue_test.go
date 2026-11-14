@@ -48,12 +48,23 @@ func itemListJSON(t *testing.T, args ...string) []listedItem {
 // itemsJSON runs args plus --json on a and decodes the listed items.
 func itemsJSON(t *testing.T, a *app.App, args ...string) []listedItem {
 	t.Helper()
+	return itemsJSONAs[listedItem](t, a, args...)
+}
+
+// itemsJSONAs is itemsJSON for a test that reads the items as T, the keys
+// it is about.
+func itemsJSONAs[T any](t *testing.T, a *app.App, args ...string) []T {
+	t.Helper()
 	code, out, errOut := runApp(t, a, append(args, "--json")...)
 
 	if code != 0 {
-		t.Fatalf("exit code %d, stderr %q", code, errOut)
+		t.Fatalf("%v: exit code %d, stderr %q", args, code, errOut)
 	}
-	return decodeItems(t, out)
+	var got []T
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v: stdout is not a JSON array: %v\n%s", args, err, out)
+	}
+	return got
 }
 
 // decodeItems decodes a list command's --json standard output.
@@ -67,7 +78,7 @@ func decodeItems(t *testing.T, out string) []listedItem {
 }
 
 func TestIssueListJSONShowsIssuesAssignedToTheProfileUserByDefault(t *testing.T) {
-	got := issueListJSON(t, "--project", "acme/12")
+	got := issueListJSON(t, "--project", "acme/12", "--state", "all")
 
 	want := []listedItem{
 		{Key: "acme/web#18", Kind: "issue", Repo: "acme/web", Number: 18, Title: "Fix login", State: "open",
@@ -83,7 +94,7 @@ func TestIssueListJSONShowsIssuesAssignedToTheProfileUserByDefault(t *testing.T)
 }
 
 func TestIssueListAllShowsEveryIssueInProjectOrder(t *testing.T) {
-	got := issueListJSON(t, "--project", "acme/12", "--all")
+	got := issueListJSON(t, "--project", "acme/12", "--all", "--state", "all")
 
 	var keys []string
 	for _, it := range got {
@@ -107,7 +118,7 @@ func TestDefaultScopeAllIsHonoredAndAllFlagOverridesIt(t *testing.T) {
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 	count := func(args ...string) int {
 		t.Helper()
-		code, out, errOut := runApp(t, a, append(args, "--json")...)
+		code, out, errOut := runApp(t, a, append(args, "--state", "all", "--json")...)
 		if code != 0 {
 			t.Fatalf("%v: exit %d, stderr %q", args, code, errOut)
 		}
@@ -154,7 +165,7 @@ func TestIssueListTableShowsKeyTitleRepoStatus(t *testing.T) {
 	gh.SetBoard("github.com", "tok-acme", roadmapBoard())
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-	code, out, errOut := runApp(t, a, "issue", "list", "--project", "acme/12")
+	code, out, errOut := runApp(t, a, "issue", "list", "--project", "acme/12", "--state", "all")
 
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)

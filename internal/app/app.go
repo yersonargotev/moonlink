@@ -342,6 +342,7 @@ type Item struct {
 	StatusOptionID string
 	Author         string
 	Assignees      []string
+	ReviewRequests []string // pull requests: logins of the users whose review is requested; requests to teams are left out
 	Comments       int
 	Branches       []string         // linked branches (issues) or the head branch (pull requests)
 	PullRequests   []PullRef        // pull requests that close the issue
@@ -377,6 +378,15 @@ func (i Item) AssignedTo(login string) bool {
 	return slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, login) })
 }
 
+// ReviewRequestedFrom reports whether i is an open pull request with a
+// review request for login. GitHub keeps a request nobody answered on a
+// merged or closed pull request; that one no longer asks for a review.
+// Logins compare case-insensitively, as on GitHub.
+func (i Item) ReviewRequestedFrom(login string) bool {
+	return i.State == StateOpen &&
+		slices.ContainsFunc(i.ReviewRequests, func(r string) bool { return strings.EqualFold(r, login) })
+}
+
 // NoStatus is how an unset project Status is shown to people.
 const NoStatus = "No status"
 
@@ -398,17 +408,32 @@ func (i Item) StateLabel() string {
 	return string(i.State)
 }
 
-// ReviewLabel is a pull request's review decision as shown to people:
-// "approved", "changes", "review" (review required), or "" when there is
-// none.
-func (i Item) ReviewLabel() string {
+// The review labels: how a pull request's review is shown to people.
+const (
+	ReviewLabelApproved = "approved"
+	ReviewLabelChanges  = "changes" // changes requested
+	ReviewLabelRequired = "review"  // review required
+	// ReviewRequested is how a review request for the profile's user is
+	// shown: the review label of the pull request and its marker in Today.
+	// It is the widest review label.
+	ReviewRequested = "requested"
+)
+
+// ReviewLabel is a pull request's review as shown to the user:
+// ReviewRequested when it has a review request for them, else its review
+// decision (ReviewLabelApproved, ReviewLabelChanges, ReviewLabelRequired),
+// or "" when there is none.
+func (i Item) ReviewLabel(user string) string {
+	if i.ReviewRequestedFrom(user) {
+		return ReviewRequested
+	}
 	switch i.ReviewDecision {
 	case "APPROVED":
-		return "approved"
+		return ReviewLabelApproved
 	case "CHANGES_REQUESTED":
-		return "changes"
+		return ReviewLabelChanges
 	case "REVIEW_REQUIRED":
-		return "review"
+		return ReviewLabelRequired
 	}
 	return ""
 }

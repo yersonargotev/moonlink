@@ -33,4 +33,5 @@ Preconditions:
 - Status names map to groups case-insensitively. Projects with custom names need `status_mapping` in the config. The disposable config has none.
 - A project that fails to load prints `Warning: ...` on stderr and exits `1` after printing the rest. A token problem shows up here first, so run `doctor`.
 - Without a second gh login that lacks the `project` scope, `today-missing-scope` is unreachable live. Never remove a scope from a token to reach it; report it with that precondition, and the tests in `internal/cli` and `internal/github` as its only cover.
+- An open pull request with a review request for the user is the user's too, and its `marker` is `requested`, not its Status name (see [review-requests.md](./review-requests.md)).
 - The TUI's Today tab shows the same text once per profile, as `Error: profile noscope: token lacks ...`, and its status line reads `✗ Refresh failed: profile noscope: token lacks ...` without `(and 1 more)`.

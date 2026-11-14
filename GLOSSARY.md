@@ -13,8 +13,12 @@ A project the user chose to show in the TUI sidebar.
 _Avoid_: Favorite, saved project, bookmark
 
 **Scope**:
-What lists and Today show: `mine` (issues assigned to the profile's user and pull requests they authored) or `all` (the whole project).
-_Avoid_: Filter, view, mode
+What lists and Today show: `mine` (issues assigned to the profile's user, pull requests they authored, and open pull requests with a review request for them) or `all` (the whole project). Scope says whose an item is, never whether it is open or closed.
+_Avoid_: Filter, view, mode, pending
+
+**Review request**:
+A standing request for a named user to review a pull request, draft or not. GitHub drops it when that user submits a review and restores it when they are asked again. One left unanswered on a merged or closed pull request no longer counts. A request made to a team is not one.
+_Avoid_: Reviewer (that is anyone who reviewed), pending review
 
 **Item**:
 An issue or pull request in a project.

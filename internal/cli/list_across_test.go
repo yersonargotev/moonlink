@@ -54,7 +54,8 @@ func projectKeys(items []listedItem) []string {
 }
 
 // Without --project, the list commands cover every project `project list`
-// returns, in its order, each as its own profile's user.
+// returns, in its order, each as its own profile's user, and like --project
+// they list only open items unless --state says otherwise.
 func TestListWithoutProjectCoversEveryReachableProject(t *testing.T) {
 	a := acrossApp(t)
 	for _, tc := range []struct {
@@ -62,13 +63,20 @@ func TestListWithoutProjectCoversEveryReachableProject(t *testing.T) {
 		want []string
 	}{
 		{[]string{"issue", "list"}, []string{
-			"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#18", "acme/12 acme/api#2"}},
+			"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#18"}},
 		{[]string{"issue", "list", "--all"}, []string{
 			"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/3 acme/infra#1",
-			"acme/12 acme/web#18", "acme/12 acme/api#5", "acme/12 acme/web#30", "acme/12 acme/api#2"}},
+			"acme/12 acme/web#18", "acme/12 acme/api#5", "acme/12 acme/web#30"}},
+		{[]string{"issue", "list", "--state", "closed", "--all"}, []string{"acme/12 acme/api#2"}},
+		{[]string{"issue", "list", "--state", "all"}, []string{
+			"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#18", "acme/12 acme/api#2"}},
 		{[]string{"pr", "list"}, []string{
-			"acme/3 acme/infra#2", "acme/12 acme/web#21", "acme/12 acme/web#22", "acme/12 acme/api#19", "acme/12 acme/web#40"}},
+			"acme/3 acme/infra#2", "acme/12 acme/web#21", "acme/12 acme/web#22", "acme/12 acme/web#40"}},
 		{[]string{"pr", "list", "--all"}, []string{
+			"acme/3 acme/infra#2", "acme/12 acme/web#21", "acme/12 acme/web#22", "acme/12 acme/web#23", "acme/12 acme/web#40"}},
+		{[]string{"pr", "list", "--state", "closed", "--all"}, []string{
+			"acme/12 acme/api#19", "acme/12 acme/api#7", "acme/12 acme/api#41"}},
+		{[]string{"pr", "list", "--state", "all", "--all"}, []string{
 			"acme/3 acme/infra#2", "acme/12 acme/web#21", "acme/12 acme/web#22", "acme/12 acme/api#19",
 			"acme/12 acme/api#7", "acme/12 acme/web#23", "acme/12 acme/web#40", "acme/12 acme/api#41"}},
 	} {
@@ -84,16 +92,18 @@ func TestListWithoutProjectMatchesEachProjectsOwnList(t *testing.T) {
 	a := acrossApp(t)
 	for _, kind := range []string{"issue", "pr"} {
 		for _, scope := range []string{"--all", "--all=false"} {
-			across := itemsJSON(t, a, kind, "list", scope)
-			for _, ref := range []string{"alice-labs/1", "alice/4", "acme/3", "acme/12"} {
-				got := []listedItem{}
-				for _, it := range across {
-					if it.Project == ref {
-						got = append(got, it)
+			for _, state := range []string{"--state=open", "--state=closed", "--state=all"} {
+				across := itemsJSON(t, a, kind, "list", scope, state)
+				for _, ref := range []string{"alice-labs/1", "alice/4", "acme/3", "acme/12"} {
+					got := []listedItem{}
+					for _, it := range across {
+						if it.Project == ref {
+							got = append(got, it)
+						}
 					}
-				}
-				if want := itemsJSON(t, a, kind, "list", scope, "--project", ref); !reflect.DeepEqual(got, want) {
-					t.Errorf("%s list %s: items of %s =\n%+v\nwant\n%+v", kind, scope, ref, got, want)
+					if want := itemsJSON(t, a, kind, "list", scope, state, "--project", ref); !reflect.DeepEqual(got, want) {
+						t.Errorf("%s list %s %s: items of %s =\n%+v\nwant\n%+v", kind, scope, state, ref, got, want)
+					}
 				}
 			}
 		}
@@ -105,8 +115,8 @@ func TestListWithoutProjectHonorsDefaultScope(t *testing.T) {
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig+"default_scope: all\n")
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-	if all, mine := itemsJSON(t, a, "issue", "list"), itemsJSON(t, a, "issue", "list", "--all=false"); len(all) != 7 || len(mine) != 4 {
-		t.Errorf("default listed %d issues and --all=false %d, want 7 and 4", len(all), len(mine))
+	if all, mine := itemsJSON(t, a, "issue", "list"), itemsJSON(t, a, "issue", "list", "--all=false"); len(all) != 6 || len(mine) != 3 {
+		t.Errorf("default listed %d open issues and --all=false %d, want 6 and 3", len(all), len(mine))
 	}
 }
 
@@ -129,16 +139,15 @@ func TestListWithoutProjectTableHasAProjectColumn(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)
 	}
-	want := "PROJECT       KEY               TITLE            STATUS\n" +
-		"alice-labs/1  alice-labs/bot#3  Slash commands   Cooking\n" +
-		"alice-labs/1  alice-labs/bot#4  Docs             Queued\n" +
-		"acme/12       acme/web#18       Fix login        In Progress\n" +
-		"acme/12       acme/api#2        Login audit log  Done\n"
+	want := "PROJECT       KEY               TITLE           STATUS\n" +
+		"alice-labs/1  alice-labs/bot#3  Slash commands  Cooking\n" +
+		"alice-labs/1  alice-labs/bot#4  Docs            Queued\n" +
+		"acme/12       acme/web#18       Fix login       In Progress\n"
 	if out != want {
 		t.Errorf("issue list =\n%s\nwant\n%s", out, want)
 	}
 
-	code, out, errOut = runApp(t, a, "pr", "list")
+	code, out, errOut = runApp(t, a, "pr", "list", "--state", "all")
 	if code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut)
 	}
@@ -224,7 +233,7 @@ func TestListWithoutProjectLoadsEachProjectAsTheProfileThatFoundIt(t *testing.T)
 	}})
 	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
 
-	want := []string{"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#50", "acme/12 acme/web#18", "acme/12 acme/api#2"}
+	want := []string{"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#50", "acme/12 acme/web#18"}
 	if got := projectKeys(itemsJSON(t, a, "issue", "list")); !reflect.DeepEqual(got, want) {
 		t.Errorf("issues =\n%v\nwant\n%v", got, want)
 	}

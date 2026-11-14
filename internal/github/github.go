@@ -295,13 +295,15 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
   }
 }` + pullFragment
 
-// pullFragment is the pull request fields an Item carries.
+// pullFragment is the pull request fields an Item carries. Of its review
+// requests only those made to a user have a login; a team's has none.
 const pullFragment = `
 fragment pull on PullRequest {
   __typename id number title url state isDraft mergedAt closedAt updatedAt headRefName reviewDecision
   repository { nameWithOwner }
   author { login }
   assignees(first: 20) { nodes { login } }
+  reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   comments { totalCount }
 }`
 
@@ -354,6 +356,9 @@ type boardContent struct {
 	Repository     struct{ NameWithOwner string }
 	Author         *struct{ Login string }
 	Assignees      struct{ Nodes []struct{ Login string } }
+	ReviewRequests struct {
+		Nodes []struct{ RequestedReviewer *struct{ Login string } }
+	}
 	Comments       struct{ TotalCount int }
 	LinkedBranches struct {
 		Nodes []struct{ Ref *struct{ Name string } }
@@ -535,6 +540,11 @@ func toItem(ct *boardContent) (app.Item, bool) {
 		it.Draft, it.MergedAt, it.ReviewDecision = ct.IsDraft, ct.MergedAt, ct.ReviewDecision
 		if ct.HeadRefName != "" {
 			it.Branches = []string{ct.HeadRefName}
+		}
+		for _, r := range ct.ReviewRequests.Nodes {
+			if u := r.RequestedReviewer; u != nil && u.Login != "" {
+				it.ReviewRequests = append(it.ReviewRequests, u.Login)
+			}
 		}
 	default:
 		return app.Item{}, false

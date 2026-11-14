@@ -55,9 +55,10 @@ var (
 		"closed": fg(Red),
 	}
 	reviews = map[string]lipgloss.Style{
-		"approved": fg(Green),
-		"changes":  fg(Red),
-		"review":   fg(Yellow),
+		app.ReviewLabelApproved: fg(Green),
+		app.ReviewLabelChanges:  fg(Red),
+		app.ReviewLabelRequired: fg(Yellow),
+		app.ReviewRequested:     fg(Peach),
 	}
 	statuses = map[app.StatusGroup]lipgloss.Style{
 		app.GroupInProgress: fg(Yellow),
@@ -82,7 +83,8 @@ func State(label string) lipgloss.Style { return lookup(states, label) }
 
 // Review is the style of a pull request's review label
 // (app.Item.ReviewLabel): approved green, changes requested red, review
-// required yellow; an unknown label is plain.
+// required yellow, a review request for the user peach; an unknown label is
+// plain.
 func Review(label string) lipgloss.Style { return lookup(reviews, label) }
 
 // Status is the style of a project Status in group g: in progress yellow,
