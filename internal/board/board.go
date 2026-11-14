@@ -32,32 +32,48 @@ type Board struct {
 // Ref is the project's "<owner>/<number>".
 func (b Board) Ref() string { return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number) }
 
-// Load fetches project ref ("<owner>/<number>") as the profile whose owners
-// include its owner, using that profile's own gh token.
+// Load fetches project ref ("<owner>/<number>"), with its related pull
+// requests, as the profile whose owners include its owner, using that
+// profile's own gh token.
 func Load(ctx context.Context, a *app.App, cfg config.Config, ref string) (Board, error) {
+	return Loader{App: a, Auths: gh.NewAuths(a.System), Related: app.WithRelated}.Load(ctx, cfg, ref)
+}
+
+// Loader loads the boards of one command or one refresh. Every board it
+// loads takes its profile's identity from Auths, so gh is asked for a
+// profile's token once however many of the profile's projects are loaded.
+type Loader struct {
+	App     *app.App
+	Auths   *gh.Auths
+	Related app.Related // whether the boards carry their related pull requests
+}
+
+// Load fetches project ref ("<owner>/<number>") as the profile whose owners
+// include its owner.
+func (l Loader) Load(ctx context.Context, cfg config.Config, ref string) (Board, error) {
 	owner, number, err := project.ParseRef(ref)
 	if err != nil {
 		return Board{}, err
 	}
-	prof, auth, err := gh.AuthFor(ctx, a.System, cfg, owner)
+	prof, auth, err := l.Auths.AuthFor(ctx, cfg, owner)
 	if err != nil {
 		return Board{}, err
 	}
-	return load(ctx, a, prof, auth, owner, number)
+	return l.load(ctx, prof, auth, owner, number)
 }
 
 // LoadAs loads the project owner/number as prof, whichever profile the
 // config would pick for owner.
-func LoadAs(ctx context.Context, a *app.App, prof config.Profile, owner string, number int) (Board, error) {
-	auth, err := gh.Auth(ctx, a.System, prof)
+func (l Loader) LoadAs(ctx context.Context, prof config.Profile, owner string, number int) (Board, error) {
+	auth, err := l.Auths.Auth(ctx, prof)
 	if err != nil {
 		return Board{}, fmt.Errorf("load %s/%d (profile %s): %w", owner, number, prof.Name, err)
 	}
-	return load(ctx, a, prof, auth, owner, number)
+	return l.load(ctx, prof, auth, owner, number)
 }
 
-func load(ctx context.Context, a *app.App, prof config.Profile, auth app.Auth, owner string, number int) (Board, error) {
-	b, err := a.GitHub.Board(ctx, auth, owner, number)
+func (l Loader) load(ctx context.Context, prof config.Profile, auth app.Auth, owner string, number int) (Board, error) {
+	b, err := l.App.GitHub.Board(ctx, auth, owner, number, l.Related)
 	if pe, ok := project.ScopeFailure(prof.Name, err); ok {
 		return Board{}, pe
 	}

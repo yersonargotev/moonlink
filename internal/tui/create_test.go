@@ -17,7 +17,7 @@ func ctrlS(tm *teatest.TestModel) { tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.
 
 func roadmapItems(t *testing.T, gh *fake.GitHub) []app.Item {
 	t.Helper()
-	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-alice"}, "acme", 12)
+	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-alice"}, "acme", 12, app.WithRelated)
 	if err != nil {
 		t.Fatal(err)
 	}

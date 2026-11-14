@@ -371,10 +371,10 @@ type boardContent struct {
 	SubIssuesSummary struct{ Total, Completed int }
 }
 
-// Board pages through the project's items, then adds the related pull
-// requests (see related). Project fields repeat on every page; the first
-// page's are kept.
-func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
+// Board pages through the project's items, then, when related, adds the
+// related pull requests (see relatedPulls). Project fields repeat on every
+// page; the first page's are kept.
+func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number int, related app.Related) (app.Board, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
 		return app.Board{}, err
@@ -426,17 +426,20 @@ func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number 
 		}
 		vars["after"] = p.Items.PageInfo.EndCursor
 	}
+	if !related {
+		return b, nil
+	}
 	open, err := c.openPulls(ctx, gql, b.Items)
 	if err != nil {
 		return app.Board{}, err
 	}
-	b.Related = related(b.Items, append(closing, open...))
+	b.Related = relatedPulls(b.Items, append(closing, open...))
 	return b, nil
 }
 
-// related are the pulls that are not among items, each once: open ones
+// relatedPulls are the pulls that are not among items, each once: open ones
 // first, then the most recently updated.
-func related(items, pulls []app.Item) []app.Item {
+func relatedPulls(items, pulls []app.Item) []app.Item {
 	seen := map[string]bool{}
 	for _, it := range items {
 		seen[it.ContentID] = true

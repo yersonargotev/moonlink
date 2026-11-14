@@ -10,6 +10,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/display"
+	"github.com/moonlink-cli/moonlink/internal/gh"
 	"github.com/moonlink-cli/moonlink/internal/project"
 )
 
@@ -180,7 +181,7 @@ func newProjectListCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			found, errs := project.Discover(cmd.Context(), a, cfg)
+			found, errs := project.Discover(cmd.Context(), a, gh.NewAuths(a.System), cfg)
 			out := cmd.OutOrStdout()
 			if asJSON {
 				list := make([]listedProject, 0, len(found))

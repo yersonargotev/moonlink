@@ -100,27 +100,28 @@ func (c *Clock) WaitTimers(t testing.TB, n int) {
 // State is keyed by the Auth a call is made as, so a call with the wrong
 // profile's token observably fails.
 type GitHub struct {
-	mu        sync.Mutex
-	orgAccess map[orgKey]app.OrgAccess
-	sshKeys   map[app.Auth][]app.SSHKey
-	orgs      map[app.Auth][]string
-	orgsErr   map[app.Auth]error
-	projects  map[orgKey][]app.Project
-	errs      map[orgKey]error
-	boards    map[boardKey]app.Board
-	boardErrs map[boardKey]error
-	mutations []string
-	boardHold chan struct{} // while non-nil, Board waits for it to close
-	calls     int           // Board calls so far
-	changes   []StatusChange
-	changeErr error
-	hold      chan struct{}            // when set, SetItemStatus waits for it to close
-	issues    map[string]createdIssue  // by content ID
-	numbers   map[string]int           // last issue number per repo
-	failures  map[string]error         // by method name, see FailMutation
-	holds     map[string]chan struct{} // by call prefix, see HoldMutation
-	repos     map[orgKey][]string      // see SetRepositories
-	convs     map[convKey]app.Conversation
+	mu           sync.Mutex
+	orgAccess    map[orgKey]app.OrgAccess
+	sshKeys      map[app.Auth][]app.SSHKey
+	orgs         map[app.Auth][]string
+	orgsErr      map[app.Auth]error
+	projects     map[orgKey][]app.Project
+	errs         map[orgKey]error
+	boards       map[boardKey]app.Board
+	boardErrs    map[boardKey]error
+	mutations    []string
+	boardHold    chan struct{} // while non-nil, Board waits for it to close
+	calls        int           // Board calls so far
+	relatedReads int           // Board calls so far that read the related pull requests
+	changes      []StatusChange
+	changeErr    error
+	hold         chan struct{}            // when set, SetItemStatus waits for it to close
+	issues       map[string]createdIssue  // by content ID
+	numbers      map[string]int           // last issue number per repo
+	failures     map[string]error         // by method name, see FailMutation
+	holds        map[string]chan struct{} // by call prefix, see HoldMutation
+	repos        map[orgKey][]string      // see SetRepositories
+	convs        map[convKey]app.Conversation
 }
 
 type createdIssue struct {
@@ -191,6 +192,14 @@ func (g *GitHub) StatusChanges() []StatusChange {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return slices.Clone(g.changes)
+}
+
+// RelatedReads is the number of Board calls made so far that read the
+// related pull requests.
+func (g *GitHub) RelatedReads() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.relatedReads
 }
 
 // HoldBoards makes Board calls wait until release is called, simulating a slow
@@ -352,9 +361,14 @@ func (g *GitHub) FailBoard(host, token, owner string, number int, err error) {
 	g.boardErrs[boardKey{host, token, owner, number}] = err
 }
 
-func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int) (app.Board, error) {
+// Board serves the scripted board, without its related pull requests when
+// related is app.WithoutRelated.
+func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number int, related app.Related) (app.Board, error) {
 	g.mu.Lock()
 	g.calls++
+	if related {
+		g.relatedReads++
+	}
 	hold := g.boardHold
 	g.mu.Unlock()
 	if hold != nil {
@@ -371,6 +385,9 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	}
 	b.Items = slices.Clone(b.Items)
 	b.Related = slices.Clone(b.Related)
+	if !related {
+		b.Related = nil
+	}
 	b.Linked = slices.Clone(b.Linked)
 	return b, nil
 }

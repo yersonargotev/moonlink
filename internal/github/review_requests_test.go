@@ -35,7 +35,7 @@ func TestBoardReadsUserReviewRequestsOfEveryPullRequest(t *testing.T) {
 	}}
 	c := github.New(github.WithTransport(rt))
 
-	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12, app.WithRelated)
 
 	if err != nil {
 		t.Fatal(err)

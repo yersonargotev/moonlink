@@ -22,7 +22,7 @@ func createApp(t *testing.T) (*app.App, *fake.GitHub) {
 // lastItem reads acme/12 back as the work profile and returns its last item.
 func lastItem(t *testing.T, gh *fake.GitHub) app.Item {
 	t.Helper()
-	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-acme"}, "acme", 12)
+	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-acme"}, "acme", 12, app.WithRelated)
 	if err != nil {
 		t.Fatal(err)
 	}

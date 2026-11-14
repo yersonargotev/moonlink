@@ -17,7 +17,8 @@ Usage: moonlink-verify <command> [args]
 
   setup                         build the binary, create an isolated run, print its export line
   doctor                        read-only check that the run is worth driving
-  cli <label> -- <moonlink args> run the binary; record cmd/stdout/stderr/exit as evidence/<label>.*
+  cli <label> -- <moonlink args> run the binary; record cmd/stdout/stderr/exit as evidence/<label>.*,
+                                and the gh command lines the binary ran as evidence/<label>.gh
   gh-status <owner>/<repo>#<n>  print the item's Status in the sandbox project, read through gh
   snapshot <owner>/<repo>#<n>   record the item's Status so cleanup restores it (do this before a TUI status change)
   gh-links                      print the sandbox project's linked repositories, read through gh
@@ -86,6 +87,20 @@ ghu() {
   local tok
   tok="$(GH_CONFIG_DIR="$V_GH_CONFIG_DIR" gh auth token -u "$V_USER" --hostname "$V_HOST")"
   GH_CONFIG_DIR="$V_GH_CONFIG_DIR" GH_TOKEN="$tok" GH_HOST="$V_HOST" gh "$@"
+}
+
+# gh_shim prints the directory of a gh wrapper, made once per run, that
+# appends the arguments of each gh call to $MOONLINK_VERIFY_GH_LOG and then
+# runs the real gh. It logs arguments only, never gh's output.
+gh_shim() {
+  local dir="$RUN_DIR/gh-shim" real
+  if [[ ! -x "$dir/gh" ]]; then
+    real="$(command -v gh)" || die "gh is not on PATH"
+    mkdir -p "$dir"
+    printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$MOONLINK_VERIFY_GH_LOG"\nexec %q "$@"\n' "$real" >"$dir/gh"
+    chmod +x "$dir/gh"
+  fi
+  printf '%s' "$dir"
 }
 
 tm() { tmux -L "moonlink-verify-$MOONLINK_VERIFY_RUN_ID" "$@"; }
@@ -252,7 +267,9 @@ cmd_cli() {
   guard "$@"
   local base="$V_EVIDENCE/$label" code=0
   printf 'moonlink' >"$base.cmd"; printf ' %q' "$@" >>"$base.cmd"; echo >>"$base.cmd"
-  ml "$@" >"$base.stdout" 2>"$base.stderr" </dev/null || code=$?
+  local shim; shim="$(gh_shim)"
+  : >"$base.gh"
+  MOONLINK_VERIFY_GH_LOG="$base.gh" PATH="$shim:$PATH" ml "$@" >"$base.stdout" 2>"$base.stderr" </dev/null || code=$?
   echo "$code" >"$base.exit"
   cat "$base.stdout"; cat "$base.stderr" >&2
   echo "[exit $code; evidence $base.*]" >&2
