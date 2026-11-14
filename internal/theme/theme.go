@@ -55,10 +55,10 @@ var (
 		"closed": fg(Red),
 	}
 	reviews = map[string]lipgloss.Style{
-		"approved":          fg(Green),
-		"changes":           fg(Red),
-		"review":            fg(Yellow),
-		app.ReviewRequested: fg(Peach),
+		app.ReviewLabelApproved: fg(Green),
+		app.ReviewLabelChanges:  fg(Red),
+		app.ReviewLabelRequired: fg(Yellow),
+		app.ReviewRequested:     fg(Peach),
 	}
 	statuses = map[app.StatusGroup]lipgloss.Style{
 		app.GroupInProgress: fg(Yellow),

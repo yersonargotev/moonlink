@@ -218,7 +218,7 @@ func (m Model) itemTabContent(inner int) listContent {
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
 		ref := m.board.Ref()
-		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now(), m.board.Profile.User,
+		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now(), m.board.ReviewLabel,
 			func(status string) app.StatusGroup { return today.GroupOf(m.cfg, ref, status) })
 	}
 	return c
@@ -245,10 +245,10 @@ func styleReview(cell, value string) string { return paint(theme.Review(value), 
 // hidden. Repo is hidden too when every row shares it. State, Review, and
 // Status are colored (Status by group, its project Status group; nil
 // leaves it plain); the highlighted row leaves cell colors to viewList.
-// Review is each row's review label for user, the board's profile user.
-// decos, when not nil, decorate each row's title
-// (see decorate in tree.go).
-func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time, user string, group func(status string) app.StatusGroup) []string {
+// Review is each row's review label, as review returns it (the board's
+// ReviewLabel). decos, when not nil, decorate each row's title (see
+// decorate in tree.go).
+func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time, review func(app.Item) string, group func(status string) app.StatusGroup) []string {
 	type itemColumn struct {
 		column
 		cap   int // widest the column grows
@@ -267,7 +267,7 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 	}
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
 		cols = append(cols, itemColumn{column: column{drop: 4}, cap: 6, value: app.Item.StateLabel, style: styleState},
-			itemColumn{column: column{drop: 3}, cap: 9, value: func(it app.Item) string { return it.ReviewLabel(user) }, style: styleReview})
+			itemColumn{column: column{drop: 3}, cap: len(app.ReviewRequested), value: review, style: styleReview})
 	}
 	var styleStatus func(cell, value string) string
 	if group != nil {
@@ -385,7 +385,7 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		return lines
 	}
 	summary := []string{it.Key(), theme.State(it.StateLabel()).Render(it.StateLabel())}
-	if r := it.ReviewLabel(b.Profile.User); r != "" {
+	if r := b.ReviewLabel(it); r != "" {
 		summary = append(summary, theme.Review(r).Render(r))
 	}
 	var lines []string

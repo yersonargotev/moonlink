@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -121,12 +122,12 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-// newItemListCmd is `<kind> list [--project <owner>/<n>] [--state
-// open|closed|all] [--all] [--json]`, shared by the issue and pull request
-// commands. It lists open items unless --state says otherwise. Without --project it lists
-// across every project `project list` returns: an owner that cannot be
-// listed and a project that fails to load are each a warning on stderr,
-// and the command exits 1 after printing the rest.
+// newItemListCmd is `<kind> list [--project <owner>/<n>] [--state <state>]
+// [--all] [--json]`, shared by the issue and pull request commands. It
+// lists open items unless --state (see listStates) says otherwise. Without
+// --project it lists across every project `project list` returns: an owner
+// that cannot be listed and a project that fails to load are each a
+// warning on stderr, and the command exits 1 after printing the rest.
 func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 	var ref, state string
 	var all, asJSON bool
@@ -172,22 +173,39 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>; omit it to list across every reachable project")
 	addAllFlag(cmd, &all)
-	cmd.Flags().StringVar(&state, "state", "open", "which items to list: open, closed (for pull requests, closed or merged), or all")
+	cmd.Flags().StringVar(&state, "state", listStates[0].name, "which items to list: "+stateNames()+"; closed covers merged pull requests")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
 	return cmd
 }
 
+// listStates are the --state values and what each selects, the default
+// first.
+var listStates = []struct {
+	name  string
+	state board.State
+}{
+	{"open", board.StateOpen},
+	{"closed", board.StateClosed},
+	{"all", board.StateAny},
+}
+
+// stateNames are the --state values, as help and errors list them.
+func stateNames() string {
+	names := make([]string, len(listStates))
+	for i, s := range listStates {
+		names[i] = s.name
+	}
+	return strings.Join(names, ", ")
+}
+
 // parseState reads a --state value.
 func parseState(s string) (board.State, error) {
-	switch s {
-	case "open":
-		return board.StateOpen, nil
-	case "closed":
-		return board.StateClosed, nil
-	case "all":
-		return board.StateAny, nil
+	for _, known := range listStates {
+		if s == known.name {
+			return known.state, nil
+		}
 	}
-	return "", fmt.Errorf("--state %q: want one of: open, closed, all", s)
+	return "", fmt.Errorf("--state %q: want one of: %s", s, stateNames())
 }
 
 // loadReachableBoards loads, one after another, the board of every project
@@ -225,7 +243,7 @@ func writeItemsTable(w io.Writer, boards []board.Board, q board.Query, withProje
 				fmt.Fprintf(tw, "%s\t", display.Clean(b.Ref()))
 			}
 			if q.Kind == app.KindPullRequest {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel(b.Profile.User)), orDash(display.Clean(it.Status)))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(b.ReviewLabel(it)), orDash(display.Clean(it.Status)))
 			} else {
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
 			}

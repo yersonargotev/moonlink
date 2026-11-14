@@ -130,7 +130,7 @@ func place(cfg config.Config, b board.Board, it app.Item, since time.Time) (app.
 	if g == app.GroupDone && it.UpdatedAt.Before(since) {
 		return "", ""
 	}
-	if it.Kind == app.KindPullRequest && it.ReviewRequestedFrom(b.Profile.User) {
+	if b.ReviewLabel(it) == app.ReviewRequested {
 		return g, app.ReviewRequested
 	}
 	return g, it.Status

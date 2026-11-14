@@ -48,12 +48,23 @@ func itemListJSON(t *testing.T, args ...string) []listedItem {
 // itemsJSON runs args plus --json on a and decodes the listed items.
 func itemsJSON(t *testing.T, a *app.App, args ...string) []listedItem {
 	t.Helper()
+	return itemsJSONAs[listedItem](t, a, args...)
+}
+
+// itemsJSONAs is itemsJSON for a test that reads the items as T, the keys
+// it is about.
+func itemsJSONAs[T any](t *testing.T, a *app.App, args ...string) []T {
+	t.Helper()
 	code, out, errOut := runApp(t, a, append(args, "--json")...)
 
 	if code != 0 {
-		t.Fatalf("exit code %d, stderr %q", code, errOut)
+		t.Fatalf("%v: exit code %d, stderr %q", args, code, errOut)
 	}
-	return decodeItems(t, out)
+	var got []T
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v: stdout is not a JSON array: %v\n%s", args, err, out)
+	}
+	return got
 }
 
 // decodeItems decodes a list command's --json standard output.

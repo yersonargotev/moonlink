@@ -405,25 +405,32 @@ func (i Item) StateLabel() string {
 	return string(i.State)
 }
 
-// ReviewRequested is how a review request for the profile's user is shown
-// to people: the review label of the pull request and its marker in Today.
-const ReviewRequested = "requested"
+// The review labels: how a pull request's review is shown to people.
+const (
+	ReviewLabelApproved = "approved"
+	ReviewLabelChanges  = "changes" // changes requested
+	ReviewLabelRequired = "review"  // review required
+	// ReviewRequested is how a review request for the profile's user is
+	// shown: the review label of the pull request and its marker in Today.
+	// It is the widest review label.
+	ReviewRequested = "requested"
+)
 
-// ReviewLabel is a pull request's review as shown to user: ReviewRequested
-// when it has a review request for them, else its review decision:
-// "approved", "changes", "review" (review required), or "" when there is
-// none.
+// ReviewLabel is a pull request's review as shown to the user:
+// ReviewRequested when it has a review request for them, else its review
+// decision (ReviewLabelApproved, ReviewLabelChanges, ReviewLabelRequired),
+// or "" when there is none.
 func (i Item) ReviewLabel(user string) string {
 	if i.ReviewRequestedFrom(user) {
 		return ReviewRequested
 	}
 	switch i.ReviewDecision {
 	case "APPROVED":
-		return "approved"
+		return ReviewLabelApproved
 	case "CHANGES_REQUESTED":
-		return "changes"
+		return ReviewLabelChanges
 	case "REVIEW_REQUIRED":
-		return "review"
+		return ReviewLabelRequired
 	}
 	return ""
 }
