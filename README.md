@@ -57,7 +57,7 @@ The Issues tab is a tree: each sub-issue is indented under its parent issue when
 
 The PRs tab lists the project's pull requests and its related pull requests: those that close one of its issues, and the open ones in its project repositories (the 50 most recently updated of each), even when they were never added to the project. A related pull request has no project Status, and its detail says `not in project`.
 
-Lists start in the `mine` scope: issues assigned to you and pull requests you authored. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
+Lists start in the `mine` scope: issues assigned to you, pull requests you authored, and pull requests with a review request for you (someone asked you by name, draft or not; a request to one of your teams does not count, and the pull request leaves the scope once you submit your review). Those read `requested` in the PRs tab's review column and as their marker in Today. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
 
 ### Keys
 
@@ -123,6 +123,9 @@ Without `--project`, `issue list` and `pr list` list across every project `proje
 - `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
 - `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is that profile's account. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
+- `reviewRequests`: the logins of the users whose review is requested on a pull request; `[]` for issues and for pull requests with none. Requests made to teams are left out.
+
+The CLI uses the same `mine` scope as the TUI. In the `pr list` table, the `REVIEW` column reads `requested` when a review request is for you, and the review decision otherwise; in `today`, such an open pull request has the marker `requested` in place of its Status.
 
 Run `moonlink <command> --help` for details.
 

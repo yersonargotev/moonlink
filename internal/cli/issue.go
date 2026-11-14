@@ -225,7 +225,7 @@ func writeItemsTable(w io.Writer, boards []board.Board, q board.Query, withProje
 				fmt.Fprintf(tw, "%s\t", display.Clean(b.Ref()))
 			}
 			if q.Kind == app.KindPullRequest {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel()), orDash(display.Clean(it.Status)))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel(b.Profile.User)), orDash(display.Clean(it.Status)))
 			} else {
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
 			}
@@ -253,6 +253,7 @@ type listedItem struct {
 	PullRequests   []string `json:"pullRequests"`
 	Draft          bool     `json:"draft"`          // pull requests only
 	ReviewDecision string   `json:"reviewDecision"` // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
+	ReviewRequests []string `json:"reviewRequests"` // pull requests: logins of the users whose review is requested
 	URL            string   `json:"url"`
 	// Parent is the parent issue's item reference, possibly in another
 	// repository or outside the project; null when there is none.
@@ -289,6 +290,7 @@ func toListed(b board.Board, it app.Item) listedItem {
 		State: string(it.State), Status: it.Status, Project: b.Ref(), Profile: b.Profile.Name, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
+		ReviewRequests: nonNil(it.ReviewRequests),
 	}
 	if it.Parent != nil {
 		key := it.Parent.Key()
