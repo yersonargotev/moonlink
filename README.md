@@ -116,7 +116,7 @@ moonlink project repos <owner>/<number> [--json]
 
 `issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
-Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
+Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A related pull request has no Status, so `pr list` lists it once, under the first project that selects it (and under one profile's copy of a project two profiles reach); a pull request that is an item of two projects is listed for each. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 
 `issue list --json` and `pr list --json` print one object per item. Besides the key, kind, repo, number, title, state, Status, project, `inProject` (`false` for a related pull request, which `pr list` includes), author, assignees, branches, linked pull requests, draft, review decision, and URL, each item has:
 
