@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/display"
+	"github.com/moonlink-cli/moonlink/internal/project"
 )
 
 func newIssueCmd(a *app.App) *cobra.Command {
@@ -119,48 +121,108 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-// newItemListCmd is `<kind> list --project <owner>/<n> [--all] [--json]`,
-// shared by the issue and pull request commands.
+// newItemListCmd is `<kind> list [--project <owner>/<n>] [--all] [--json]`,
+// shared by the issue and pull request commands. Without --project it lists
+// across every project `project list` returns: an owner that cannot be
+// listed and a project that fails to load are each a warning on stderr,
+// and the command exits 1 after printing the rest.
 func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 	var ref string
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: short,
-		Args:  cobra.NoArgs,
+		Long: short + ".\n" +
+			"Without --project, list across every project `moonlink project list` returns, each as its own profile's user.\n" +
+			"Owners that cannot be listed and projects that fail to load are reported on stderr and the exit status is 1.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
 			}
-			b, err := board.Load(cmd.Context(), a, cfg, ref)
+			var boards []board.Board
+			var warnings []error
+			if ref != "" {
+				b, err := board.Load(cmd.Context(), a, cfg, ref)
+				if err != nil {
+					return err
+				}
+				boards = []board.Board{b}
+			} else {
+				boards, warnings = loadReachableBoards(cmd.Context(), a, cfg)
+			}
+			q := board.Query{Kind: kind, All: allScope(cmd, cfg, all)}
+			if asJSON {
+				err = writeItemsJSON(cmd.OutOrStdout(), boards, q)
+			} else {
+				err = writeItemsTable(cmd.OutOrStdout(), boards, q, ref == "")
+			}
 			if err != nil {
 				return err
 			}
-			items := b.Select(board.Query{Kind: kind, All: allScope(cmd, cfg, all)})
-			if asJSON {
-				return writeItemsJSON(cmd.OutOrStdout(), b, items)
+			for _, w := range warnings {
+				fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", w)
 			}
-			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-			if kind == app.KindPullRequest {
-				fmt.Fprintln(tw, "KEY\tTITLE\tSTATE\tREVIEW\tSTATUS")
-				for _, it := range items {
-					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel()), orDash(display.Clean(it.Status)))
-				}
-				return tw.Flush()
+			if len(warnings) > 0 {
+				return exitCode(1)
 			}
-			fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
-			for _, it := range items {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
-			}
-			return tw.Flush()
+			return nil
 		},
 	}
-	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>; omit it to list across every reachable project")
 	addAllFlag(cmd, &all)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print items as JSON")
-	_ = cmd.MarkFlagRequired("project")
 	return cmd
+}
+
+// loadReachableBoards loads, one after another, the board of every project
+// project.Discover finds, in its order. errs holds the owners that could
+// not be listed, then the projects that failed to load.
+func loadReachableBoards(ctx context.Context, a *app.App, cfg config.Config) (boards []board.Board, errs []error) {
+	found, errs := project.Discover(ctx, a, cfg)
+	seen := map[string]bool{} // an owner in two profiles is discovered twice
+	for _, d := range found {
+		ref := fmt.Sprintf("%s/%d", d.Owner, d.Number)
+		if seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		b, err := board.Load(ctx, a, cfg, ref)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		boards = append(boards, b)
+	}
+	return boards, errs
+}
+
+// writeItemsTable prints the items q selects from each board, with a
+// leading PROJECT column when withProject.
+func writeItemsTable(w io.Writer, boards []board.Board, q board.Query, withProject bool) error {
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	if withProject {
+		fmt.Fprint(tw, "PROJECT\t")
+	}
+	if q.Kind == app.KindPullRequest {
+		fmt.Fprintln(tw, "KEY\tTITLE\tSTATE\tREVIEW\tSTATUS")
+	} else {
+		fmt.Fprintln(tw, "KEY\tTITLE\tSTATUS")
+	}
+	for _, b := range boards {
+		for _, it := range b.Select(q) {
+			if withProject {
+				fmt.Fprintf(tw, "%s\t", display.Clean(b.Ref()))
+			}
+			if q.Kind == app.KindPullRequest {
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), it.StateLabel(), orDash(it.ReviewLabel()), orDash(display.Clean(it.Status)))
+			} else {
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", display.Clean(it.Key()), display.Clean(it.Title), display.Clean(it.Status))
+			}
+		}
+	}
+	return tw.Flush()
 }
 
 // listedItem is the stable `<kind> list --json` schema, shared by issues
@@ -196,10 +258,13 @@ type listedProgress struct {
 	Total     int `json:"total"`
 }
 
-func writeItemsJSON(w io.Writer, b board.Board, items []app.Item) error {
-	list := make([]listedItem, 0, len(items))
-	for _, it := range items {
-		list = append(list, toListed(b, it))
+// writeItemsJSON prints the items q selects from each board as one array.
+func writeItemsJSON(w io.Writer, boards []board.Board, q board.Query) error {
+	list := []listedItem{}
+	for _, b := range boards {
+		for _, it := range b.Select(q) {
+			list = append(list, toListed(b, it))
+		}
 	}
 	return writeJSON(w, list)
 }

@@ -20,12 +20,16 @@ Run these freely. Each takes `--json`; use it and parse the result.
 - `moonlink project list --json`: the open projects each profile can reach.
 - `moonlink project repos <owner>/<number> --json`: the repositories linked to a project.
 - `moonlink today --json`: in-progress, up-next, and recently done items across the pinned projects.
-- `moonlink issue list --project <owner>/<number> --json`: the project's issues.
-- `moonlink pr list --project <owner>/<number> --json`: the project's pull requests.
+- `moonlink issue list --json`: the user's issues across every project `project list` returns. Each item names its `project`. Use this to answer what the user has pending.
+- `moonlink pr list --json`: the same for pull requests.
+- `moonlink issue list --project <owner>/<number> --json`: one project's issues.
+- `moonlink pr list --project <owner>/<number> --json`: one project's pull requests.
 - `moonlink issue view <owner>/<repo>#<number> --json`: an issue's description and comments.
 - `moonlink pr view <owner>/<repo>#<number> --json`: a pull request's description, comments, and reviews.
 
-`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project, or `--all=false` for only the user's.
+`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts.
+
+`issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project or an owner fails: each failure is a `Warning:` line on standard error and the exit status is 1.
 
 ## Writes
 
