@@ -122,6 +122,7 @@ Without `--project`, `issue list` and `pr list` list across every project `proje
 
 - `parent`: the parent issue's item reference (`owner/repo#n`, possibly in another repository or outside the project), or `null`.
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
+- `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is that profile's account. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
 
 Run `moonlink <command> --help` for details.
 

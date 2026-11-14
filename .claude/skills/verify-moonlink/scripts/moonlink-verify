@@ -40,6 +40,8 @@ Usage: moonlink-verify <command> [args]
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   config noscope <user>         add a profile "noscope" for user, a gh login whose token lacks the project
                                 scope, and pin <user>/1 and <user>/2 (the missing-scope warning; read-only)
+  config twin                   add a profile "twin" for the run's own user, so two profiles reach the sandbox
+                                project (the per-profile copies of a list without --project; read-only)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
 Environment:
@@ -454,7 +456,15 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
-    *) die "usage: config clear|org <owner>|noscope <user>" ;;
+    twin)
+      [[ -f "$V_CONFIG" ]] && grep -q '^pinned:$' "$V_CONFIG" || die "no config with pins at $V_CONFIG"
+      grep -q '^  - name: twin$' "$V_CONFIG" && die "the config already has a twin profile"
+      awk -v u="$V_USER" -v h="$V_HOST" '/^pinned:$/ { print "  - name: twin"; print "    host: " h; print "    user: " u } { print }' \
+        "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      cat "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|org <owner>|noscope <user>|twin" ;;
   esac
 }
 

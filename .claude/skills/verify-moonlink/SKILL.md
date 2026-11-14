@@ -132,6 +132,8 @@ MoonLink picks a profile by the item's owner, so a read-only command about an it
 
 `scripts/moonlink-verify config noscope <user>` adds a second profile, `noscope`, for a gh login whose token lacks the `project` scope, and pins `<user>/1` and `<user>/2`. GitHub refuses a token without the scope before it looks the projects up, so they need not exist. It drives the missing-scope warning of [today](features/today.md) and [issue list](features/issue-list.md); every command it enables is a read.
 
+`scripts/moonlink-verify config twin` adds a second profile, `twin`, for the run's own user, so two profiles reach the sandbox project. It drives the per-profile copies of [issue list](features/issue-list.md) without `--project`; a command that names a project still runs as the first profile, `sandbox`.
+
 The recipes live in [features/README.md](features/README.md). Start there.
 
 ## Evidence
@@ -171,7 +173,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `config clear|org <owner>|noscope <user>`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `config clear|org <owner>|noscope <user>|twin`, and `cleanup`.
 
 ## Maintenance
 

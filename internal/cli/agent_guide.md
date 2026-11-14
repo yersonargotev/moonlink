@@ -27,7 +27,7 @@ Run these freely. Each takes `--json`; use it and parse the result.
 - `moonlink issue view <owner>/<repo>#<number> --json`: an issue's description and comments.
 - `moonlink pr view <owner>/<repo>#<number> --json`: a pull request's description, comments, and reviews.
 
-`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts.
+`today`, `issue list`, and `pr list` show only the user's own items unless the config says otherwise. Pass `--all` for the whole project (every reachable project, whole, when `--project` is omitted), or `--all=false` for only the user's. The user is the account of the profile that reaches each project, so a list without `--project` can span several accounts. Each item of `issue list` and `pr list` names that profile in `profile`, as `project list --json` and `doctor --json` name it: the user of an item is that profile's account. A project two profiles reach is listed once per profile, and its two copies differ by `profile`.
 
 `issue list` and `pr list` print only open items. Pass `--state closed` for closed issues and closed or merged pull requests, or `--state all` for every state; each item's `state` still tells `merged` from `closed`. `--state` and `--all` are independent, so any pair of them works. `today` takes no `--state`.
 
