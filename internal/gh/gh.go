@@ -107,11 +107,49 @@ func Auth(ctx context.Context, sys app.System, p config.Profile) (app.Auth, erro
 // AuthFor picks the profile whose owners include owner (an organization or
 // user login) and returns it with its GitHub identity.
 func AuthFor(ctx context.Context, sys app.System, cfg config.Config, owner string) (config.Profile, app.Auth, error) {
+	return NewAuths(sys).AuthFor(ctx, cfg, owner)
+}
+
+// Auths resolves the GitHub identities of profiles for one command or one
+// refresh: it asks gh for an account's token once, however often the
+// identity is needed, and a failed lookup fails the same way every time.
+// It is not safe for concurrent use.
+type Auths struct {
+	sys   app.System
+	known map[account]lookup
+}
+
+type account struct{ host, user string }
+
+type lookup struct {
+	auth app.Auth
+	err  error
+}
+
+// NewAuths returns an Auths that has looked up no token yet.
+func NewAuths(sys app.System) *Auths {
+	return &Auths{sys: sys, known: map[account]lookup{}}
+}
+
+// Auth is the GitHub identity of profile p, as the package's Auth.
+func (s *Auths) Auth(ctx context.Context, p config.Profile) (app.Auth, error) {
+	k := account{p.Host, p.User}
+	l, ok := s.known[k]
+	if !ok {
+		l.auth, l.err = Auth(ctx, s.sys, p)
+		s.known[k] = l
+	}
+	return l.auth, l.err
+}
+
+// AuthFor picks the profile whose owners include owner (an organization or
+// user login) and returns it with its GitHub identity.
+func (s *Auths) AuthFor(ctx context.Context, cfg config.Config, owner string) (config.Profile, app.Auth, error) {
 	prof, ok := cfg.ProfileFor(owner)
 	if !ok {
-		return config.Profile{}, app.Auth{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(sys))
+		return config.Profile{}, app.Auth{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(s.sys))
 	}
-	auth, err := Auth(ctx, sys, prof)
+	auth, err := s.Auth(ctx, prof)
 	return prof, auth, err
 }
 

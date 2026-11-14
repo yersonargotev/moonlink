@@ -257,7 +257,7 @@ func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 	}}
 	c := github.New(github.WithTransport(rt))
 
-	got, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+	got, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12, app.WithRelated)
 
 	if err != nil {
 		t.Fatal(err)
@@ -298,10 +298,41 @@ func TestBoardReadsStatusFieldAndIssueAndPRItemsAcrossPages(t *testing.T) {
 	}
 }
 
+// Asked for no related pull requests, Board stops after the project's own
+// pages: it does not read the open pull requests of the items' repositories
+// and reports no related pull request, not even one closing an issue.
+func TestBoardWithoutRelatedReadsOnlyTheProject(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repositoryOwner":{"login":"acme","projectV2":{
+		"id":"PVT_1","number":12,"title":"Roadmap","url":"u","closed":false,"status":null,
+		"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+			{"id":"PVTI_1","type":"ISSUE","isArchived":false,"status":null,
+			 "content":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login","url":"u18","state":"OPEN",
+				"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},"assignees":{"nodes":[]},"comments":{"totalCount":0},
+				"linkedBranches":{"nodes":[]},
+				"closedByPullRequestsReferences":{"nodes":[
+					{"__typename":"PullRequest","id":"PR_25","number":25,"title":"Login cookie","url":"u25","state":"OPEN","repository":{"nameWithOwner":"acme/web"},"author":{"login":"alice"},"assignees":{"nodes":[]},"comments":{"totalCount":0}}]}}}]}}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12, app.WithoutRelated)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rt.vars) != 1 {
+		t.Errorf("made %d requests, want only the project's page: %v", len(rt.vars), rt.vars)
+	}
+	if len(b.Items) != 1 || len(b.Items[0].PullRequests) != 1 || b.Items[0].PullRequests[0].Number != 25 {
+		t.Errorf("Items = %+v, want acme/web#18 with its closing pull request #25", b.Items)
+	}
+	if len(b.Related) != 0 {
+		t.Errorf("Related = %+v, want none", b.Related)
+	}
+}
+
 func TestBoardReportsMissingProject(t *testing.T) {
 	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repositoryOwner":{"login":"acme","projectV2":null}}}`}))
 
-	_, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 99)
+	_, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 99, app.WithRelated)
 
 	if err == nil || !strings.Contains(err.Error(), "acme/99") {
 		t.Fatalf("err = %v, want project not found", err)
@@ -481,7 +512,7 @@ func TestBoardReadsLinkedRepositoriesSorted(t *testing.T) {
 		"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}`}}
 	c := github.New(github.WithTransport(rt))
 
-	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12, app.WithRelated)
 
 	if err != nil {
 		t.Fatal(err)
@@ -507,7 +538,7 @@ func TestBoardReadsParentIssueAndSubIssueProgress(t *testing.T) {
 		]}}}}}`}}
 	c := github.New(github.WithTransport(rt))
 
-	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12)
+	b, err := c.Board(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme", 12, app.WithRelated)
 
 	if err != nil {
 		t.Fatal(err)
@@ -879,7 +910,7 @@ func TestAMissingScopeIsOneShortError(t *testing.T) {
 	auth := app.Auth{Host: "github.com", Token: "t"}
 
 	_, projectsErr := c.Projects(context.Background(), auth, "acme")
-	_, boardErr := c.Board(context.Background(), auth, "acme", 12)
+	_, boardErr := c.Board(context.Background(), auth, "acme", 12, app.WithRelated)
 
 	for name, err := range map[string]error{"Projects": projectsErr, "Board": boardErr} {
 		var scope *app.ScopeError

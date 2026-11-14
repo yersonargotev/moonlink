@@ -28,10 +28,12 @@ func (s Snapshot) Board(ref string) (Board, bool) {
 
 // Refresh loads the board of every pinned project, in pin order. A project
 // that fails keeps its board from prev, if any, and its error is returned
-// keyed by the pin's ref; failed is nil when every project loaded.
+// keyed by the pin's ref; failed is nil when every project loaded. One
+// refresh asks gh for a profile's token once.
 func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot) (s Snapshot, failed map[string]error) {
+	loader := NewLoader(a, app.WithRelated)
 	for _, p := range cfg.Pinned {
-		b, err := Load(ctx, a, cfg, p.Ref())
+		b, err := loader.Load(ctx, cfg, p.Ref())
 		if err != nil {
 			if failed == nil {
 				failed = map[string]error{}

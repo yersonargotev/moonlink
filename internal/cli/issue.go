@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -14,7 +13,6 @@ import (
 	"github.com/moonlink-cli/moonlink/internal/board"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/display"
-	"github.com/moonlink-cli/moonlink/internal/project"
 )
 
 func newIssueCmd(a *app.App) *cobra.Command {
@@ -148,16 +146,22 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 			if err != nil {
 				return err
 			}
+			// Only the pull request list prints related pull requests.
+			related := app.WithoutRelated
+			if kind == app.KindPullRequest {
+				related = app.WithRelated
+			}
+			loader := board.NewLoader(a, related)
 			var boards []board.Board
 			var warnings []error
 			if cmd.Flags().Changed("project") {
-				b, err := board.Load(cmd.Context(), a, cfg, ref)
+				b, err := loader.Load(cmd.Context(), cfg, ref)
 				if err != nil {
 					return err
 				}
 				boards = []board.Board{b}
 			} else {
-				boards, warnings = loadReachableBoards(cmd.Context(), a, cfg)
+				boards, warnings = loader.LoadReachable(cmd.Context(), cfg)
 			}
 			q := board.Query{Kind: kind, All: allScope(cmd, cfg, all), State: selected}
 			if asJSON {
@@ -206,23 +210,6 @@ func parseState(s string) (board.State, error) {
 		}
 	}
 	return "", fmt.Errorf("--state %q: want one of: %s", s, stateNames())
-}
-
-// loadReachableBoards loads, one after another, the board of every project
-// project.Discover finds, in its order and as the profile that found it.
-// errs holds the owners that could not be listed, then the projects that
-// failed to load.
-func loadReachableBoards(ctx context.Context, a *app.App, cfg config.Config) (boards []board.Board, errs []error) {
-	found, errs := project.Discover(ctx, a, cfg)
-	for _, d := range found {
-		b, err := board.LoadAs(ctx, a, d.Profile, d.Owner, d.Number)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		boards = append(boards, b)
-	}
-	return boards, errs
 }
 
 // writeItemsTable prints the items q selects from each board, with a

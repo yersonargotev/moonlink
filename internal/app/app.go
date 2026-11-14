@@ -53,10 +53,11 @@ type GitHub interface {
 	// user login, that auth can read, including closed ones.
 	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
 	// Board fetches project owner/number with its Status field and every
-	// non-archived issue and pull request item, in project order, plus its
-	// related pull requests (Board.Related). Draft issues and redacted
-	// items are left out.
-	Board(ctx context.Context, auth Auth, owner string, number int) (Board, error)
+	// non-archived issue and pull request item, in project order. Draft
+	// issues and redacted items are left out. With WithRelated it also
+	// reads the related pull requests (Board.Related), which costs further
+	// requests; with WithoutRelated it leaves them empty.
+	Board(ctx context.Context, auth Auth, owner string, number int, related RelatedPulls) (Board, error)
 	// Issue fetches issue repo#number ("<owner>/<name>") with the same
 	// fields as a Board item. Project fields (ID, Status) are left empty.
 	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
@@ -281,6 +282,14 @@ type StatusChange struct {
 	OptionID  string
 }
 
+// RelatedPulls says whether GitHub.Board reads the related pull requests.
+type RelatedPulls bool
+
+const (
+	WithRelated    RelatedPulls = true
+	WithoutRelated RelatedPulls = false
+)
+
 // Board is a project with its Status field and its items: everything the
 // Issues, PRs, and Today views and the item mutations need.
 type Board struct {
@@ -291,7 +300,7 @@ type Board struct {
 	// Related are the related pull requests: not items of the project, but
 	// closing one of its issues or open in a repository of its items. They
 	// have no project fields (ID, Status); open ones come first, then the
-	// most recently updated.
+	// most recently updated. Empty when the board was read WithoutRelated.
 	Related []Item
 }
 

@@ -61,10 +61,11 @@ func ScopeFailure(profile string, err error) (*ProfileError, bool) {
 // then the user account), in config order and by number within an owner.
 // An owner that fails is reported in errs and skipped; the rest still list.
 // A profile whose token lacks a scope is reported once, as a ProfileError,
-// and its remaining owners are skipped.
-func Discover(ctx context.Context, a *app.App, cfg config.Config) (found []Discovered, errs []error) {
+// and its remaining owners are skipped. Each profile's identity comes from
+// auths, so a caller that goes on to load the projects shares its lookups.
+func Discover(ctx context.Context, a *app.App, auths *gh.Auths, cfg config.Config) (found []Discovered, errs []error) {
 	for _, p := range cfg.Profiles {
-		auth, err := gh.Auth(ctx, a.System, p)
+		auth, err := auths.Auth(ctx, p)
 		if err != nil {
 			for _, o := range p.Owners() {
 				errs = append(errs, &OwnerError{p.Name, o, err})

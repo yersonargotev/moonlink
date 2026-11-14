@@ -33,7 +33,7 @@ func startLink(t *testing.T, script func(*fake.GitHub)) (*teatest.TestModel, *fa
 
 func linkedRepos(t *testing.T, gh *fake.GitHub) []string {
 	t.Helper()
-	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-alice"}, "acme", 12)
+	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-alice"}, "acme", 12, app.WithRelated)
 	if err != nil {
 		t.Fatal(err)
 	}
