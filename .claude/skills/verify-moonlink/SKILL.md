@@ -13,7 +13,7 @@ Everything goes through one helper, `scripts/moonlink-verify` (paths below are r
 
 The sandbox belongs to whoever runs the skill. Nothing here is tied to one user or organization. Before you start, check these four things:
 
-- `go`, `gh`, and `tmux` are on `PATH`.
+- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes.
 - `gh auth status` lists the sandbox login on the host. MoonLink needs the `repo`, `read:org`, and `project` scopes to read and change Projects. Do not run `gh auth switch`, `gh auth login`, or `gh auth refresh` for verification. MoonLink reads each profile's token with `gh auth token -u <user>`, so the active account does not matter.
 - A sandbox Project (v2) exists. It is owned by that login or one of its organizations, has a `Status` single-select field, and holds at least one issue you may change and then restore.
 - These environment variables are exported:
@@ -25,6 +25,7 @@ The sandbox belongs to whoever runs the skill. Nothing here is tied to one user 
 | `MOONLINK_VERIFY_HOST` | optional, defaults to `github.com` | |
 | `MOONLINK_VERIFY_ITEM` | issue the Status journeys may change, as `<owner>/<repo>#<n>` | `octocat/sandbox#3` |
 | `MOONLINK_VERIFY_STATUS` | a Status option to set temporarily, different from the item's current one; avoid `Done` if project workflows close issues | `In Progress` |
+| `MOONLINK_VERIFY_PACKAGE` | only for the packages recipes: a private APM package as `<owner>/<repo>`, owned by the sandbox user or the project's owner | `octocat/verify-package` |
 | `MOONLINK_VERIFY_ROOT` | optional state root, defaults to `$TMPDIR/moonlink-verify` | |
 | `MOONLINK_VERIFY_CLAUDE_CONFIG_DIR` | optional directory, relative to the disposable HOME, passed as `CLAUDE_CONFIG_DIR`; unset by default | `.claude-custom` |
 
@@ -32,7 +33,7 @@ If any of these is missing, ask the user for it. Do not guess a project; a mutat
 
 Safety rules:
 
-- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. The [link](features/link.md) journeys also link and unlink repositories on `MOONLINK_VERIFY_PROJECT` and restore its original links. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`, and it allows `assign` and `comment` only on `MOONLINK_VERIFY_ITEM`; the recipe undoes both through gh ([features/assign-comment.md](features/assign-comment.md)). It refuses `project link` and `project unlink` unless `link` is in `MOONLINK_VERIFY_ALLOW` and the project is `MOONLINK_VERIFY_PROJECT`; the first one snapshots the linked repositories, and `cleanup` restores them. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config.
+- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. The [link](features/link.md) journeys also link and unlink repositories on `MOONLINK_VERIFY_PROJECT` and restore its original links. `scripts/moonlink-verify cli` refuses `issue status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`, and it allows `assign` and `comment` only on `MOONLINK_VERIFY_ITEM`; the recipe undoes both through gh ([features/assign-comment.md](features/assign-comment.md)). It refuses `project link` and `project unlink` unless `link` is in `MOONLINK_VERIFY_ALLOW` and the project is `MOONLINK_VERIFY_PROJECT`; the first one snapshots the linked repositories, and `cleanup` restores them. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config. It refuses `moonlink packages install` through plain `cli`, because that command writes into the current directory; `packages cli` runs it inside the run's own packages repository.
 - Never run the binary without the helper: a bare `moonlink` reads the user's real config and cache.
 - `moonlink skill setup` and `skill remove` write under HOME and `CLAUDE_CONFIG_DIR`. The helper never passes your own `CLAUDE_CONFIG_DIR` to the binary, so they stay inside the disposable HOME (see [features/skill-setup.md](features/skill-setup.md)).
 - Leave `GH_CONFIG_DIR` and the user's dotfiles alone. The helper reads gh's config dir from your environment and passes it through unchanged.
@@ -116,6 +117,14 @@ scripts/moonlink-verify snapshot-links                       # record the linked
 
 `cli ... issue status` takes the snapshot automatically.
 
+`moonlink packages install` runs in a disposable repository inside the run dir, with bare `apm` as the control:
+
+```sh
+scripts/moonlink-verify packages init                                  # writes apm.yml declaring MOONLINK_VERIFY_PACKAGE, prints the directory
+scripts/moonlink-verify packages cli <label> -- packages install       # moonlink, inside that directory
+scripts/moonlink-verify packages apm <label> -- install                # bare apm there, without MoonLink's tokens
+```
+
 To drive a first run, `scripts/moonlink-verify config clear` moves the run's config into the run dir, so `moonlink init` and the no-config paths can run. Only the disposable HOME changes.
 
 MoonLink picks a profile by the item's owner, so a read-only command about an item outside the sandbox (`pr view <owner>/<repo>#<n>`) fails with `no profile includes "<owner>"`. `scripts/moonlink-verify config org <owner>` adds that owner to the run profile's `organizations` (and refreshes the evidence copy of the config). Use it only for reads, never to aim a mutation outside the sandbox.
@@ -159,7 +168,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `config clear|org <owner>`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `config clear|org <owner>`, and `cleanup`.
 
 ## Maintenance
 

@@ -79,3 +79,7 @@ _Avoid_: Inline comment, code comment, thread (alone)
 **Agent guide**:
 The text MoonLink gives a coding agent to teach it the CLI, written for the installed version.
 _Avoid_: Skill (that is the wrapper an agent installs to reach the guide), prompt, manual
+
+**Package**:
+A set of agent skills and instructions that a repository declares as a dependency and that APM installs into that repository.
+_Avoid_: Skill (that is MoonLink's own wrapper), plugin, extension

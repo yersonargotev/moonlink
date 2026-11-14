@@ -24,7 +24,7 @@ To try it without installing, use `go run ./cmd/moonlink` in place of `moonlink`
    ```
 
    This writes one profile per account, named after the login, with the organizations that account belongs to. It shows the file and asks before writing it, and it never overwrites an existing config.
-3. Optionally, prepare the machine for each profile (scopes, SSO, SSH keys and host aliases, git URL rewrites, commit signing). Every change is previewed and backed up:
+3. Optionally, prepare the machine for each profile (scopes, SSO, SSH keys and host aliases, git URL rewrites, commit signing). It also offers to install [APM](https://github.com/microsoft/apm), which only `moonlink packages install` needs. Every change is previewed and backed up:
 
    ```sh
    moonlink setup
@@ -120,6 +120,18 @@ moonlink project repos <owner>/<number> [--json]
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
 
 Run `moonlink <command> --help` for details.
+
+## Packages
+
+A package is a set of agent skills and instructions that a repository declares in its `apm.yml` and that [APM](https://github.com/microsoft/apm) installs into that repository. In the directory that holds the `apm.yml`, run:
+
+```sh
+moonlink packages install [-- <apm install flags>]
+```
+
+This runs `apm install` there. APM picks a token by the owner of each package, and on its own it only sees the active gh account. MoonLink gives it one `GITHUB_APM_PAT_<OWNER>` variable per owner of each profile, holding that profile's gh token, so private packages install whichever gh account is active. A variable you already set is left alone.
+
+MoonLink does not read `apm.yml` and keeps no list of its own. Everything after `--` goes to `apm` unchanged (`--frozen`, `--dry-run`, `--target claude`), and the exit status is `apm`'s. Installs always go into the repository, never global (`-g` is refused). `moonlink setup` offers to install `apm`, and `moonlink doctor` warns when it is missing without failing.
 
 ## Config
 

@@ -4,10 +4,12 @@
 // GitHub for authentication and signing, git URL rewrites, and commit
 // signing. The SSH and git checks reuse setup's own detection (setup's
 // inspect.go), so doctor passes exactly when setup has nothing left to do.
+// It also reports the optional tools of the machine (apm), whose absence
+// is a warning and never fails the run.
 //
 // Doctor only reads: it runs `gh --version`, `gh auth status --json hosts`,
-// and `gh auth token -u <user> --hostname <host>`, reads files, and makes
-// read-only GitHub API calls. Failed checks carry the exact commands that
+// `gh auth token -u <user> --hostname <host>`, and `apm --version`, reads
+// files, and makes read-only GitHub API calls. Failed checks carry the exact commands that
 // fix them. Setup ends with a doctor Run.
 package doctor
 
@@ -17,6 +19,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/moonlink-cli/moonlink/internal/apm"
 	"github.com/moonlink-cli/moonlink/internal/app"
 	"github.com/moonlink-cli/moonlink/internal/config"
 	"github.com/moonlink-cli/moonlink/internal/gh"
@@ -30,6 +33,7 @@ const (
 	Pass Status = "pass"
 	Fail Status = "fail"
 	Skip Status = "skip" // a prerequisite check failed
+	Warn Status = "warn" // an optional tool is missing; the run still passes
 )
 
 // Check IDs.
@@ -43,6 +47,7 @@ const (
 	CheckSSHUpload   = "ssh_upload"
 	CheckRewrites    = "git_rewrites"
 	CheckSigning     = "commit_signing"
+	CheckAPM         = "apm_installed"
 )
 
 // Check is one line of the report. Its JSON form is part of the stable
@@ -64,10 +69,12 @@ type ProfileReport struct {
 	Checks []Check `json:"checks"`
 }
 
-// Report is the whole doctor run.
+// Report is the whole doctor run. Optional holds the checks of tools that
+// only some commands need; they pass or warn, and never change OK.
 type Report struct {
 	OK       bool            `json:"ok"`
 	Profiles []ProfileReport `json:"profiles"`
+	Optional []Check         `json:"optional"`
 }
 
 // Run checks every profile in cfg.
@@ -93,7 +100,28 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 		}
 		r.Profiles = append(r.Profiles, pr)
 	}
+	r.Optional = []Check{checkAPM(ctx, a)}
 	return r
+}
+
+// checkAPM reports apm, which only `moonlink packages install` needs.
+func checkAPM(ctx context.Context, a *app.App) Check {
+	c := Check{ID: CheckAPM, Status: Warn}
+	v, err := apm.Version(ctx, a.System)
+	switch {
+	case err == nil:
+		c.Status, c.Detail = Pass, v
+	case !errors.Is(err, apm.ErrNotInstalled):
+		c.Detail = err.Error()
+	default:
+		c.Detail = "apm not found on PATH; only moonlink packages install needs it. Run moonlink setup, or install it yourself"
+		if install, hint, ok := apm.InstallCommand(a.System.Platform()); ok {
+			c.Fix = []string{install.String()}
+		} else {
+			c.Detail = "apm not found on PATH; only moonlink packages install needs it; " + hint
+		}
+	}
+	return c
 }
 
 // checkGH checks gh and p's account on it. auth is p's GitHub identity,

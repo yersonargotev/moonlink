@@ -37,6 +37,7 @@ These change GitHub, where other people see the result, or change the user's con
 - `moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number> --json`: sets the project Status, matched by name without regard to case, and prints the item as `issue list --json` does.
 - `moonlink project link <owner>/<number> <owner>/<repo>` and `moonlink project unlink <owner>/<number> <owner>/<repo>`: link or unlink a repository.
 - `moonlink project pin <owner>/<number>` and `moonlink project unpin <owner>/<number>`: change which projects the user's terminal UI and `today` show.
+- `moonlink packages install`: in the directory that holds a repository's `apm.yml`, runs `apm install` with each profile's token and writes the declared packages' files into that repository. Flags for `apm` go after `--`. It has no `--json`, shows `apm`'s own output, and exits with `apm`'s status.
 
 The `project` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed. A write that fails prints nothing on standard output.
 
