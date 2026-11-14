@@ -15,7 +15,7 @@ func newDoctorCmd(a *app.App) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check gh, auth, scopes, SSO, SSH keys and aliases, git rewrites, and signing per profile without changing anything",
+		Short: "Check gh, auth, scopes, SSO, SSH keys and aliases, git rewrites, and signing per profile, and optional tools, without changing anything",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(a.System)
@@ -41,7 +41,7 @@ func newDoctorCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-var marks = map[doctor.Status]string{doctor.Pass: "✓", doctor.Fail: "✗", doctor.Skip: "-"}
+var marks = map[doctor.Status]string{doctor.Pass: "✓", doctor.Fail: "✗", doctor.Skip: "-", doctor.Warn: "!"}
 
 var checkTitles = map[string]string{
 	doctor.CheckGHInstalled: "gh installed",
@@ -53,6 +53,20 @@ var checkTitles = map[string]string{
 	doctor.CheckSSHUpload:   "key on GitHub",
 	doctor.CheckRewrites:    "git rewrites",
 	doctor.CheckSigning:     "commit signing",
+	doctor.CheckAPM:         "apm installed",
+}
+
+func printChecks(w io.Writer, checks []doctor.Check) {
+	for _, c := range checks {
+		title := checkTitles[c.ID]
+		if c.Org != "" {
+			title += " " + c.Org
+		}
+		fmt.Fprintf(w, "  %s %s: %s\n", marks[c.Status], title, c.Detail)
+		for _, f := range c.Fix {
+			fmt.Fprintf(w, "      run: %s\n", f)
+		}
+	}
 }
 
 func printReport(w io.Writer, r doctor.Report) error {
@@ -61,16 +75,11 @@ func printReport(w io.Writer, r doctor.Report) error {
 			fmt.Fprintln(w)
 		}
 		fmt.Fprintf(w, "%s (%s on %s)\n", p.Name, p.User, p.Host)
-		for _, c := range p.Checks {
-			title := checkTitles[c.ID]
-			if c.Org != "" {
-				title += " " + c.Org
-			}
-			fmt.Fprintf(w, "  %s %s: %s\n", marks[c.Status], title, c.Detail)
-			for _, f := range c.Fix {
-				fmt.Fprintf(w, "      run: %s\n", f)
-			}
-		}
+		printChecks(w, p.Checks)
+	}
+	if len(r.Optional) > 0 {
+		fmt.Fprintln(w, "\nOptional")
+		printChecks(w, r.Optional)
 	}
 	_, err := fmt.Fprintln(w)
 	if err != nil {

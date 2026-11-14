@@ -31,6 +31,11 @@ Usage: moonlink-verify <command> [args]
   tui capture <label> [--all]   save the screen to evidence/<label>.txt (and .ansi); --all adds the scrollback
   tui clipboard                 print what the TUI last sent with OSC 52 (the newest tmux buffer)
   tui stop                      kill the run's tmux server
+  packages init                 create the run's packages repository: a directory whose apm.yml declares MOONLINK_VERIFY_PACKAGE
+  packages cli <label> -- <moonlink args>
+                                like cli, run inside the packages repository (the only place `packages install` may run)
+  packages apm <label> -- <apm args>
+                                run bare apm there, without MoonLink's tokens, as the control; same evidence files
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
@@ -158,6 +163,9 @@ guard() {
   local sub="${1:-}" verb="${2:-}" args=" $* "
   case "$sub" in
     setup) die "refusing 'moonlink setup': it edits ~/.ssh, git, and gh config" ;;
+    packages)
+      [[ "$PWD" == "$RUN_DIR/packages-repo" ]] ||
+        die "refusing 'moonlink packages' here: it writes into the current directory; use 'packages cli'" ;;
   esac
   local mutation=""
   case "$sub/$verb" in
@@ -245,6 +253,45 @@ cmd_cli() {
   cat "$base.stdout"; cat "$base.stderr" >&2
   echo "[exit $code; evidence $base.*]" >&2
   return "$code"
+}
+
+# cmd_packages drives `moonlink packages install` in a disposable
+# repository, so apm writes nothing outside the run dir.
+cmd_packages() {
+  load_run
+  local sub="${1:-}" dir="$RUN_DIR/packages-repo"
+  shift || true
+  case "$sub" in
+    init)
+      local pkg="${MOONLINK_VERIFY_PACKAGE:-}"
+      [[ "$pkg" =~ ^[^/]+/[^/]+$ ]] || die "set MOONLINK_VERIFY_PACKAGE to a private package as <owner>/<repo>"
+      rm -rf "$dir"; mkdir -p "$dir"
+      printf 'name: moonlink-verify-packages\nversion: 0.0.0\ntargets:\n  - claude\ndependencies:\n  apm:\n    - %s\n' "$pkg" >"$dir/apm.yml"
+      cp "$dir/apm.yml" "$V_EVIDENCE/apm.yml"
+      echo "$dir"
+      ;;
+    cli)
+      [[ -f "$dir/apm.yml" ]] || die "run 'packages init' first"
+      cd "$dir"
+      cmd_cli "$@"
+      ;;
+    apm)
+      [[ -f "$dir/apm.yml" ]] || die "run 'packages init' first"
+      local label="${1:-}"; shift || true
+      [[ -n "$label" && "${1:-}" == -- ]] || die "usage: packages apm <label> -- <apm args>"
+      shift
+      cd "$dir"
+      local base="$V_EVIDENCE/$label" code=0
+      printf 'apm' >"$base.cmd"; printf ' %q' "$@" >>"$base.cmd"; echo >>"$base.cmd"
+      env HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
+        GH_CONFIG_DIR="$V_GH_CONFIG_DIR" apm "$@" >"$base.stdout" 2>"$base.stderr" </dev/null || code=$?
+      echo "$code" >"$base.exit"
+      cat "$base.stdout"; cat "$base.stderr" >&2
+      echo "[exit $code; evidence $base.*]" >&2
+      return "$code"
+      ;;
+    *) die "usage: packages init | packages cli <label> -- <moonlink args> | packages apm <label> -- <apm args>" ;;
+  esac
 }
 
 cmd_gh_status() {
@@ -436,6 +483,7 @@ case "${1:-}" in
   gh-links) cmd_gh_links ;;
   snapshot-links) cmd_snapshot_links ;;
   tui) shift; cmd_tui "$@" ;;
+  packages) shift; cmd_packages "$@" ;;
   config) shift; cmd_config "$@" ;;
   cleanup) cmd_cleanup ;;
   -h | --help | help | "") usage ;;

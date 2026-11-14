@@ -94,7 +94,7 @@ func TestSetupRunsTheFullFlowAndEndsWithDoctorAllGreen(t *testing.T) {
 }
 
 // readOnlySetup are the commands setup may run without changing anything.
-var readOnlySetup = append([]string{"gh --version", "gh auth status --json hosts"}, readOnlySSH...)
+var readOnlySetup = append([]string{"gh --version", "apm --version", "gh auth status --json hosts"}, readOnlySSH...)
 
 func TestSetupSecondRunChangesNothing(t *testing.T) {
 	m, a := newSetupMachine(t)
@@ -404,4 +404,69 @@ func TestSetupMlkAliasIsOptional(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(m3.sys.Home(), ".zshrc")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("~/.zshrc written after declining: %v", err)
 	}
+}
+
+func TestSetupInstallsApmPerOS(t *testing.T) {
+	for _, tc := range []struct{ platform, install string }{
+		{"darwin", "brew install apm"},
+		{"windows", "winget install --id Microsoft.APM --exact --source winget"},
+	} {
+		t.Run(tc.platform, func(t *testing.T) {
+			m, a := newSetupMachine(t)
+			m.sys.SetPlatform(tc.platform)
+			m.sys.Respond("apm --version", fake.Response{Err: exec.ErrNotFound})
+			m.sys.Respond(tc.install, fake.Response{Effect: func() {
+				m.sys.Respond("apm --version", fake.Response{Stdout: []byte(apmVersion + "\n")})
+			}})
+
+			code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "work", "--yes")
+
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+			}
+			if !strings.Contains(out, "$ "+tc.install+"\n") || !strings.Contains(out, "✓ apm: "+apmVersion) {
+				t.Errorf("stdout should preview %q and report apm:\n%s", tc.install, out)
+			}
+			if !slices.ContainsFunc(m.sys.Commands(), func(c app.Command) bool { return c.String() == tc.install && c.Interactive }) {
+				t.Errorf("ran %v, want %q on the terminal", m.sys.Commands(), tc.install)
+			}
+		})
+	}
+}
+
+// apm is optional: declining it, or having no way to install it, skips the
+// step and setup still finishes with a passing doctor.
+func TestSetupCarriesOnWithoutApm(t *testing.T) {
+	t.Run("declined", func(t *testing.T) {
+		m, a := newSetupMachine(t)
+		if code, out, errOut := runAppIn(t, a, "", "setup", "--yes"); code != 0 {
+			t.Fatalf("first run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+		}
+		m.sys.Respond("apm --version", fake.Response{Err: exec.ErrNotFound})
+
+		code, out, errOut := runAppIn(t, a, "n\n", "setup")
+
+		if code != 0 {
+			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+		}
+		for _, want := range []string{"$ brew install apm\n", "- apm: skipped", "! apm installed", "All checks passed."} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout missing %q:\n%s", want, out)
+			}
+		}
+		if slices.ContainsFunc(m.sys.Commands(), func(c app.Command) bool { return c.String() == "brew install apm" }) {
+			t.Error("setup installed apm after the user declined")
+		}
+	})
+	t.Run("linux", func(t *testing.T) {
+		m, a := newSetupMachine(t)
+		m.sys.SetPlatform("linux")
+		m.sys.Respond("apm --version", fake.Response{Err: exec.ErrNotFound})
+
+		code, out, errOut := runAppIn(t, a, "", "setup", "--yes")
+
+		if code != 0 || !strings.Contains(out, "- apm: not installed; install apm with: curl -sSL https://aka.ms/apm-unix | sh") {
+			t.Errorf("exit %d, stderr %q; want setup to finish and show how to install apm:\n%s", code, errOut, out)
+		}
+	})
 }

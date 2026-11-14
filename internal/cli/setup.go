@@ -21,8 +21,9 @@ func newSetupCmd(a *app.App) *cobra.Command {
 		Long: `Prepare this machine for each profile: install gh, log in with the required
 scopes, guide SAML SSO, set up the profile's SSH key and host alias, route the
 profile's organizations through that alias with git URL rewrites, and sign
-commits with the key. Optionally add the mlk alias. Every file change is
-previewed and backed up, and re-running changes nothing. Ends with doctor.`,
+commits with the key. Optionally install apm (for moonlink packages install)
+and add the mlk alias. Every file change is previewed and backed up, and
+re-running changes nothing. Ends with doctor.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			profiles, err := selectProfiles(a, profile)
@@ -47,6 +48,10 @@ previewed and backed up, and re-running changes nothing. Ends with doctor.`,
 				if err := setupProfile(cmd, s, p); err != nil {
 					return stop(fmt.Errorf("profile %s: %w", p.Name, err))
 				}
+			}
+			s.Printf("\napm (optional)\n")
+			if err := setup.APM(ctx, s); err != nil {
+				return stop(err)
 			}
 			s.Printf("\nmlk alias (optional)\n")
 			if err := setup.MlkAlias(s); err != nil {

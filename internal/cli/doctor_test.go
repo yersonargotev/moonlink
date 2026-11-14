@@ -36,6 +36,8 @@ const twoProfilesConfig = `profiles:
     organizations: [acme, acme-oss]
 `
 
+const apmVersion = "Agent Package Manager (APM) CLI version 0.35.1"
+
 const allScopes = "admin:public_key, admin:ssh_signing_key, gist, project, read:org, repo"
 
 // healthyMachine scripts gh for two accounts on github.com (alice active)
@@ -45,6 +47,7 @@ func healthyMachine(t *testing.T) (*fake.System, *fake.GitHub) {
 	sys := fake.NewSystem(t.TempDir())
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig)
 	sys.Respond("gh --version", fake.Response{Stdout: []byte("gh version 2.103.3 (2026-10-20)\n")})
+	sys.Respond("apm --version", fake.Response{Stdout: []byte(apmVersion + "\n")})
 	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(allScopes, allScopes))})
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
 	sys.Respond("gh auth token -u alice-acme --hostname github.com", fake.Response{Stdout: []byte("tok-acme\n")})
@@ -89,6 +92,12 @@ type jsonReport struct {
 			Fix    []string `json:"fix"`
 		} `json:"checks"`
 	} `json:"profiles"`
+	Optional []struct {
+		ID     string   `json:"id"`
+		Status string   `json:"status"`
+		Detail string   `json:"detail"`
+		Fix    []string `json:"fix"`
+	} `json:"optional"`
 }
 
 func doctorJSON(t *testing.T, a *app.App) (int, jsonReport) {
@@ -195,8 +204,8 @@ func TestDoctorReportsMissingGhWithInstallCommandPerOS(t *testing.T) {
 			if strings.Contains(out, tc.notWant) {
 				t.Errorf("stdout should not mention %q on %s:\n%s", tc.notWant, tc.platform, out)
 			}
-			if got := sys.Commands(); len(got) != 1 {
-				t.Errorf("ran %v, want only gh --version", got)
+			if got := sys.Commands(); len(got) != 2 {
+				t.Errorf("ran %v, want only gh --version and apm --version", got)
 			}
 		})
 	}
@@ -260,6 +269,9 @@ work (alice-acme on github.com)
   ✓ git rewrites: git@github.com:acme/, git@github.com:acme-oss/, git@github.com:alice-acme/ via github.com-work
   ✓ commit signing: SSH key ~/.ssh/id_ed25519_work.pub
 
+Optional
+  ✓ apm installed: Agent Package Manager (APM) CLI version 0.35.1
+
 All checks passed.
 `
 	if out != want {
@@ -279,6 +291,7 @@ func TestDoctorMakesNoWritesAndRunsOnlyReadOnlyCommands(t *testing.T) {
 
 	readOnly := []string{
 		"gh --version",
+		"apm --version",
 		"gh auth status --json hosts",
 		"gh auth token -u alice --hostname github.com",
 		"gh auth token -u alice-acme --hostname github.com",
@@ -407,5 +420,38 @@ func TestDoctorSkipsSSOForTheProfilesOwnLoginListedAsAnOrganization(t *testing.T
 	}
 	if strings.Contains(out, "SSO alice:") {
 		t.Errorf("doctor checked SSO for the profile's own login:\n%s", out)
+	}
+}
+
+// apm is optional: without it doctor warns, shows how to install it, and
+// still passes.
+func TestDoctorWarnsAboutMissingApmWithoutFailing(t *testing.T) {
+	for _, tc := range []struct{ platform, want string }{
+		{"darwin", "      run: brew install apm\n"},
+		{"windows", "      run: winget install --id Microsoft.APM --exact --source winget\n"},
+		{"linux", "curl -sSL https://aka.ms/apm-unix | sh\n"},
+	} {
+		t.Run(tc.platform, func(t *testing.T) {
+			sys, gh := setUpMachine(t)
+			sys.SetPlatform(tc.platform)
+			sys.Respond("apm --version", fake.Response{Err: fmt.Errorf("apm --version: %w", exec.ErrNotFound)})
+			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+			code, out, errOut := runApp(t, a, "doctor")
+
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+			}
+			for _, want := range []string{"\nOptional\n  ! apm installed: apm not found on PATH; only moonlink packages install needs it", tc.want, "All checks passed."} {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout missing %q:\n%s", want, out)
+				}
+			}
+
+			code, r := doctorJSON(t, a)
+			if code != 0 || !r.OK || len(r.Optional) != 1 || r.Optional[0].ID != "apm_installed" || r.Optional[0].Status != "warn" {
+				t.Errorf("code=%d ok=%v optional=%+v; want a passing report with apm_installed as warn", code, r.OK, r.Optional)
+			}
+		})
 	}
 }

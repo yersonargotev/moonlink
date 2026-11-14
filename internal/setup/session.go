@@ -18,7 +18,7 @@
 //
 // Steps, in the order `moonlink setup` runs them: GH (install gh) once;
 // per profile Auth (login, scopes, SSO; gh.go), SSH (ssh.go), Rewrites and
-// Signing (git.go); then the optional MlkAlias (alias.go). When only the
+// Signing (git.go); then the optional APM (apm.go) and MlkAlias (alias.go). When only the
 // user can act (gh refreshes only the active account and MoonLink never
 // switches), Auth prints the commands to run and the profile's steps go on
 // without what is missing: only the key upload waits for the scopes.

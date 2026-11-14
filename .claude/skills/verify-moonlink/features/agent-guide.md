@@ -21,7 +21,7 @@ Preconditions:
 - Baseline preconditions hold.
 
 - **Show.** Run `scripts/moonlink-verify cli guide-show -- skill show`. Exit code `0`, `guide-show.stderr` is empty, and stdout starts with `# MoonLink agent guide` and has the headings `## Start here`, `## References`, `## Reads`, `## Writes`, and `## Errors`.
-- **Writes rule.** In `guide-show.stdout`, the `## Writes` section says `Run one only when the user explicitly asked for that change.` and lists `issue create`, `issue comment`, `issue assign`, `issue status`, `project link`, `project unlink`, `project pin`, and `project unpin`.
+- **Writes rule.** In `guide-show.stdout`, the `## Writes` section says `Run one only when the user explicitly asked for that change.` and lists `issue create`, `issue comment`, `issue assign`, `issue status`, `project link`, `project unlink`, `project pin`, `project unpin`, and `packages install`.
 - **Help.** Run `scripts/moonlink-verify cli guide-help -- skill --help`. stdout lists `show` with `Print the agent guide`.
 - **Follow it.** Run the guide's own commands, with the sandbox project in place of `<owner>/<number>`:
   - `scripts/moonlink-verify cli guide-doctor -- doctor --json` prints JSON with one profile named `sandbox` (exit code `1` in the disposable HOME, see [doctor.md](./doctor.md)).
