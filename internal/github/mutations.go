@@ -68,6 +68,23 @@ const createIssueMutation = `mutation($repo: ID!, $title: String!, $body: String
   }
 }`
 
+const addSubIssueMutation = `mutation($parent: ID!, $subIssue: ID!) {
+  addSubIssue(input: {issueId: $parent, subIssueId: $subIssue}) { issue { id } subIssue { id } }
+}`
+
+// AddSubIssue attaches subIssueID to parentID. GitHub refuses a sub-issue
+// that already has a parent; its message is returned as is.
+func (c *Client) AddSubIssue(ctx context.Context, auth app.Auth, parentID, subIssueID string) error {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return err
+	}
+	var resp struct {
+		AddSubIssue struct{ Issue struct{ ID string } }
+	}
+	return gql.DoWithContext(ctx, addSubIssueMutation, map[string]any{"parent": parentID, "subIssue": subIssueID}, &resp)
+}
+
 const addToProjectMutation = `mutation($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } }
 }`
