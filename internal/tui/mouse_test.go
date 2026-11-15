@@ -6,8 +6,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
-	"github.com/moonlink-cli/moonlink/internal/tui"
+	"github.com/yersonargotev/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/tui"
 )
 
 // Screen coordinates at the 100x24 test size: the tab bar is row 0, panes

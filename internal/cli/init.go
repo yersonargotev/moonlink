@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/gh"
-	"github.com/moonlink-cli/moonlink/internal/setup"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/setup"
 )
 
 func newInitCmd(a *app.App) *cobra.Command {

@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/apm"
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/apm"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
 )
 
 func newPackagesCmd(a *app.App) *cobra.Command {

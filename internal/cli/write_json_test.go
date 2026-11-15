@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func decode[T any](t *testing.T, out string) T {

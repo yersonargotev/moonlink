@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/cli"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/cli"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func run(t *testing.T, args ...string) (code int, stdout, stderr string) {

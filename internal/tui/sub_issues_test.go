@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // subIssuesGitHub is boardsGitHub with acme/12 replaced by

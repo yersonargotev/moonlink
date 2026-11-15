@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // platformBoard is acme/3 for alice-acme: someone else's issue and a pull

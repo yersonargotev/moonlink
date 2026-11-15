@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 func newPRCmd(a *app.App) *cobra.Command {

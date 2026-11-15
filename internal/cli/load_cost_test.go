@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // tokenLookups are the `gh auth token` command lines sys ran, in order.

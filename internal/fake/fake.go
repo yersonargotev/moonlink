@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // Epoch is the default time of the fake Clock: Monday 2026-01-05 09:00 UTC.

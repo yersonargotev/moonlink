@@ -8,10 +8,10 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/cli"
-	"github.com/moonlink-cli/moonlink/internal/github"
-	"github.com/moonlink-cli/moonlink/internal/system"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/cli"
+	"github.com/yersonargotev/moonlink/internal/github"
+	"github.com/yersonargotev/moonlink/internal/system"
 )
 
 func main() {

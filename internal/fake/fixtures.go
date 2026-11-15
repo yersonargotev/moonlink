@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // RoadmapBoard is project acme/12 as seen by user, the test fixture shared

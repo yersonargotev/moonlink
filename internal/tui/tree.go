@@ -6,10 +6,10 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/board"
-	"github.com/moonlink-cli/moonlink/internal/theme"
-	"github.com/moonlink-cli/moonlink/internal/today"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/theme"
+	"github.com/yersonargotev/moonlink/internal/today"
 )
 
 // The Issues tab is a tree: each issue nests under its parent issue when

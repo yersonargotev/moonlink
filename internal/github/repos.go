@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 const repositoriesQuery = `query($login: String!, $after: String) {

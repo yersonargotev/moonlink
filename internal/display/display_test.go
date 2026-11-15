@@ -5,7 +5,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/display"
 )
 
 func TestCleanTurnsTabsAndNewlinesIntoSpaces(t *testing.T) {

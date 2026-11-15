@@ -10,12 +10,12 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/board"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/fake"
-	"github.com/moonlink-cli/moonlink/internal/issue"
-	"github.com/moonlink-cli/moonlink/internal/today"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/issue"
+	"github.com/yersonargotev/moonlink/internal/today"
 )
 
 // harness drives a Model through Update on a fake clock, running the

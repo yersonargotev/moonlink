@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the MoonLink version. Release builds override it with
-// -ldflags "-X github.com/moonlink-cli/moonlink/internal/app.Version=v1.2.3".
+// -ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3".
 var Version = "dev"
 
 // GitHub is the port to the GitHub API (projects, items, pull requests,
