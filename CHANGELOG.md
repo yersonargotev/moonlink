@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to MoonLink are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before `1.0`, any release may change commands, flags, output, or the config file.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-14
+
+The first release.
+
+### Added
+
+- Terminal UI for GitHub Projects (v2) across several organizations and `gh` accounts: a sidebar of pinned projects and their project repositories, the Issues, PRs, and Today tabs, a detail pane, the `mine` and `all` scopes, filtering, mouse support, and copying links (OSC 52 over SSH and in tmux).
+- Issues tab as a tree of parent issues and sub-issues, with sub-issue progress.
+- PRs tab with the project's pull requests and its related pull requests, and review requests for you.
+- Today: your open items grouped into In progress and Up next, what you finished since the previous working day under Done, `status_mapping` for custom Status names, and a notice counting the items whose Status maps to no group.
+- TUI actions: change an item's project Status, assign yourself, comment, create an issue, and link or unlink a repository to a project.
+- `moonlink init`, `setup` (including `setup ssh`), and `doctor` to create the config from your `gh` accounts, prepare the machine for each profile, and check every profile.
+- CLI with `--json` output: `today`, `issue list`, `pr list` (with `--state` and `--all`, across every project when `--project` is left out), `project list`, `project pin`/`unpin`, `project link`/`unlink`, and `project repos`.
+- `issue create`, `issue status`, `issue assign`, and `issue comment`, each run as the profile that owns the repository.
+- `issue create --parent <item reference>` creates the issue as a sub-issue of a parent issue, which may be in another repository or outside the project.
+- `issue parent <item reference> <parent item reference>` attaches an existing issue to a parent issue; it succeeds without change when the issue already has that parent, and fails naming the current parent when it has another.
+- `pr comment` and `pr assign`, with the same flags and output as their issue counterparts.
+- `pr status` sets the project Status of a pull request that is an item of the project.
+- An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command.
+- `moonlink packages install` runs `apm install` with a token for every profile's owners.
+- `issue view` and `pr view` print an item's conversation.
+- `moonlink skill setup`, `status`, `remove`, and `show` install and manage the `moonlink-cli` skill that teaches Claude Code, Codex, and compatible agents the CLI.
+- Release binaries for macOS and Linux (amd64 and arm64) and Windows (amd64), with a checksums file, and `moonlink version`.
+
+[Unreleased]: https://github.com/yersonargotev/moonlink/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yersonargotev/moonlink/releases/tag/v0.1.0
