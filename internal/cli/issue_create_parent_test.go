@@ -77,7 +77,7 @@ func TestIssueCreateRejectsABadParentBeforeCreatingAnything(t *testing.T) {
 		{"malformed", "web#18", `invalid item "web#18"`},
 		{"not found", "acme/web#999", "acme/web#999 not found"},
 		{"pull request", "acme/web#21", "parent acme/web#21 is a pull request; only an issue can have sub-issues"},
-		{"owner of no profile", "zeta/core#1", "parent zeta/core#1: "},
+		{"owner of no profile", "zeta/core#1", "parent: zeta/core#1: no profile includes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, gh := createApp(t)

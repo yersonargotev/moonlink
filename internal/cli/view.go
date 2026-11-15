@@ -62,15 +62,6 @@ func newViewCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 	return cmd
 }
 
-// kindNoun names an item of kind k with its article: "an issue" or "a
-// pull request".
-func kindNoun(k app.ItemKind) string {
-	if k == app.KindPullRequest {
-		return "a pull request"
-	}
-	return "an issue"
-}
-
 // terminalWidth is the width of the terminal w writes to, if it is one.
 func terminalWidth(w io.Writer) (int, bool) {
 	f, ok := w.(interface{ Fd() uintptr })

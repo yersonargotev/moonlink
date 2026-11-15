@@ -91,10 +91,11 @@ func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, e
 		it.Status, it.StatusOptionID = option.Name, option.ID
 	}
 	if p := n.Parent; p != nil {
-		if err := p.Attach(ctx, a, it); err != nil {
+		attached, err := p.Attach(ctx, a, it)
+		if err != nil {
 			return it, &PartialError{Issue: it, Step: "attach it to " + p.Key(), Err: err}
 		}
-		it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
+		it = attached
 	}
 	return it, nil
 }
