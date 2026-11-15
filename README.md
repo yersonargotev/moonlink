@@ -4,14 +4,52 @@ A terminal UI and CLI for your GitHub Projects (v2), issues, and pull requests a
 
 ## Install
 
-You need Go and the [GitHub CLI](https://cli.github.com/) (`gh`). The module is `github.com/yersonargotev/moonlink`, and the repository is private, so tell Go not to use the public proxy for it and let git reach GitHub with your credentials:
+You need the [GitHub CLI](https://cli.github.com/) (`gh`), logged in to an account that can read `yersonargotev/moonlink`. The repository is private, so download a release with `gh`, not a browser link or `curl`.
+
+### From a release
+
+Each release has one archive per platform and a checksums file. For version `0.1.0` (tag `v0.1.0`) the assets are:
+
+| Platform | Asset |
+|---|---|
+| macOS, Apple silicon | `moonlink_0.1.0_darwin_arm64.tar.gz` |
+| macOS, Intel | `moonlink_0.1.0_darwin_amd64.tar.gz` |
+| Linux, arm64 | `moonlink_0.1.0_linux_arm64.tar.gz` |
+| Linux, amd64 | `moonlink_0.1.0_linux_amd64.tar.gz` |
+| Windows, amd64 | `moonlink_0.1.0_windows_amd64.zip` |
+| Checksums (SHA-256) | `moonlink_0.1.0_checksums.txt` |
+
+Download your platform's archive with the checksums file, check it, and put the binary on your `PATH` (this example is macOS on Apple silicon; replace `darwin_arm64` with yours):
+
+```sh
+gh release download v0.1.0 --repo yersonargotev/moonlink \
+  --pattern 'moonlink_0.1.0_darwin_arm64.tar.gz' --pattern 'moonlink_0.1.0_checksums.txt'
+shasum -a 256 --check --ignore-missing moonlink_0.1.0_checksums.txt   # Linux: sha256sum --check --ignore-missing
+tar -xzf moonlink_0.1.0_darwin_arm64.tar.gz moonlink
+mkdir -p ~/.local/bin && mv moonlink ~/.local/bin/                     # any directory on your PATH
+moonlink version                                                       # v0.1.0
+```
+
+On Windows, download `moonlink_0.1.0_windows_amd64.zip` the same way, compare `(Get-FileHash moonlink_0.1.0_windows_amd64.zip).Hash` with its line in the checksums file, and extract `moonlink.exe`. For another release, replace `v0.1.0` and `0.1.0`; `gh release list --repo yersonargotev/moonlink` lists them, and [CHANGELOG.md](CHANGELOG.md) says what each one changed.
+
+### From source
+
+You need Go. The module is `github.com/yersonargotev/moonlink`, and the repository is private, so tell Go not to use the public proxy for it and let git reach GitHub with your credentials:
 
 ```sh
 go env -w GOPRIVATE=github.com/yersonargotev/moonlink
 go install github.com/yersonargotev/moonlink/cmd/moonlink@latest   # into $(go env GOPATH)/bin
 ```
 
-From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. To stamp a version into a build, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`; `moonlink version` then prints it.
+From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. A build from source prints `dev` for `moonlink version`; to stamp a version, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`.
+
+### Platforms
+
+macOS and Linux are supported. Windows builds and passes the tests in CI, but it is not verified live.
+
+### Versions
+
+Versions follow [Semantic Versioning](https://semver.org/). Before `1.0`, nothing is promised to stay compatible: any release, minor or patch, may change commands, flags, `--json` output, or the config file. Read [CHANGELOG.md](CHANGELOG.md) before upgrading.
 
 ## First run
 

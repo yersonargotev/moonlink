@@ -1,0 +1,43 @@
+# GoReleaser builds the release for every pushed v* tag (.github/workflows/release.yml).
+# The changelog is hand-written in CHANGELOG.md, so GoReleaser does not generate one.
+version: 2
+
+project_name: moonlink
+
+builds:
+  - main: ./cmd/moonlink
+    binary: moonlink
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/yersonargotev/moonlink/internal/app.Version=v{{ .Version }}
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - CHANGELOG.md
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  disable: true
+
+release:
+  # Release notes point at the hand-written changelog instead of generated ones.
+  footer: "See [CHANGELOG.md](https://github.com/yersonargotev/moonlink/blob/{{ .Tag }}/CHANGELOG.md) for what changed."
