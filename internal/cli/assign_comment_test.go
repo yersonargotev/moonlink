@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // roadmapApp wires healthyMachine with acme/12 visible to the work

@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 var (

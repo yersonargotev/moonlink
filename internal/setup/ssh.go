@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
 // SSHResult is what the SSH step set up for a profile. Later steps use it:

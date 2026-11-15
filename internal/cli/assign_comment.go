@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/issue"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/issue"
 )
 
 // assignedItem is the `issue assign --json` schema.

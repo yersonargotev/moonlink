@@ -4,15 +4,14 @@ A terminal UI and CLI for your GitHub Projects (v2), issues, and pull requests a
 
 ## Install
 
-You need Go and the [GitHub CLI](https://cli.github.com/) (`gh`).
+You need Go and the [GitHub CLI](https://cli.github.com/) (`gh`). The module is `github.com/yersonargotev/moonlink`, and the repository is private, so tell Go not to use the public proxy for it and let git reach GitHub with your credentials:
 
 ```sh
-git clone git@github.com:yersonargotev/moonlink.git
-cd moonlink
-go install ./cmd/moonlink   # installs moonlink into $(go env GOPATH)/bin
+go env -w GOPRIVATE=github.com/yersonargotev/moonlink
+go install github.com/yersonargotev/moonlink/cmd/moonlink@latest   # into $(go env GOPATH)/bin
 ```
 
-To try it without installing, use `go run ./cmd/moonlink` in place of `moonlink` below.
+From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. To stamp a version into a build, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`; `moonlink version` then prints it.
 
 ## First run
 

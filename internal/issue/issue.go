@@ -12,9 +12,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
 // Get fetches issue ref as the profile that owns its repository.

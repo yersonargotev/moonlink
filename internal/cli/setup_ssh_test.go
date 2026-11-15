@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/cli"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/cli"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // Public keys built from fixed bytes (not real keys) and the fingerprints

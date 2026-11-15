@@ -15,7 +15,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // Client implements app.GitHub.

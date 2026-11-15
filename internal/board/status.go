@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
 // Item finds the issue or pull request ref ("<owner>/<repo>#<number>",

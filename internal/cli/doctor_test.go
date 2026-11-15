@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/cli"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/cli"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func runApp(t *testing.T, a *app.App, args ...string) (code int, stdout, stderr string) {

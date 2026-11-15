@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // Name is the skill's name and the directory each agent holds it in.

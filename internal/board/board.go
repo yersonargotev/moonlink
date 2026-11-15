@@ -16,10 +16,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/gh"
-	"github.com/moonlink-cli/moonlink/internal/project"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/project"
 )
 
 // Board is a project's board together with the profile it was read as.

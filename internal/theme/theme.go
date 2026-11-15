@@ -7,7 +7,7 @@ package theme
 import (
 	"charm.land/lipgloss/v2"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // Catppuccin Mocha.

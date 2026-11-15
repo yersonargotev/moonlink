@@ -8,7 +8,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/board"
 )
 
 // The sidebar is a tree: owner headings (not selectable), the pinned

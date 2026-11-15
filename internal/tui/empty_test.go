@@ -3,7 +3,7 @@ package tui_test
 import (
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func TestWithoutPinsTheSidebarSaysHowToPin(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func linkMachine(t *testing.T) (*fake.GitHub, func(args ...string) (int, string, string)) {

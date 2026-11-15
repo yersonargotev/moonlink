@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // mlkDefined matches a line that already defines mlk in any supported shell.
