@@ -164,7 +164,7 @@ func TestDoctorWithoutConfigExplainsWhereToCreateIt(t *testing.T) {
 	if code == 0 {
 		t.Fatal("exit code 0, want non-zero")
 	}
-	for _, want := range []string{sys.ConfigDir() + "/moonlink/config.yaml", "profiles:"} {
+	for _, want := range []string{filepath.Join(sys.ConfigDir(), "moonlink", "config.yaml"), "profiles:"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr = %q, want it to mention %q", errOut, want)
 		}

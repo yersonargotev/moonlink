@@ -3,6 +3,7 @@ package main_test
 import (
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -13,6 +14,9 @@ func TestVersionLdflagsSetTheReportedVersion(t *testing.T) {
 		t.Skip("builds the binary")
 	}
 	bin := filepath.Join(t.TempDir(), "moonlink")
+	if runtime.GOOS == "windows" {
+		bin += ".exe" // exec only runs files with a PATHEXT extension
+	}
 	build := exec.Command("go", "build", "-o", bin,
 		"-ldflags", "-X github.com/yersonargotev/moonlink/internal/app.Version=v9.8.7", ".")
 	if out, err := build.CombinedOutput(); err != nil {
