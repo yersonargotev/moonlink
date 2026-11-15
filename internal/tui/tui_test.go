@@ -73,7 +73,7 @@ func startBoardsGH(t *testing.T) (*teatest.TestModel, *fake.System, *fake.GitHub
 // pinnedSystem is a fake System with config and alice's gh token.
 func pinnedSystem(t *testing.T, config string) *fake.System {
 	t.Helper()
-	sys := fake.NewSystem(t.TempDir())
+	sys := fake.NewSystem(t)
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", config)
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
 	return sys
@@ -354,7 +354,7 @@ func TestOOpensTheHighlightedItemThroughTheSystemPort(t *testing.T) {
 }
 
 func TestBoardLoadFailureIsShownInTheList(t *testing.T) {
-	sys := fake.NewSystem(t.TempDir())
+	sys := fake.NewSystem(t)
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedConfig)
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys)))

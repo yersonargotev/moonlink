@@ -13,7 +13,7 @@ import (
 // no config file, and each account's organizations.
 func initMachine(t *testing.T) (*fake.System, *fake.GitHub) {
 	t.Helper()
-	sys := fake.NewSystem(t.TempDir())
+	sys := fake.NewSystem(t)
 	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(allScopes, allScopes))})
 	sys.Respond("gh auth token -u alice --hostname github.com", fake.Response{Stdout: []byte("tok-alice\n")})
 	sys.Respond("gh auth token -u alice-acme --hostname github.com", fake.Response{Stdout: []byte("tok-acme\n")})
