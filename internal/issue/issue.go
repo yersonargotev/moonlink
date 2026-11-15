@@ -75,6 +75,50 @@ func (p Parent) Attach(ctx context.Context, a *app.App, child app.Item) error {
 	return nil
 }
 
+// Attachment is the outcome of SetParent.
+type Attachment struct {
+	Item    app.Item // the sub-issue with its parent afterwards
+	Profile string   // the profile the sub-issue was read as
+	Changed bool     // false when it already had that parent
+}
+
+// SetParent makes issue ref a sub-issue of issue parentRef. Both must be
+// issues. An issue that already has that parent is a no-op; one with
+// another parent is refused, naming it, since MoonLink never replaces a
+// parent.
+func SetParent(ctx context.Context, a *app.App, cfg config.Config, ref, parentRef string) (Attachment, error) {
+	repo, number, err := app.ParseItemRef(ref)
+	if err != nil {
+		return Attachment{}, err
+	}
+	prof, auth, err := authFor(ctx, a, cfg, repo)
+	if err != nil {
+		return Attachment{}, err
+	}
+	it, err := a.GitHub.Item(ctx, auth, repo, number)
+	if err != nil {
+		return Attachment{}, fmt.Errorf("get %s: %w", ref, err)
+	}
+	if it.Kind != app.KindIssue {
+		return Attachment{}, fmt.Errorf("%s is a pull request; only an issue can be a sub-issue", it.Key())
+	}
+	p, err := GetParent(ctx, a, cfg, parentRef)
+	if err != nil {
+		return Attachment{}, err
+	}
+	if cur := it.Parent; cur != nil {
+		if strings.EqualFold(cur.Key(), p.Key()) {
+			return Attachment{Item: it, Profile: prof.Name}, nil
+		}
+		return Attachment{}, fmt.Errorf("%s is already a sub-issue of %s; MoonLink never replaces a parent", it.Key(), cur.Key())
+	}
+	if err := p.Attach(ctx, a, it); err != nil {
+		return Attachment{}, fmt.Errorf("attach %s to %s: %w", it.Key(), p.Key(), err)
+	}
+	it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
+	return Attachment{Item: it, Profile: prof.Name, Changed: true}, nil
+}
+
 // Conversation fetches the conversation of issue or pull request
 // repo#number as the profile that owns its repository.
 func Conversation(ctx context.Context, a *app.App, cfg config.Config, repo string, number int) (app.Conversation, error) {

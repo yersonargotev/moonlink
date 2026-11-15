@@ -54,7 +54,7 @@ Environment:
   MOONLINK_VERIFY_HOST     GitHub host (default github.com)
   MOONLINK_VERIFY_RUN_ID   the run to act on; setup prints it
   MOONLINK_VERIFY_ROOT     state root (default $TMPDIR/moonlink-verify)
-  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create,link
+  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create,link,parent
   MOONLINK_VERIFY_PR       pull request that assign and comment may change, besides MOONLINK_VERIFY_ITEM
   MOONLINK_VERIFY_CLAUDE_CONFIG_DIR
                            directory relative to the disposable HOME to pass as CLAUDE_CONFIG_DIR
@@ -196,6 +196,7 @@ guard() {
     issue/assign | pr/assign) mutation=assign ;;
     issue/comment | pr/comment) mutation=comment ;;
     issue/create) mutation=create ;;
+    issue/parent) mutation=parent ;;
     project/link | project/unlink) mutation="link" ;;
   esac
   [[ -n "$mutation" ]] || return 0
@@ -218,11 +219,32 @@ guard() {
       die "refusing '$sub $verb' on ${3:-?}: only MOONLINK_VERIFY_ITEM (${MOONLINK_VERIFY_ITEM:-unset}) or MOONLINK_VERIFY_PR (${MOONLINK_VERIFY_PR:-unset})"
     return 0
   fi
+  # parent takes no --project either: both references must be this run's
+  # own fixtures, so the permanent sub-issue fixtures are never re-parented.
+  if [[ "$mutation" == parent ]]; then
+    parent_ref_ok "${3:-}" && parent_ref_ok "${4:-}" ||
+      die "refusing 'issue parent ${3:-?} ${4:-?}': each side must be an issue titled \"verify $MOONLINK_VERIFY_RUN_ID …\", a pull request, or not exist"
+    return 0
+  fi
   local p1=" --project $V_PROJECT " p2=" --project=$V_PROJECT "
   if [[ "$args" != *"$p1"* && "$args" != *"$p2"* ]]; then
     die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
   fi
   if [[ "$mutation" == status ]]; then snapshot_status "$3"; fi
+}
+
+# parent_ref_ok succeeds when `issue parent` may name ref: an issue this run
+# created (its title starts "verify <run id>"), or a reference MoonLink
+# refuses before writing anything (a pull request, malformed, or not found).
+parent_ref_ok() {
+  local ref="$1" repo="${1%#*}" num="${1##*#}" got err
+  [[ "$ref" == */*#* && "$num" =~ ^[0-9]+$ ]] || return 0
+  err="$RUN_DIR/parent-ref.err"
+  if ! got="$(ghu api "repos/$repo/issues/$num" --jq 'if .pull_request then "pull request" else .title end' 2>"$err")"; then
+    grep -q 'HTTP 404' "$err" && return 0
+    die "cannot read $ref to check it: $(cat "$err")"
+  fi
+  [[ "$got" == "pull request" || "$got" == "verify $MOONLINK_VERIFY_RUN_ID"* ]]
 }
 
 # snapshot_status records an item's original Status once per run, so cleanup

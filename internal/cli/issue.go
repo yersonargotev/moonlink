@@ -24,7 +24,42 @@ func newIssueCmd(a *app.App) *cobra.Command {
 	}
 	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the open issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
 	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newAssignCmd(a, app.KindIssue), newCommentCmd(a, app.KindIssue))
-	cmd.AddCommand(newStatusCmd(a, app.KindIssue), newIssueCreateCmd(a))
+	cmd.AddCommand(newStatusCmd(a, app.KindIssue), newIssueCreateCmd(a), newIssueParentCmd(a))
+	return cmd
+}
+
+// newIssueParentCmd is `issue parent <owner>/<repo>#<n>
+// <owner>/<repo>#<parent> [--json]`: it makes an existing issue a sub-issue
+// of a parent issue, in any repository, in a project or not.
+func newIssueParentCmd(a *app.App) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "parent <owner>/<repo>#<number> <parent owner>/<repo>#<number>",
+		Short: "Make an existing issue a sub-issue of a parent issue (never replaces a parent it already has)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			res, err := issue.SetParent(cmd.Context(), a, cfg, args[0], args[1])
+			if err != nil {
+				return err
+			}
+			it := res.Item
+			if asJSON {
+				// Read by reference, outside any project: no project or Status.
+				return writeJSON(cmd.OutOrStdout(), listed("", res.Profile, it))
+			}
+			if !res.Changed {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is already a sub-issue of %s; nothing changed\n", display.Clean(it.Key()), display.Clean(it.Parent.Key()))
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is now a sub-issue of %s\n", display.Clean(it.Key()), display.Clean(it.Parent.Key()))
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issue with its parent as JSON (the list --json item schema, with no project or Status)")
 	return cmd
 }
 
@@ -327,13 +362,19 @@ func writeItemsJSON(w io.Writer, boards []board.Board, q board.Query) error {
 }
 
 func toListed(b board.Board, it app.Item) listedItem {
+	return listed(b.Ref(), b.Profile.Name, it)
+}
+
+// listed is it as read in project (empty when read by reference) as
+// profile.
+func listed(project, profile string, it app.Item) listedItem {
 	prs := make([]string, 0, len(it.PullRequests))
 	for _, p := range it.PullRequests {
 		prs = append(prs, p.Key())
 	}
 	l := listedItem{
 		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-		State: string(it.State), Status: it.Status, Project: b.Ref(), Profile: b.Profile.Name, InProject: it.InProject(), Author: it.Author,
+		State: string(it.State), Status: it.Status, Project: project, Profile: profile, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
 		ReviewRequests: nonNil(it.ReviewRequests),

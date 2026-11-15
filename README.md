@@ -142,6 +142,7 @@ moonlink today [--all] [--json]
 moonlink issue list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink pr list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."] [--parent <owner>/<repo>#<number>]
+moonlink issue parent <owner>/<repo>#<number> <parent owner>/<repo>#<number> [--json]
 moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink issue assign <owner>/<repo>#<number>
 moonlink issue comment <owner>/<repo>#<number>
@@ -172,6 +173,8 @@ Without `--project`, `issue list` and `pr list` list across every project `proje
 - `reviewRequests`: the logins of the users whose review is requested on a pull request; `[]` for issues and for pull requests with none. Requests made to teams are left out.
 
 `issue create --parent <owner>/<repo>#<number>` creates the issue as a sub-issue of that parent issue. The parent may be in another repository and need not be an item of any project; it must be an issue, not a pull request. It is checked with the other flags before anything is created, and the attach is made as the profile that owns the parent's repository. The output adds `Sub-issue of <parent>`, and `--json` sets `parent`. When the issue is created but cannot be added to the project, given its Status, or attached to its parent, the command prints it, exits 1, and names its URL so you can finish by hand.
+
+`issue parent <issue> <parent>` attaches an existing issue to a parent issue, with the same rules for the parent: another repository and outside the project are fine, a pull request on either side is refused, and the attach is made as the profile that owns the parent's repository. It prints `<issue> is now a sub-issue of <parent>`, and `--json` prints the issue in the list item schema with `parent` set (read by reference, so `project` and `status` are empty and `inProject` is `false`). Run again with the same parent, it says nothing changed and exits 0. An issue that already has a different parent fails and names it: MoonLink never replaces or removes a parent.
 
 The CLI uses the same `mine` scope as the TUI. In the `pr list` table, the `REVIEW` column reads `requested` when an open pull request has a review request for you, and the review decision otherwise; in `today`, such an open pull request has the marker `requested` in place of its Status.
 
