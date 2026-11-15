@@ -104,18 +104,19 @@ moonlink today [--all] [--json]
 moonlink issue list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink pr list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."]
-moonlink issue status <owner>/<repo>#<number> <status>
+moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink issue assign <owner>/<repo>#<number>
 moonlink issue comment <owner>/<repo>#<number>
 moonlink pr assign <owner>/<repo>#<number> [--user <login>] [--json]
 moonlink pr comment <owner>/<repo>#<number> --body "..." | --body-file <path> [--json]
+moonlink pr status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink project list [--json]
 moonlink project pin|unpin <owner>/<number>
 moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
 
-`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`.
+`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. `pr status` works as `issue status` does, matching the Status by name without regard to case, but only on a pull request that is an item of the `--project` project: a related pull request is not an item and has no Status, so `pr status` on one fails and says so. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`.
 
 `issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
