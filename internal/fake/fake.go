@@ -441,16 +441,16 @@ func (g *GitHub) AddSubIssue(_ context.Context, auth app.Auth, parentID, subIssu
 	if err := g.failures["AddSubIssue"]; err != nil {
 		return err
 	}
-	i := slices.IndexFunc(g.visible(auth), func(it app.Item) bool { return it.ContentID == parentID })
+	visible := g.visible(auth)
+	i := slices.IndexFunc(visible, func(it app.Item) bool { return it.ContentID == parentID })
 	if i < 0 {
 		return fmt.Errorf("fake: issue %s not found on %s for this token", parentID, auth.Host)
 	}
-	p := g.visible(auth)[i]
-	ref := &app.IssueRef{Repo: p.Repo, Number: p.Number}
+	if g.hasParent(subIssueID) {
+		return fmt.Errorf("fake: %s already has a parent", subIssueID)
+	}
+	ref := &app.IssueRef{Repo: visible[i].Repo, Number: visible[i].Number}
 	if c, ok := g.issues[subIssueID]; ok {
-		if c.item.Parent != nil {
-			return fmt.Errorf("fake: %s already has a parent", subIssueID)
-		}
 		c.item.Parent = ref
 		g.issues[subIssueID] = c
 	}
@@ -463,6 +463,19 @@ func (g *GitHub) AddSubIssue(_ context.Context, auth app.Auth, parentID, subIssu
 		}
 	})
 	return nil
+}
+
+// hasParent reports whether any copy of content id the fake knows, whoever
+// reads it, has a parent.
+func (g *GitHub) hasParent(id string) bool {
+	if c, ok := g.issues[id]; ok && c.item.Parent != nil {
+		return true
+	}
+	found := false
+	g.updateEverywhere(func(it *app.Item) {
+		found = found || it.ContentID == id && it.Parent != nil
+	})
+	return found
 }
 
 // updateEverywhere applies f to every item, related pull request, and
