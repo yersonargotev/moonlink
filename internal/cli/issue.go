@@ -24,7 +24,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 	}
 	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the open issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
 	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newAssignCmd(a, app.KindIssue), newCommentCmd(a, app.KindIssue))
-	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a), newIssueParentCmd(a))
+	cmd.AddCommand(newStatusCmd(a, app.KindIssue), newIssueCreateCmd(a), newIssueParentCmd(a))
 	return cmd
 }
 
@@ -63,15 +63,15 @@ func newIssueParentCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-// newIssueStatusCmd is `issue status <owner>/<repo>#<n> <status> --project
-// <owner>/<n>`: it sets the item's project Status, matched by name
-// case-insensitively.
-func newIssueStatusCmd(a *app.App) *cobra.Command {
+// newStatusCmd is `<kind> status <owner>/<repo>#<n> <status> --project
+// <owner>/<n>`, shared by issues and pull requests: it sets the project
+// Status of an item of kind, matched by name case-insensitively.
+func newStatusCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var ref string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "status <owner>/<repo>#<number> <status>",
-		Short: "Set an issue's project Status (by name, case-insensitive)",
+		Short: "Set the project Status of " + kindNoun(kind) + " that is an item of the project (by name, case-insensitive)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(a.System)
@@ -84,6 +84,9 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			}
 			it, err := b.Item(args[0])
 			if err != nil {
+				return err
+			}
+			if err := checkKind(it.Key(), it.Kind, kind, "status"); err != nil {
 				return err
 			}
 			opt, err := b.StatusOption(args[1])
@@ -103,7 +106,7 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issue with its new Status as JSON (the list --json item schema)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the "+kindCommand(kind)+" with its new Status as JSON (the list --json item schema)")
 	_ = cmd.MarkFlagRequired("project")
 	return cmd
 }
