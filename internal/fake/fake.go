@@ -767,11 +767,40 @@ type System struct {
 	opened    []string
 	copied    []string
 	copyErr   error
+
+	// files serializes changes to the home with its removal: once ended,
+	// changes fail instead of racing t.TempDir's cleanup.
+	files sync.Mutex
+	ended bool
 }
 
-// NewSystem returns a System rooted at home, on platform "linux".
-func NewSystem(home string) *System {
-	return &System{home: home, platform: "linux", responses: map[string]Response{}}
+// NewSystem returns a System rooted at a fresh t.TempDir(), on platform
+// "linux". When t ends, the home stops taking changes before it is removed:
+// work that outlives a test (a TUI refresh still running after the program
+// quit) gets an error instead of writing into a directory being deleted.
+func NewSystem(t testing.TB) *System {
+	s := &System{home: t.TempDir(), platform: "linux", responses: map[string]Response{}}
+	// Registered after t.TempDir, so it runs before the home is removed.
+	t.Cleanup(func() {
+		s.files.Lock()
+		defer s.files.Unlock()
+		s.ended = true
+	})
+	return s
+}
+
+// change runs fn on path, which must be inside the home, unless the test
+// has ended.
+func (s *System) change(verb, path string, fn func() error) error {
+	if rel, err := filepath.Rel(s.home, path); err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("fake: %s outside home: %s", verb, path)
+	}
+	s.files.Lock()
+	defer s.files.Unlock()
+	if s.ended {
+		return fmt.Errorf("fake: %s after the test ended: %s", verb, path)
+	}
+	return fn()
 }
 
 // SetPlatform changes what Platform reports ("darwin", "linux", "windows").
@@ -811,29 +840,22 @@ func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name
 // creating parent directories. Writes outside the home fail, so a test can
 // never touch the real machine.
 func (s *System) WriteFile(name string, data []byte, perm fs.FileMode) error {
-	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("fake: write outside home: %s", name)
-	}
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(name, data, perm)
+	return s.change("write", name, func() error {
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(name, data, perm)
+	})
 }
 
 // MkdirAll creates directories inside the temp home; others fail.
 func (s *System) MkdirAll(path string, perm fs.FileMode) error {
-	if rel, err := filepath.Rel(s.home, path); err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("fake: mkdir outside home: %s", path)
-	}
-	return os.MkdirAll(path, perm)
+	return s.change("mkdir", path, func() error { return os.MkdirAll(path, perm) })
 }
 
 // Remove deletes a file or empty directory inside the home.
 func (s *System) Remove(name string) error {
-	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("fake: remove outside home: %s", name)
-	}
-	return os.Remove(name)
+	return s.change("remove", name, func() error { return os.Remove(name) })
 }
 
 // Seed creates name (and its parent directories) with data. It is a test
@@ -934,7 +956,7 @@ func NewApp(t testing.TB, opts ...Option) *app.App {
 	t.Helper()
 	a := &app.App{
 		GitHub: NewGitHub(),
-		System: NewSystem(t.TempDir()),
+		System: NewSystem(t),
 		Clock:  NewClock(Epoch),
 	}
 	for _, o := range opts {

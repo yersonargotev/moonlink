@@ -2,11 +2,31 @@ package fake_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/yersonargotev/moonlink/internal/app"
 	"github.com/yersonargotev/moonlink/internal/fake"
 )
+
+// Work that outlives its test (a TUI refresh still running after the
+// program quit) must not write into the home while t.TempDir removes it:
+// once the test ends, changes fail and leave nothing behind.
+func TestSystemRefusesChangesAfterItsTestEnded(t *testing.T) {
+	var sys *fake.System
+	t.Run("owner", func(t *testing.T) { sys = fake.NewSystem(t) })
+
+	name := sys.CacheDir() + "/moonlink/snapshot.json"
+	if err := sys.WriteFile(name, []byte("{}"), 0o600); err == nil {
+		t.Error("WriteFile after the test ended succeeded")
+	}
+	if err := sys.MkdirAll(sys.ConfigDir(), 0o755); err == nil {
+		t.Error("MkdirAll after the test ended succeeded")
+	}
+	if _, err := os.Stat(sys.Home()); !os.IsNotExist(err) {
+		t.Errorf("the home survived its test: %v", err)
+	}
+}
 
 // Like GitHub, the fake refuses a sub-issue that already has a parent,
 // wherever it scripted that issue: on a board or by SetIssue.
