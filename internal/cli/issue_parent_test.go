@@ -176,3 +176,20 @@ func TestIssueParentReportsAFailedAttachAsTheParentsProfile(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q, want failure mentioning %q", code, errOut, want)
 	}
 }
+
+func TestIssueParentRefusesAnIssueAsItsOwnParentBeforeAnyWrite(t *testing.T) {
+	a, gh := createApp(t)
+
+	code, out, errOut := runApp(t, a, "issue", "parent", "acme/web#30", "acme/web#30")
+
+	want := "acme/web#30 cannot be a sub-issue of itself"
+	if code == 0 || !strings.Contains(errOut, want) {
+		t.Fatalf("exit %d, stderr %q, want failure mentioning %q", code, errOut, want)
+	}
+	if out != "" {
+		t.Errorf("stdout = %q, want nothing", out)
+	}
+	if got := gh.Mutations(); len(got) != 0 {
+		t.Errorf("mutations = %q, want none", got)
+	}
+}

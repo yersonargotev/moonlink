@@ -21,102 +21,112 @@ import (
 // Get fetches the issue or pull request ref as the profile that owns its
 // repository; its Kind says which it is.
 func Get(ctx context.Context, a *app.App, cfg config.Config, ref string) (app.Item, error) {
+	f, err := lookup(ctx, a, cfg, ref)
+	return f.item, err
+}
+
+// found is an item read by reference, with the profile and token it was
+// read as.
+type found struct {
+	item    app.Item
+	profile config.Profile
+	auth    app.Auth
+}
+
+// lookup fetches the issue or pull request ref as the profile that owns its
+// repository. Its errors name ref, and the profile once one is picked.
+func lookup(ctx context.Context, a *app.App, cfg config.Config, ref string) (found, error) {
 	repo, number, err := app.ParseItemRef(ref)
 	if err != nil {
-		return app.Item{}, err
+		return found{}, err
 	}
-	_, auth, err := authFor(ctx, a, cfg, repo)
+	prof, auth, err := authFor(ctx, a, cfg, repo)
 	if err != nil {
-		return app.Item{}, err
+		return found{}, fmt.Errorf("%s: %w", ref, err)
 	}
 	it, err := a.GitHub.Item(ctx, auth, repo, number)
 	if err != nil {
-		return app.Item{}, fmt.Errorf("get %s: %w", ref, err)
+		return found{}, fmt.Errorf("%s (profile %s): %w", ref, prof.Name, err)
 	}
-	return it, nil
+	return found{item: it, profile: prof, auth: auth}, nil
 }
 
 // Parent is an issue that takes sub-issues, resolved as the profile that
 // owns its repository. It may be in another repository than its sub-issues
 // and need not be an item of any project.
 type Parent struct {
-	app.Item
-	profile string
-	auth    app.Auth
+	ref       app.IssueRef
+	contentID string
+	profile   string
+	auth      app.Auth
 }
 
 // GetParent fetches issue ref as the profile that owns its repository, to
 // be a parent. A pull request is refused.
 func GetParent(ctx context.Context, a *app.App, cfg config.Config, ref string) (Parent, error) {
-	repo, number, err := app.ParseItemRef(ref)
+	f, err := lookup(ctx, a, cfg, ref)
 	if err != nil {
 		return Parent{}, fmt.Errorf("parent: %w", err)
 	}
-	prof, auth, err := authFor(ctx, a, cfg, repo)
-	if err != nil {
-		return Parent{}, fmt.Errorf("parent %s: %w", ref, err)
-	}
-	it, err := a.GitHub.Item(ctx, auth, repo, number)
-	if err != nil {
-		return Parent{}, fmt.Errorf("parent %s (profile %s): %w", ref, prof.Name, err)
-	}
+	it := f.item
 	if it.Kind != app.KindIssue {
-		return Parent{}, fmt.Errorf("parent %s is a pull request; only an issue can have sub-issues", ref)
+		return Parent{}, fmt.Errorf("parent %s is %s; only an issue can have sub-issues", it.Key(), it.Kind.Noun())
 	}
-	return Parent{Item: it, profile: prof.Name, auth: auth}, nil
+	return Parent{ref: app.IssueRef{Repo: it.Repo, Number: it.Number}, contentID: it.ContentID, profile: f.profile.Name, auth: f.auth}, nil
 }
+
+// Key is the parent's "<owner>/<repo>#<number>".
+func (p Parent) Key() string { return p.ref.Key() }
 
 // Attach makes child a sub-issue of p, as p's profile, since the parent is
-// what changes.
-func (p Parent) Attach(ctx context.Context, a *app.App, child app.Item) error {
-	if err := a.GitHub.AddSubIssue(ctx, p.auth, p.ContentID, child.ContentID); err != nil {
-		return fmt.Errorf("profile %s: %w", p.profile, err)
+// what changes, and returns child with p as its parent.
+func (p Parent) Attach(ctx context.Context, a *app.App, child app.Item) (app.Item, error) {
+	if err := a.GitHub.AddSubIssue(ctx, p.auth, p.contentID, child.ContentID); err != nil {
+		return child, fmt.Errorf("profile %s: %w", p.profile, err)
 	}
-	return nil
+	ref := p.ref
+	child.Parent = &ref
+	return child, nil
 }
 
-// Attachment is the outcome of SetParent.
-type Attachment struct {
+// SubIssue is the outcome of SetParent.
+type SubIssue struct {
 	Item    app.Item // the sub-issue with its parent afterwards
 	Profile string   // the profile the sub-issue was read as
 	Changed bool     // false when it already had that parent
 }
 
 // SetParent makes issue ref a sub-issue of issue parentRef. Both must be
-// issues. An issue that already has that parent is a no-op; one with
-// another parent is refused, naming it, since MoonLink never replaces a
-// parent.
-func SetParent(ctx context.Context, a *app.App, cfg config.Config, ref, parentRef string) (Attachment, error) {
-	repo, number, err := app.ParseItemRef(ref)
+// issues, and not the same one. An issue that already has that parent is a
+// no-op; one with another parent is refused, naming it, since MoonLink
+// never replaces a parent. Deeper cycles are left for GitHub to refuse.
+func SetParent(ctx context.Context, a *app.App, cfg config.Config, ref, parentRef string) (SubIssue, error) {
+	f, err := lookup(ctx, a, cfg, ref)
 	if err != nil {
-		return Attachment{}, err
+		return SubIssue{}, err
 	}
-	prof, auth, err := authFor(ctx, a, cfg, repo)
-	if err != nil {
-		return Attachment{}, err
-	}
-	it, err := a.GitHub.Item(ctx, auth, repo, number)
-	if err != nil {
-		return Attachment{}, fmt.Errorf("get %s: %w", ref, err)
-	}
+	it := f.item
 	if it.Kind != app.KindIssue {
-		return Attachment{}, fmt.Errorf("%s is a pull request; only an issue can be a sub-issue", it.Key())
+		return SubIssue{}, fmt.Errorf("%s is %s; only an issue can be a sub-issue", it.Key(), it.Kind.Noun())
 	}
 	p, err := GetParent(ctx, a, cfg, parentRef)
 	if err != nil {
-		return Attachment{}, err
+		return SubIssue{}, err
+	}
+	if strings.EqualFold(it.Key(), p.Key()) {
+		return SubIssue{}, fmt.Errorf("%s cannot be a sub-issue of itself", it.Key())
 	}
 	if cur := it.Parent; cur != nil {
 		if strings.EqualFold(cur.Key(), p.Key()) {
-			return Attachment{Item: it, Profile: prof.Name}, nil
+			return SubIssue{Item: it, Profile: f.profile.Name}, nil
 		}
-		return Attachment{}, fmt.Errorf("%s is already a sub-issue of %s; MoonLink never replaces a parent", it.Key(), cur.Key())
+		return SubIssue{}, fmt.Errorf("%s is already a sub-issue of %s; MoonLink never replaces a parent", it.Key(), cur.Key())
 	}
-	if err := p.Attach(ctx, a, it); err != nil {
-		return Attachment{}, fmt.Errorf("attach %s to %s: %w", it.Key(), p.Key(), err)
+	it, err = p.Attach(ctx, a, it)
+	if err != nil {
+		return SubIssue{}, fmt.Errorf("attach %s to %s: %w", it.Key(), p.Key(), err)
 	}
-	it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
-	return Attachment{Item: it, Profile: prof.Name, Changed: true}, nil
+	return SubIssue{Item: it, Profile: f.profile.Name, Changed: true}, nil
 }
 
 // Conversation fetches the conversation of issue or pull request
