@@ -58,9 +58,10 @@ type GitHub interface {
 	// reads the related pull requests (Board.Related), which costs further
 	// requests; with WithoutRelated it leaves them empty.
 	Board(ctx context.Context, auth Auth, owner string, number int, related RelatedPulls) (Board, error)
-	// Issue fetches issue repo#number ("<owner>/<name>") with the same
-	// fields as a Board item. Project fields (ID, Status) are left empty.
-	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// Item fetches issue or pull request repo#number ("<owner>/<name>")
+	// with the same fields as a Board item, Kind telling which it is.
+	// Project fields (ID, Status) are left empty.
+	Item(ctx context.Context, auth Auth, repo string, number int) (Item, error)
 	// AddAssignee assigns login to the issue or pull request with node ID
 	// assignableID and returns its assignees afterwards. Assigning someone
 	// already assigned is not an error.
