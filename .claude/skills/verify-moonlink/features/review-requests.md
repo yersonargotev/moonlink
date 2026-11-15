@@ -41,4 +41,4 @@ Preconditions:
 - GitHub drops the review request once the user submits a review, so the fixture must still have its review request: check `gh pr view <number> --repo <owner>/<repo> --json reviewRequests` first.
 - A merged or closed pull request can keep a review request nobody answered. Its `reviewRequests` still lists the login, but only an open pull request is the user's through a review request or reads `requested`: under `--state closed` or `--state all` and in the PRs tab it shows its review decision.
 - Logins compare without regard to case, and `--json` prints them as GitHub returns them.
-- `issue create --json` shares the schema, but creating an issue needs `MOONLINK_VERIFY_ALLOW=create`; without it the tests in `internal/cli` are its only cover.
+- `issue create --json` shares the schema, but creating an issue needs `MOONLINK_VERIFY_ALLOW=create`; with it, the [sub-issues](./sub-issues.md) create recipe prints it, and without it the tests in `internal/cli` are its only cover.
