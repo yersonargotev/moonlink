@@ -48,8 +48,7 @@ func newIssueParentCmd(a *app.App) *cobra.Command {
 			}
 			it := res.Item
 			if asJSON {
-				// Read by reference, outside any project: no project or Status.
-				return writeJSON(cmd.OutOrStdout(), listed("", res.Profile, it))
+				return writeJSON(cmd.OutOrStdout(), listedByReference(res.Profile, it))
 			}
 			if !res.Changed {
 				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is already a sub-issue of %s; nothing changed\n", display.Clean(it.Key()), display.Clean(it.Parent.Key()))
@@ -71,7 +70,7 @@ func newStatusCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "status <owner>/<repo>#<number> <status>",
-		Short: "Set the project Status of " + kindNoun(kind) + " that is an item of the project (by name, case-insensitive)",
+		Short: "Set the project Status of " + kind.Noun() + " that is an item of the project (by name, case-insensitive)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(a.System)
@@ -106,7 +105,7 @@ func newStatusCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the "+kindCommand(kind)+" with its new Status as JSON (the list --json item schema)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the "+kind.Name()+" with its new Status as JSON (the list --json item schema)")
 	_ = cmd.MarkFlagRequired("project")
 	return cmd
 }
@@ -361,20 +360,24 @@ func writeItemsJSON(w io.Writer, boards []board.Board, q board.Query) error {
 	return writeJSON(w, list)
 }
 
+// toListed is it as read in project b.
 func toListed(b board.Board, it app.Item) listedItem {
-	return listed(b.Ref(), b.Profile.Name, it)
+	l := listedByReference(b.Profile.Name, it)
+	l.Project = b.Ref()
+	return l
 }
 
-// listed is it as read in project (empty when read by reference) as
-// profile.
-func listed(project, profile string, it app.Item) listedItem {
+// listedByReference is it as read by its item reference as profile,
+// outside any project, so with no project and, since only a project item
+// has one, no Status.
+func listedByReference(profile string, it app.Item) listedItem {
 	prs := make([]string, 0, len(it.PullRequests))
 	for _, p := range it.PullRequests {
 		prs = append(prs, p.Key())
 	}
 	l := listedItem{
 		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-		State: string(it.State), Status: it.Status, Project: project, Profile: profile, InProject: it.InProject(), Author: it.Author,
+		State: string(it.State), Status: it.Status, Profile: profile, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
 		ReviewRequests: nonNil(it.ReviewRequests),

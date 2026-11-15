@@ -330,6 +330,30 @@ const (
 	KindPullRequest ItemKind = "pull_request"
 )
 
+// Name is how the user reads kind k: "issue" or "pull request".
+func (k ItemKind) Name() string {
+	if k == KindPullRequest {
+		return "pull request"
+	}
+	return "issue"
+}
+
+// Noun is k's Name with its article: "an issue" or "a pull request".
+func (k ItemKind) Noun() string {
+	if k == KindPullRequest {
+		return "a pull request"
+	}
+	return "an issue"
+}
+
+// Command is the CLI command group for items of kind k: "issue" or "pr".
+func (k ItemKind) Command() string {
+	if k == KindPullRequest {
+		return "pr"
+	}
+	return "issue"
+}
+
 // ItemState is an item's lifecycle state on GitHub (not its project Status).
 type ItemState string
 

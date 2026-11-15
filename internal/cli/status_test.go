@@ -149,3 +149,20 @@ func TestStatusErrorsForPullRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestStatusHelpNamesTheKindInFull(t *testing.T) {
+	for _, tc := range []struct{ group, want string }{
+		{"issue", "print the issue with its new Status as JSON"},
+		{"pr", "print the pull request with its new Status as JSON"},
+	} {
+		t.Run(tc.group, func(t *testing.T) {
+			a, _ := createApp(t)
+
+			code, out, errOut := runApp(t, a, tc.group, "status", "--help")
+
+			if code != 0 || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit %d, stderr %q, stdout %q, want it to mention %q", code, errOut, out, tc.want)
+			}
+		})
+	}
+}

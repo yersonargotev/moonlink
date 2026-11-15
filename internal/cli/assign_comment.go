@@ -34,21 +34,13 @@ type postedComment struct {
 	URL       string    `json:"url"`
 }
 
-// kindCommand is the command group for items of kind k: "issue" or "pr".
-func kindCommand(k app.ItemKind) string {
-	if k == app.KindPullRequest {
-		return "pr"
-	}
-	return "issue"
-}
-
 // checkKind fails when the item key is of kind got and the command <want>
 // <verb> takes the other kind, naming the command that takes it.
 func checkKind(key string, got, want app.ItemKind, verb string) error {
 	if got == want {
 		return nil
 	}
-	return fmt.Errorf("%s is %s, not %s: use `moonlink %s %s`", key, kindNoun(got), kindNoun(want), kindCommand(got), verb)
+	return fmt.Errorf("%s is %s, not %s: use `moonlink %s %s`", key, got.Noun(), want.Noun(), got.Command(), verb)
 }
 
 // getItem fetches ref as the profile that owns its repository and fails
@@ -68,7 +60,7 @@ func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "assign <owner>/<repo>#<number>",
-		Short: "Assign yourself (or --user) to " + kindNoun(kind),
+		Short: "Assign yourself (or --user) to " + kind.Noun(),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(a.System)
@@ -109,7 +101,7 @@ func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "comment <owner>/<repo>#<number>",
-		Short: "Comment on " + kindNoun(kind),
+		Short: "Comment on " + kind.Noun(),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
