@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/moonlink/internal/board"
 	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/issue"
 )
 
 func newIssueCmd(a *app.App) *cobra.Command {
@@ -73,10 +74,11 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 }
 
 // newIssueCreateCmd is `issue create --project <owner>/<n> --repo <r>
-// --title <t> [--body] [--status] [--json]`. A partial failure still prints
-// the created issue, then fails with its URL.
+// --title <t> [--body] [--status] [--parent <owner>/<repo>#<n>] [--json]`.
+// The parent is resolved before anything is created. A partial failure
+// still prints the created issue, then fails with its URL.
 func newIssueCreateCmd(a *app.App) *cobra.Command {
-	var ref string
+	var ref, parent string
 	var n board.IssueDraft
 	var asJSON bool
 	cmd := &cobra.Command{
@@ -92,6 +94,13 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("parent") {
+				p, err := issue.GetParent(cmd.Context(), a, cfg, parent)
+				if err != nil {
+					return err
+				}
+				n.Parent = &p
+			}
 			it, err := board.Create(cmd.Context(), a, b, n)
 			var partial *board.PartialError
 			if err != nil && !errors.As(err, &partial) {
@@ -104,11 +113,15 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 				}
 			} else {
 				fmt.Fprintln(out, "Created", it.Key(), it.URL)
+				if it.Parent != nil {
+					fmt.Fprintln(out, "Sub-issue of", it.Parent.Key())
+				}
 			}
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	cmd.Flags().StringVar(&parent, "parent", "", "create it as a sub-issue of this issue, as <owner>/<repo>#<number> (any repository, in the project or not)")
 	cmd.Flags().StringVar(&n.Repo, "repo", "", "repository already in the project, as <owner>/<name> or <name>")
 	cmd.Flags().StringVar(&n.Title, "title", "", "issue title")
 	cmd.Flags().StringVar(&n.Body, "body", "", "issue body (Markdown)")

@@ -1,6 +1,7 @@
 // Package issue is the domain layer for acting on a single issue or pull
 // request: looking it up by "<owner>/<repo>#<number>", reading its
-// conversation, assigning someone, and commenting. Every call runs as the
+// conversation, assigning someone, commenting, and attaching a sub-issue to
+// a parent issue. Every call runs as the
 // profile whose owners include the item's repository owner, with that
 // profile's own token. The CLI
 // (`moonlink issue|pr view|assign|comment`) and the TUI (`enter` on the
@@ -33,6 +34,45 @@ func Get(ctx context.Context, a *app.App, cfg config.Config, ref string) (app.It
 		return app.Item{}, fmt.Errorf("get %s: %w", ref, err)
 	}
 	return it, nil
+}
+
+// Parent is an issue that takes sub-issues, resolved as the profile that
+// owns its repository. It may be in another repository than its sub-issues
+// and need not be an item of any project.
+type Parent struct {
+	app.Item
+	profile string
+	auth    app.Auth
+}
+
+// GetParent fetches issue ref as the profile that owns its repository, to
+// be a parent. A pull request is refused.
+func GetParent(ctx context.Context, a *app.App, cfg config.Config, ref string) (Parent, error) {
+	repo, number, err := app.ParseItemRef(ref)
+	if err != nil {
+		return Parent{}, fmt.Errorf("parent: %w", err)
+	}
+	prof, auth, err := authFor(ctx, a, cfg, repo)
+	if err != nil {
+		return Parent{}, fmt.Errorf("parent %s: %w", ref, err)
+	}
+	it, err := a.GitHub.Item(ctx, auth, repo, number)
+	if err != nil {
+		return Parent{}, fmt.Errorf("parent %s (profile %s): %w", ref, prof.Name, err)
+	}
+	if it.Kind != app.KindIssue {
+		return Parent{}, fmt.Errorf("parent %s is a pull request; only an issue can have sub-issues", ref)
+	}
+	return Parent{Item: it, profile: prof.Name, auth: auth}, nil
+}
+
+// Attach makes child a sub-issue of p, as p's profile, since the parent is
+// what changes.
+func (p Parent) Attach(ctx context.Context, a *app.App, child app.Item) error {
+	if err := a.GitHub.AddSubIssue(ctx, p.auth, p.ContentID, child.ContentID); err != nil {
+		return fmt.Errorf("profile %s: %w", p.profile, err)
+	}
+	return nil
 }
 
 // Conversation fetches the conversation of issue or pull request

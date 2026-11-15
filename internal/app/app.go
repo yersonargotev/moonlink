@@ -62,6 +62,10 @@ type GitHub interface {
 	// with the same fields as a Board item, Kind telling which it is.
 	// Project fields (ID, Status) are left empty.
 	Item(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// AddSubIssue makes the issue with node ID subIssueID a sub-issue of
+	// the issue with node ID parentID (addSubIssue). It never replaces an
+	// existing parent: GitHub refuses a sub-issue that already has one.
+	AddSubIssue(ctx context.Context, auth Auth, parentID, subIssueID string) error
 	// AddAssignee assigns login to the issue or pull request with node ID
 	// assignableID and returns its assignees afterwards. Assigning someone
 	// already assigned is not an error.
