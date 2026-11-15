@@ -563,16 +563,19 @@ func toItem(ct *boardContent) (app.Item, bool) {
 
 const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) {
-      __typename id number title url state closedAt updatedAt
-      repository { nameWithOwner }
-      author { login }
-      assignees(first: 20) { nodes { login } }
-      comments { totalCount }
-      linkedBranches(first: 5) { nodes { ref { name } } }
-      closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-      parent { number repository { nameWithOwner } }
-      subIssuesSummary { total completed }
+    issue: issueOrPullRequest(number: $number) {
+      __typename
+      ... on Issue {
+        id number title url state closedAt updatedAt
+        repository { nameWithOwner }
+        author { login }
+        assignees(first: 20) { nodes { login } }
+        comments { totalCount }
+        linkedBranches(first: 5) { nodes { ref { name } } }
+        closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
+        parent { number repository { nameWithOwner } }
+        subIssuesSummary { total completed }
+      }
     }
   }
 }` + pullFragment
@@ -595,6 +598,9 @@ func (c *Client) Issue(ctx context.Context, auth app.Auth, repo string, number i
 	}
 	if err != nil {
 		return app.Item{}, err
+	}
+	if resp.Repository.Issue.Typename == "PullRequest" {
+		return app.Item{}, fmt.Errorf("%s#%d %w", repo, number, app.ErrPullRequest)
 	}
 	it, _ := toItem(resp.Repository.Issue)
 	return it, nil

@@ -23,6 +23,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"slices"
@@ -60,7 +61,12 @@ type GitHub interface {
 	Board(ctx context.Context, auth Auth, owner string, number int, related RelatedPulls) (Board, error)
 	// Issue fetches issue repo#number ("<owner>/<name>") with the same
 	// fields as a Board item. Project fields (ID, Status) are left empty.
+	// When repo#number is a pull request the error wraps ErrPullRequest.
 	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// AddSubIssue makes the issue with node ID subIssueID a sub-issue of
+	// the issue with node ID parentID (addSubIssue). It never replaces an
+	// existing parent: GitHub refuses a sub-issue that already has one.
+	AddSubIssue(ctx context.Context, auth Auth, parentID, subIssueID string) error
 	// AddAssignee assigns login to the issue or pull request with node ID
 	// assignableID and returns its assignees afterwards. Assigning someone
 	// already assigned is not an error.
@@ -478,6 +484,10 @@ type IssueRef struct {
 
 // Key is the issue's "<owner>/<repo>#<number>".
 func (r IssueRef) Key() string { return fmt.Sprintf("%s#%d", r.Repo, r.Number) }
+
+// ErrPullRequest is wrapped by GitHub.Issue when the number it is asked for
+// is a pull request.
+var ErrPullRequest = errors.New("is a pull request, not an issue")
 
 // SubIssueProgress is how many of an issue's sub-issues are closed out of
 // the total, counting sub-issues outside the project.

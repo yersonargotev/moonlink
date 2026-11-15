@@ -374,6 +374,41 @@ func TestIssueReportsMissingIssue(t *testing.T) {
 	}
 }
 
+func TestIssueRefusesAPullRequest(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":{"__typename":"PullRequest"}}}}`}))
+
+	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 21)
+
+	if !errors.Is(err, app.ErrPullRequest) || !strings.Contains(err.Error(), "acme/web#21") {
+		t.Fatalf("err = %v, want acme/web#21 refused as a pull request", err)
+	}
+}
+
+func TestAddSubIssueSendsTheParentAndSubIssue(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"addSubIssue":{"issue":{"id":"I_1"},"subIssue":{"id":"I_9"}}}}`}}
+	c := github.New(github.WithTransport(rt))
+
+	err := c.AddSubIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "I_9")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []map[string]any{{"parent": "I_1", "subIssue": "I_9"}}; !reflect.DeepEqual(rt.vars, want) {
+		t.Errorf("variables = %v, want %v", rt.vars, want)
+	}
+}
+
+func TestAddSubIssueReturnsGraphQLErrors(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200,
+		body: `{"data":{"addSubIssue":null},"errors":[{"type":"UNPROCESSABLE","path":["addSubIssue"],"message":"Issue may not contain duplicate sub-issues"}]}`}))
+
+	err := c.AddSubIssue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "I_9")
+
+	if err == nil || !strings.Contains(err.Error(), "duplicate sub-issues") {
+		t.Fatalf("err = %v, want GitHub's message", err)
+	}
+}
+
 func TestAddAssigneeResolvesTheLoginThenAssigns(t *testing.T) {
 	rt := &pages{bodies: []string{
 		`{"data":{"user":{"id":"U_alice"}}}`,

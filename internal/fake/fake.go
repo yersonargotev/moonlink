@@ -122,6 +122,7 @@ type GitHub struct {
 	holds        map[string]chan struct{} // by call prefix, see HoldMutation
 	repos        map[orgKey][]string      // see SetRepositories
 	convs        map[convKey]app.Conversation
+	standalone   map[app.Auth][]app.Item // see SetIssue
 }
 
 type createdIssue struct {
@@ -275,19 +276,20 @@ func (g *GitHub) Organizations(_ context.Context, auth app.Auth) ([]string, erro
 // NewGitHub returns an empty in-memory GitHub.
 func NewGitHub() *GitHub {
 	return &GitHub{
-		orgAccess: map[orgKey]app.OrgAccess{},
-		orgs:      map[app.Auth][]string{},
-		orgsErr:   map[app.Auth]error{},
-		projects:  map[orgKey][]app.Project{},
-		errs:      map[orgKey]error{},
-		boards:    map[boardKey]app.Board{},
-		boardErrs: map[boardKey]error{},
-		issues:    map[string]createdIssue{},
-		numbers:   map[string]int{},
-		failures:  map[string]error{},
-		holds:     map[string]chan struct{}{},
-		repos:     map[orgKey][]string{},
-		convs:     map[convKey]app.Conversation{},
+		orgAccess:  map[orgKey]app.OrgAccess{},
+		orgs:       map[app.Auth][]string{},
+		orgsErr:    map[app.Auth]error{},
+		projects:   map[orgKey][]app.Project{},
+		errs:       map[orgKey]error{},
+		boards:     map[boardKey]app.Board{},
+		boardErrs:  map[boardKey]error{},
+		issues:     map[string]createdIssue{},
+		numbers:    map[string]int{},
+		failures:   map[string]error{},
+		holds:      map[string]chan struct{}{},
+		repos:      map[orgKey][]string{},
+		convs:      map[convKey]app.Conversation{},
+		standalone: map[app.Auth][]app.Item{},
 	}
 }
 
@@ -396,18 +398,93 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 func (g *GitHub) Issue(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for k, b := range g.boards {
-		if k.host != auth.Host || k.token != auth.Token {
-			continue
-		}
-		for _, it := range b.Items {
-			if it.Kind == app.KindIssue && it.Repo == repo && it.Number == number {
-				it.ID, it.Status, it.StatusOptionID = "", "", ""
-				return it, nil
+	for _, it := range g.visible(auth) {
+		if it.Repo == repo && it.Number == number {
+			if it.Kind == app.KindPullRequest {
+				return app.Item{}, fmt.Errorf("%s#%d %w", repo, number, app.ErrPullRequest)
 			}
+			it.ID, it.Status, it.StatusOptionID = "", "", ""
+			return it, nil
 		}
 	}
 	return app.Item{}, fmt.Errorf("fake: issue %s#%d not found on %s for this token", repo, number, auth.Host)
+}
+
+// visible is every item, related pull request, and standalone issue auth
+// can read.
+func (g *GitHub) visible(auth app.Auth) []app.Item {
+	var items []app.Item
+	for k, b := range g.boards {
+		if k.host == auth.Host && k.token == auth.Token {
+			items = append(append(items, b.Items...), b.Related...)
+		}
+	}
+	return append(items, g.standalone[auth]...)
+}
+
+// SetIssue scripts an issue token can read on host that is an item of no
+// scripted board, such as a parent outside the project.
+func (g *GitHub) SetIssue(host, token string, it app.Item) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	auth := app.Auth{Host: host, Token: token}
+	g.standalone[auth] = append(g.standalone[auth], it)
+}
+
+// AddSubIssue makes content subIssueID a sub-issue of parentID, which auth
+// must be able to read. Like GitHub it refuses a sub-issue that already has
+// a parent. Every copy of the sub-issue gets the parent and every copy of
+// the parent one more sub-issue, whoever reads them.
+func (g *GitHub) AddSubIssue(_ context.Context, auth app.Auth, parentID, subIssueID string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mutations = append(g.mutations, fmt.Sprintf("%s AddSubIssue %s %s", auth.Token, parentID, subIssueID))
+	if err := g.failures["AddSubIssue"]; err != nil {
+		return err
+	}
+	i := slices.IndexFunc(g.visible(auth), func(it app.Item) bool { return it.ContentID == parentID })
+	if i < 0 {
+		return fmt.Errorf("fake: issue %s not found on %s for this token", parentID, auth.Host)
+	}
+	p := g.visible(auth)[i]
+	ref := &app.IssueRef{Repo: p.Repo, Number: p.Number}
+	if c, ok := g.issues[subIssueID]; ok {
+		if c.item.Parent != nil {
+			return fmt.Errorf("fake: %s already has a parent", subIssueID)
+		}
+		c.item.Parent = ref
+		g.issues[subIssueID] = c
+	}
+	g.updateEverywhere(func(it *app.Item) {
+		switch it.ContentID {
+		case subIssueID:
+			it.Parent = ref
+		case parentID:
+			it.SubIssues.Total++
+		}
+	})
+	return nil
+}
+
+// updateEverywhere applies f to every item, related pull request, and
+// standalone issue, whoever reads them.
+func (g *GitHub) updateEverywhere(f func(*app.Item)) {
+	for k, b := range g.boards {
+		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
+		for _, items := range [][]app.Item{b.Items, b.Related} {
+			for i := range items {
+				f(&items[i])
+			}
+		}
+		g.boards[k] = b
+	}
+	for auth, items := range g.standalone {
+		items = slices.Clone(items)
+		for i := range items {
+			f(&items[i])
+		}
+		g.standalone[auth] = items
+	}
 }
 
 // AddAssignee adds login to the assignees of content contentID in every
