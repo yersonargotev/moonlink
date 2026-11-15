@@ -392,22 +392,23 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	return b, nil
 }
 
-// Issue finds the issue among the boards scripted for token on host.
-func (g *GitHub) Issue(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+// Item finds the issue or pull request among the items and related pull
+// requests of the boards scripted for token on host.
+func (g *GitHub) Item(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for k, b := range g.boards {
 		if k.host != auth.Host || k.token != auth.Token {
 			continue
 		}
-		for _, it := range b.Items {
-			if it.Kind == app.KindIssue && it.Repo == repo && it.Number == number {
+		for _, it := range slices.Concat(b.Items, b.Related) {
+			if it.Repo == repo && it.Number == number {
 				it.ID, it.Status, it.StatusOptionID = "", "", ""
 				return it, nil
 			}
 		}
 	}
-	return app.Item{}, fmt.Errorf("fake: issue %s#%d not found on %s for this token", repo, number, auth.Host)
+	return app.Item{}, fmt.Errorf("fake: %s#%d not found on %s for this token", repo, number, auth.Host)
 }
 
 // AddAssignee adds login to the assignees of content contentID in every

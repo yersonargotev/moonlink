@@ -107,11 +107,15 @@ moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--
 moonlink issue status <owner>/<repo>#<number> <status>
 moonlink issue assign <owner>/<repo>#<number>
 moonlink issue comment <owner>/<repo>#<number>
+moonlink pr assign <owner>/<repo>#<number> [--user <login>] [--json]
+moonlink pr comment <owner>/<repo>#<number> --body "..." | --body-file <path> [--json]
 moonlink project list [--json]
 moonlink project pin|unpin <owner>/<number>
 moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
+
+`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`.
 
 `issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
