@@ -55,6 +55,7 @@ Environment:
   MOONLINK_VERIFY_RUN_ID   the run to act on; setup prints it
   MOONLINK_VERIFY_ROOT     state root (default $TMPDIR/moonlink-verify)
   MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create,link
+  MOONLINK_VERIFY_PR       pull request that assign and comment may change, besides MOONLINK_VERIFY_ITEM
   MOONLINK_VERIFY_CLAUDE_CONFIG_DIR
                            directory relative to the disposable HOME to pass as CLAUDE_CONFIG_DIR
                            (default: unset; the caller's own CLAUDE_CONFIG_DIR is never passed)
@@ -208,11 +209,13 @@ guard() {
   if [[ "$mutation" != status && ",${MOONLINK_VERIFY_ALLOW:-}," != *",$mutation,"* ]]; then
     die "refusing '$sub $verb': add $mutation to MOONLINK_VERIFY_ALLOW to permit it in $V_PROJECT"
   fi
-  # assign and comment take no --project: they are confined to the one item
-  # the user offered for mutations.
+  # assign and comment take no --project: they are confined to the issue
+  # and the pull request the user offered for mutations. Either command
+  # group may name either one, so the wrong-kind refusals can be driven.
   if [[ "$mutation" == assign || "$mutation" == comment ]]; then
     [[ -n "${MOONLINK_VERIFY_ITEM:-}" && "${3:-}" == "$MOONLINK_VERIFY_ITEM" ]] ||
-      die "refusing '$sub $verb' on ${3:-?}: only MOONLINK_VERIFY_ITEM (${MOONLINK_VERIFY_ITEM:-unset})"
+      [[ -n "${MOONLINK_VERIFY_PR:-}" && "${3:-}" == "$MOONLINK_VERIFY_PR" ]] ||
+      die "refusing '$sub $verb' on ${3:-?}: only MOONLINK_VERIFY_ITEM (${MOONLINK_VERIFY_ITEM:-unset}) or MOONLINK_VERIFY_PR (${MOONLINK_VERIFY_PR:-unset})"
     return 0
   fi
   local p1=" --project $V_PROJECT " p2=" --project=$V_PROJECT "

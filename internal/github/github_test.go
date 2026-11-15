@@ -339,15 +339,15 @@ func TestBoardReportsMissingProject(t *testing.T) {
 	}
 }
 
-func TestIssueReadsTheIssueByRepoAndNumber(t *testing.T) {
-	rt := &pages{bodies: []string{`{"data":{"repository":{"issue":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login",
+func TestItemReadsAnIssueByRepoAndNumber(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repository":{"issueOrPullRequest":{"__typename":"Issue","id":"I_1","number":18,"title":"Fix login",
 		"url":"https://github.com/acme/web/issues/18","state":"OPEN","closedAt":null,"updatedAt":"2026-01-04T10:00:00Z",
 		"repository":{"nameWithOwner":"acme/web"},"author":{"login":"bob"},
 		"assignees":{"nodes":[{"login":"alice"}]},"comments":{"totalCount":2},
 		"linkedBranches":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}`}}
 	c := github.New(github.WithTransport(rt))
 
-	got, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 18)
+	got, err := c.Item(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 18)
 
 	if err != nil {
 		t.Fatal(err)
@@ -357,42 +357,57 @@ func TestIssueReadsTheIssueByRepoAndNumber(t *testing.T) {
 		URL: "https://github.com/acme/web/issues/18", State: app.StateOpen, Author: "bob",
 		Assignees: []string{"alice"}, Comments: 2, UpdatedAt: updated}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Issue =\n%+v\nwant\n%+v", got, want)
+		t.Errorf("Item =\n%+v\nwant\n%+v", got, want)
 	}
 	if v := rt.vars[0]; v["owner"] != "acme" || v["name"] != "web" || v["number"] != float64(18) {
 		t.Errorf("request variables = %v", v)
 	}
 }
 
-func TestIssueReportsMissingIssue(t *testing.T) {
-	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":null}}}`}))
+func TestItemReadsAPullRequestByRepoAndNumber(t *testing.T) {
+	rt := &pages{bodies: []string{`{"data":{"repository":{"issueOrPullRequest":{"__typename":"PullRequest","id":"PR_1","number":21,
+		"title":"Fix login redirect","url":"https://github.com/acme/web/pull/21","state":"MERGED","isDraft":false,
+		"mergedAt":"2026-01-05T10:00:00Z","closedAt":"2026-01-05T10:00:00Z","updatedAt":"2026-01-05T10:00:00Z",
+		"headRefName":"18-fix-login","reviewDecision":"APPROVED","repository":{"nameWithOwner":"acme/web"},
+		"author":{"login":"alice"},"assignees":{"nodes":[{"login":"alice"}]},
+		"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"carol"}}]},"comments":{"totalCount":3}}}}}`}}
+	c := github.New(github.WithTransport(rt))
 
-	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
+	got, err := c.Item(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 21)
 
-	if err == nil || !strings.Contains(err.Error(), "acme/web#99") {
-		t.Fatalf("err = %v, want issue not found", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	want := app.Item{ContentID: "PR_1", Kind: app.KindPullRequest, Repo: "acme/web", Number: 21, Title: "Fix login redirect",
+		URL: "https://github.com/acme/web/pull/21", State: app.StateMerged, Author: "alice", Assignees: []string{"alice"},
+		Branches: []string{"18-fix-login"}, ReviewDecision: "APPROVED", ReviewRequests: []string{"carol"},
+		Comments: 3, MergedAt: at, ClosedAt: at, UpdatedAt: at}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Item =\n%+v\nwant\n%+v", got, want)
+	}
+	if v := rt.vars[0]; v["owner"] != "acme" || v["name"] != "web" || v["number"] != float64(21) {
+		t.Errorf("request variables = %v", v)
 	}
 }
 
-// GitHub's answer for a number that is neither an issue nor a pull request.
-func TestIssueReportsAMissingNumber(t *testing.T) {
-	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":null}},"errors":[{"type":"NOT_FOUND",
-		"path":["repository","issue"],"message":"Could not resolve to an issue or pull request with the number of 999999."}]}`}))
+func TestItemReportsMissingItem(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"Null", `{"data":{"repository":{"issueOrPullRequest":null}}}`},
+		{"NoSuchNumber", `{"data":{"repository":{"issueOrPullRequest":null}},"errors":[{"type":"NOT_FOUND",
+			"path":["repository","issueOrPullRequest"],"message":"Could not resolve to an issue or pull request with the number of 99."}]}`},
+		{"NoSuchRepository", `{"data":{"repository":null},"errors":[{"type":"NOT_FOUND",
+			"path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/web'."}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := github.New(github.WithTransport(&replay{status: 200, body: tc.body}))
 
-	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 999999)
+			_, err := c.Item(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 99)
 
-	if err == nil || err.Error() != "issue acme/web#999999 not found on github.com" {
-		t.Fatalf("err = %v, want issue acme/web#999999 not found on github.com", err)
-	}
-}
-
-func TestIssueRefusesAPullRequest(t *testing.T) {
-	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":{"__typename":"PullRequest"}}}}`}))
-
-	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 21)
-
-	if !errors.Is(err, app.ErrPullRequest) || !strings.Contains(err.Error(), "acme/web#21") {
-		t.Fatalf("err = %v, want acme/web#21 refused as a pull request", err)
+			if err == nil || err.Error() != "acme/web#99 not found on github.com" {
+				t.Fatalf("err = %v, want item not found", err)
+			}
+		})
 	}
 }
 

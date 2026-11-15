@@ -4,13 +4,12 @@
 // a parent issue. Every call runs as the
 // profile whose owners include the item's repository owner, with that
 // profile's own token. The CLI
-// (`moonlink issue view|assign|comment`) and the TUI (`enter` on the
+// (`moonlink issue|pr view|assign|comment`) and the TUI (`enter` on the
 // detail, `a`, `c`) both go through it.
 package issue
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -19,7 +18,8 @@ import (
 	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
-// Get fetches issue ref as the profile that owns its repository.
+// Get fetches the issue or pull request ref as the profile that owns its
+// repository; its Kind says which it is.
 func Get(ctx context.Context, a *app.App, cfg config.Config, ref string) (app.Item, error) {
 	repo, number, err := app.ParseItemRef(ref)
 	if err != nil {
@@ -29,7 +29,7 @@ func Get(ctx context.Context, a *app.App, cfg config.Config, ref string) (app.It
 	if err != nil {
 		return app.Item{}, err
 	}
-	it, err := a.GitHub.Issue(ctx, auth, repo, number)
+	it, err := a.GitHub.Item(ctx, auth, repo, number)
 	if err != nil {
 		return app.Item{}, fmt.Errorf("get %s: %w", ref, err)
 	}
@@ -56,12 +56,12 @@ func GetParent(ctx context.Context, a *app.App, cfg config.Config, ref string) (
 	if err != nil {
 		return Parent{}, fmt.Errorf("parent %s: %w", ref, err)
 	}
-	it, err := a.GitHub.Issue(ctx, auth, repo, number)
-	if errors.Is(err, app.ErrPullRequest) {
-		return Parent{}, fmt.Errorf("parent %s is a pull request; only an issue can have sub-issues", ref)
-	}
+	it, err := a.GitHub.Item(ctx, auth, repo, number)
 	if err != nil {
 		return Parent{}, fmt.Errorf("parent %s (profile %s): %w", ref, prof.Name, err)
+	}
+	if it.Kind != app.KindIssue {
+		return Parent{}, fmt.Errorf("parent %s is a pull request; only an issue can have sub-issues", ref)
 	}
 	return Parent{Item: it, profile: prof.Name, auth: auth}, nil
 }

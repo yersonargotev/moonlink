@@ -45,8 +45,8 @@ func newViewCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 				return err
 			}
 			key := app.IssueRef{Repo: repo, Number: number}.Key()
-			if c.Kind != kind {
-				return fmt.Errorf("%s is %s, not %s", key, kindNoun(c.Kind), kindNoun(kind))
+			if err := checkKind(key, c.Kind, kind, "view"); err != nil {
+				return err
 			}
 			out := cmd.OutOrStdout()
 			if asJSON {

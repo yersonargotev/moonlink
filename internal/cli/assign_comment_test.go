@@ -21,7 +21,7 @@ func roadmapApp(t *testing.T) (*app.App, *fake.GitHub) {
 
 func assigneesOf(t *testing.T, gh *fake.GitHub, repo string, number int) []string {
 	t.Helper()
-	it, err := gh.Issue(context.Background(), app.Auth{Host: "github.com", Token: "tok-acme"}, repo, number)
+	it, err := gh.Item(context.Background(), app.Auth{Host: "github.com", Token: "tok-acme"}, repo, number)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,5 +132,142 @@ func TestIssueCommentBodyFileDashReadsStdin(t *testing.T) {
 	}
 	if got, want := gh.Mutations(), []string{`tok-acme AddComment I_1 "First line\nSecond line\n"`}; !slices.Equal(got, want) {
 		t.Errorf("mutations = %q, want %q", got, want)
+	}
+}
+
+// The active gh account is alice; acme/web belongs to the work profile, so
+// the write goes out with its token (tok-acme).
+func TestPRAssignAssignsTheOwningProfileUserWithItsToken(t *testing.T) {
+	a, gh := roadmapApp(t)
+
+	code, out, errOut := runApp(t, a, "pr", "assign", "acme/web#23")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	if want := "Assigned alice-acme to acme/web#23\n"; out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+	if got, want := gh.Mutations(), []string{"tok-acme AddAssignee PR_5 alice-acme"}; !slices.Equal(got, want) {
+		t.Errorf("mutations = %q, want %q", got, want)
+	}
+	if got := assigneesOf(t, gh, "acme/web", 23); !slices.Equal(got, []string{"alice-acme"}) {
+		t.Errorf("assignees = %q, want [alice-acme]", got)
+	}
+}
+
+func TestPRAssignWhenAlreadyAssignedIsANoOp(t *testing.T) {
+	a, gh := roadmapApp(t)
+
+	code, out, errOut := runApp(t, a, "pr", "assign", "acme/web#21") // assigned to alice-acme
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	if want := "acme/web#21 is already assigned to alice-acme\n"; out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+	if got := gh.Mutations(); len(got) != 0 {
+		t.Errorf("mutations = %q, want none", got)
+	}
+}
+
+func TestPRAssignUserFlagAssignsSomeoneElse(t *testing.T) {
+	a, gh := roadmapApp(t)
+
+	code, out, errOut := runApp(t, a, "pr", "assign", "acme/api#7", "--user", "carol")
+
+	if code != 0 || out != "Assigned carol to acme/api#7\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if got := assigneesOf(t, gh, "acme/api", 7); !slices.Equal(got, []string{"bob", "carol"}) {
+		t.Errorf("assignees = %q, want [bob carol]", got)
+	}
+}
+
+// A related pull request is not an item of any project, but it is still
+// written to by reference.
+func TestPRWritesReachARelatedPullRequest(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	gh.SetBoard("github.com", "tok-acme", fake.RelatedPullsBoard("alice-acme"))
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	if code, out, errOut := runApp(t, a, "pr", "assign", "acme/api#41"); code != 0 || out != "Assigned alice-acme to acme/api#41\n" {
+		t.Fatalf("assign: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if code, _, errOut := runApp(t, a, "pr", "comment", "acme/api#41", "--body", "Thanks"); code != 0 {
+		t.Fatalf("comment: exit %d, stderr %q", code, errOut)
+	}
+	want := []string{"tok-acme AddAssignee PR_41 alice-acme", `tok-acme AddComment PR_41 "Thanks"`}
+	if got := gh.Mutations(); !slices.Equal(got, want) {
+		t.Errorf("mutations = %q, want %q", got, want)
+	}
+}
+
+func TestPRCommentPostsTheBodyWithTheOwningProfileToken(t *testing.T) {
+	a, gh := roadmapApp(t)
+
+	code, out, errOut := runApp(t, a, "pr", "comment", "acme/web#21", "--body", "Looks good")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	if want := "Commented on acme/web#21: https://github.com/acme/web/pull/21#issuecomment-1\n"; out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+	if got, want := gh.Mutations(), []string{`tok-acme AddComment PR_1 "Looks good"`}; !slices.Equal(got, want) {
+		t.Errorf("mutations = %q, want %q", got, want)
+	}
+}
+
+func TestPRCommentReadsTheBodyFromAFileOrStdin(t *testing.T) {
+	for name, fromFile := range map[string]bool{"stdin": false, "file": true} {
+		t.Run(name, func(t *testing.T) {
+			sys, gh := healthyMachine(t)
+			gh.SetBoard("github.com", "tok-acme", roadmapBoard())
+			body, path, stdin := "First line\nSecond line\n", "-", ""
+			if fromFile {
+				path = sys.ConfigDir() + "/comment.md"
+				sys.Seed(t, path, body)
+			} else {
+				stdin = body
+			}
+			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+			code, _, errOut := runAppIn(t, a, stdin, "pr", "comment", "acme/web#21", "--body-file", path)
+
+			if code != 0 {
+				t.Fatalf("exit code %d, stderr %q", code, errOut)
+			}
+			if got, want := gh.Mutations(), []string{`tok-acme AddComment PR_1 "First line\nSecond line\n"`}; !slices.Equal(got, want) {
+				t.Errorf("mutations = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// Each write takes one kind of item and names the command for the other.
+func TestWritesRejectAnItemOfTheOtherKindAndNameTheRightCommand(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"pr", "comment", "acme/web#18", "--body", "x"}, "acme/web#18 is an issue, not a pull request: use `moonlink issue comment`"},
+		{[]string{"pr", "assign", "acme/web#18"}, "acme/web#18 is an issue, not a pull request: use `moonlink issue assign`"},
+		{[]string{"issue", "comment", "acme/web#21", "--body", "x"}, "acme/web#21 is a pull request, not an issue: use `moonlink pr comment`"},
+		{[]string{"issue", "assign", "acme/web#21"}, "acme/web#21 is a pull request, not an issue: use `moonlink pr assign`"},
+	} {
+		t.Run(strings.Join(tc.args[:2], " "), func(t *testing.T) {
+			a, gh := roadmapApp(t)
+
+			code, out, errOut := runApp(t, a, tc.args...)
+
+			if code == 0 || out != "" || !strings.Contains(errOut, tc.want) {
+				t.Fatalf("exit %d, stdout %q, stderr %q, want failure mentioning %q", code, out, errOut, tc.want)
+			}
+			if got := gh.Mutations(); len(got) != 0 {
+				t.Errorf("mutations = %q, want none", got)
+			}
+		})
 	}
 }

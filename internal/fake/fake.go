@@ -394,20 +394,19 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	return b, nil
 }
 
-// Issue finds the issue among the boards scripted for token on host.
-func (g *GitHub) Issue(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+// Item finds the issue or pull request among the items and related pull
+// requests of the boards scripted for token on host, and the issues
+// scripted with SetIssue.
+func (g *GitHub) Item(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, it := range g.visible(auth) {
 		if it.Repo == repo && it.Number == number {
-			if it.Kind == app.KindPullRequest {
-				return app.Item{}, fmt.Errorf("%s#%d %w", repo, number, app.ErrPullRequest)
-			}
 			it.ID, it.Status, it.StatusOptionID = "", "", ""
 			return it, nil
 		}
 	}
-	return app.Item{}, fmt.Errorf("fake: issue %s#%d not found on %s for this token", repo, number, auth.Host)
+	return app.Item{}, fmt.Errorf("fake: %s#%d not found on %s for this token", repo, number, auth.Host)
 }
 
 // visible is every item, related pull request, and standalone issue auth

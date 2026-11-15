@@ -23,7 +23,7 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the open issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
-	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newIssueAssignCmd(a), newIssueCommentCmd(a))
+	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newAssignCmd(a, app.KindIssue), newCommentCmd(a, app.KindIssue))
 	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
 	return cmd
 }
