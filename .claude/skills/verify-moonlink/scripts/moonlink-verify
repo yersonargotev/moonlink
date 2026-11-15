@@ -226,14 +226,21 @@ guard() {
 }
 
 # snapshot_status records an item's original Status once per run, so cleanup
-# can restore it even if the journey fails halfway.
+# can restore it even if the journey fails halfway. An item outside the
+# project (a related pull request) has no Status to change or restore.
 snapshot_status() {
   local item="$1" f
   f="$RUN_DIR/original-status/$(printf '%s' "$item" | tr '/#' '__')"
   [[ -f "$f" ]] && return 0
   mkdir -p "$RUN_DIR/original-status"
   local s
-  s="$(item_status "$item")" || die "cannot read $item's Status before changing it"
+  local rc=0
+  s="$(item_status "$item" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0) ;;
+    1) echo "moonlink-verify: $item is not in $V_PROJECT; nothing to snapshot" >&2; return 0 ;;
+    *) die "cannot read $item's Status before changing it" ;;
+  esac
   printf '%s\t%s\n' "$item" "$s" >"$f"
   printf '%s\t%s\n' "$item" "$s" >>"$V_EVIDENCE/original-statuses.tsv"
 }
@@ -257,13 +264,24 @@ snapshot_links() {
   cp "$f" "$V_EVIDENCE/original-links.txt"
 }
 
-item_status() {
-  local item="$1" repo="${1%#*}" num="${1##*#}"
+# item_field prints jq string expression $2 of sandbox item $1, read
+# through gh (possibly ""). It fails with status 1 when $1 is not an item of
+# the project, and 2 when gh fails.
+item_field() {
+  local item="$1" repo="${1%#*}" num="${1##*#}" out
   [[ "$item" == */*#* && "$num" =~ ^[0-9]+$ ]] || die "item must be <owner>/<repo>#<number>"
-  ghu project item-list "${V_PROJECT#*/}" --owner "${V_PROJECT%/*}" --limit 1000 --format json \
-    --jq ".items[] | select((.content.repository|ascii_downcase)==(\"$repo\"|ascii_downcase) and .content.number==$num) | (.status // \"\")" \
-    | head -n1 | grep . || { echo "moonlink-verify: $item is not in $V_PROJECT" >&2; return 1; }
+  out="$(ghu project item-list "${V_PROJECT#*/}" --owner "${V_PROJECT%/*}" --limit 1000 --format json \
+    --jq ".items[] | select((.content.repository|ascii_downcase)==(\"$repo\"|ascii_downcase) and .content.number==$num) | \"=\" + ($2)")" ||
+    { echo "moonlink-verify: cannot read $V_PROJECT's items through gh" >&2; return 2; }
+  out="${out%%$'\n'*}"
+  [[ "$out" == =* ]] || { echo "moonlink-verify: $item is not in $V_PROJECT" >&2; return 1; }
+  printf '%s\n' "${out#=}"
 }
+
+item_status() { item_field "$1" '.status // ""'; }
+
+# item_group prints the moonlink command group for the item: issue or pr.
+item_group() { item_field "$1" 'if .content.type == "PullRequest" then "pr" else "issue" end'; }
 
 cmd_cli() {
   load_run
@@ -330,7 +348,7 @@ cmd_gh_status() {
 }
 
 # cmd_snapshot records an item's Status before a TUI journey changes it
-# (the cli command does this itself for `issue status`).
+# (the cli command does this itself for `issue status` and `pr status`).
 cmd_snapshot() { load_run; snapshot_status "${1:?item}"; cat "$RUN_DIR/original-status/$(printf '%s' "$1" | tr '/#' '__')"; }
 
 cmd_gh_links() {
@@ -520,7 +538,7 @@ cmd_cleanup() {
       if [[ "$got" != "$want" ]]; then
         if [[ -z "$want" ]]; then echo "WARN  $item had no Status; set it back by hand (now: $got)"; rc=1; continue; fi
         echo "restoring $item: $got -> $want"
-        ml issue status "$item" "$want" --project "$V_PROJECT" || rc=1
+        ml "$(item_group "$item" || echo issue)" status "$item" "$want" --project "$V_PROJECT" || rc=1
         got="$(item_status "$item" || true)"
       fi
       if [[ "$got" == "$want" ]]; then echo "ok    $item Status is $want"; else echo "FAIL  $item Status is $got, want $want"; rc=1; fi
@@ -529,7 +547,7 @@ cmd_cleanup() {
   fi
   if [[ -f "$RUN_DIR/original-links.txt" ]]; then restore_links || rc=1; fi
   if [[ "$rc" != 0 ]]; then
-    echo "kept $RUN_DIR so you can fix the Status with: moonlink-verify cli fix -- issue status <item> <status> --project $V_PROJECT; then rerun cleanup"
+    echo "kept $RUN_DIR so you can fix the Status with: moonlink-verify cli fix -- issue|pr status <item> <status> --project $V_PROJECT; then rerun cleanup"
   elif [[ "$RUN_DIR" == "$ROOT/runs/"* ]]; then
     rm -rf "$RUN_DIR"
   fi
