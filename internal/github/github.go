@@ -592,7 +592,8 @@ func (c *Client) Issue(ctx context.Context, auth app.Auth, repo string, number i
 	}
 	err = gql.DoWithContext(ctx, issueQuery, map[string]any{"owner": owner, "name": name, "number": number}, &resp)
 	var gqlErr *api.GraphQLError
-	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository")
+	// "repository." matches a missing repository and a missing number.
+	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository.")
 	if notFound || err == nil && (resp.Repository == nil || resp.Repository.Issue == nil) {
 		return app.Item{}, fmt.Errorf("issue %s#%d not found on %s", repo, number, auth.Host)
 	}

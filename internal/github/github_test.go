@@ -374,6 +374,18 @@ func TestIssueReportsMissingIssue(t *testing.T) {
 	}
 }
 
+// GitHub's answer for a number that is neither an issue nor a pull request.
+func TestIssueReportsAMissingNumber(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":null}},"errors":[{"type":"NOT_FOUND",
+		"path":["repository","issue"],"message":"Could not resolve to an issue or pull request with the number of 999999."}]}`}))
+
+	_, err := c.Issue(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 999999)
+
+	if err == nil || err.Error() != "issue acme/web#999999 not found on github.com" {
+		t.Fatalf("err = %v, want issue acme/web#999999 not found on github.com", err)
+	}
+}
+
 func TestIssueRefusesAPullRequest(t *testing.T) {
 	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"repository":{"issue":{"__typename":"PullRequest"}}}}`}))
 
