@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // Epoch is the default time of the fake Clock: Monday 2026-01-05 09:00 UTC.
@@ -122,6 +122,7 @@ type GitHub struct {
 	holds        map[string]chan struct{} // by call prefix, see HoldMutation
 	repos        map[orgKey][]string      // see SetRepositories
 	convs        map[convKey]app.Conversation
+	standalone   map[app.Auth][]app.Item // see SetIssue
 }
 
 type createdIssue struct {
@@ -275,19 +276,20 @@ func (g *GitHub) Organizations(_ context.Context, auth app.Auth) ([]string, erro
 // NewGitHub returns an empty in-memory GitHub.
 func NewGitHub() *GitHub {
 	return &GitHub{
-		orgAccess: map[orgKey]app.OrgAccess{},
-		orgs:      map[app.Auth][]string{},
-		orgsErr:   map[app.Auth]error{},
-		projects:  map[orgKey][]app.Project{},
-		errs:      map[orgKey]error{},
-		boards:    map[boardKey]app.Board{},
-		boardErrs: map[boardKey]error{},
-		issues:    map[string]createdIssue{},
-		numbers:   map[string]int{},
-		failures:  map[string]error{},
-		holds:     map[string]chan struct{}{},
-		repos:     map[orgKey][]string{},
-		convs:     map[convKey]app.Conversation{},
+		orgAccess:  map[orgKey]app.OrgAccess{},
+		orgs:       map[app.Auth][]string{},
+		orgsErr:    map[app.Auth]error{},
+		projects:   map[orgKey][]app.Project{},
+		errs:       map[orgKey]error{},
+		boards:     map[boardKey]app.Board{},
+		boardErrs:  map[boardKey]error{},
+		issues:     map[string]createdIssue{},
+		numbers:    map[string]int{},
+		failures:   map[string]error{},
+		holds:      map[string]chan struct{}{},
+		repos:      map[orgKey][]string{},
+		convs:      map[convKey]app.Conversation{},
+		standalone: map[app.Auth][]app.Item{},
 	}
 }
 
@@ -392,22 +394,109 @@ func (g *GitHub) Board(_ context.Context, auth app.Auth, owner string, number in
 	return b, nil
 }
 
-// Issue finds the issue among the boards scripted for token on host.
-func (g *GitHub) Issue(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+// Item finds the issue or pull request among the items and related pull
+// requests of the boards scripted for token on host, and the issues
+// scripted with SetIssue.
+func (g *GitHub) Item(_ context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for k, b := range g.boards {
-		if k.host != auth.Host || k.token != auth.Token {
-			continue
-		}
-		for _, it := range b.Items {
-			if it.Kind == app.KindIssue && it.Repo == repo && it.Number == number {
-				it.ID, it.Status, it.StatusOptionID = "", "", ""
-				return it, nil
-			}
+	for _, it := range g.visible(auth) {
+		if it.Repo == repo && it.Number == number {
+			it.ID, it.Status, it.StatusOptionID = "", "", ""
+			return it, nil
 		}
 	}
-	return app.Item{}, fmt.Errorf("fake: issue %s#%d not found on %s for this token", repo, number, auth.Host)
+	return app.Item{}, fmt.Errorf("fake: %s#%d not found on %s for this token", repo, number, auth.Host)
+}
+
+// visible is every item, related pull request, and standalone issue auth
+// can read.
+func (g *GitHub) visible(auth app.Auth) []app.Item {
+	var items []app.Item
+	for k, b := range g.boards {
+		if k.host == auth.Host && k.token == auth.Token {
+			items = append(append(items, b.Items...), b.Related...)
+		}
+	}
+	return append(items, g.standalone[auth]...)
+}
+
+// SetIssue scripts an issue token can read on host that is an item of no
+// scripted board, such as a parent outside the project.
+func (g *GitHub) SetIssue(host, token string, it app.Item) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	auth := app.Auth{Host: host, Token: token}
+	g.standalone[auth] = append(g.standalone[auth], it)
+}
+
+// AddSubIssue makes content subIssueID a sub-issue of parentID, which auth
+// must be able to read. Like GitHub it refuses a sub-issue that already has
+// a parent. Every copy of the sub-issue gets the parent and every copy of
+// the parent one more sub-issue, whoever reads them.
+func (g *GitHub) AddSubIssue(_ context.Context, auth app.Auth, parentID, subIssueID string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mutations = append(g.mutations, fmt.Sprintf("%s AddSubIssue %s %s", auth.Token, parentID, subIssueID))
+	if err := g.failures["AddSubIssue"]; err != nil {
+		return err
+	}
+	visible := g.visible(auth)
+	i := slices.IndexFunc(visible, func(it app.Item) bool { return it.ContentID == parentID })
+	if i < 0 {
+		return fmt.Errorf("fake: issue %s not found on %s for this token", parentID, auth.Host)
+	}
+	if g.hasParent(subIssueID) {
+		return fmt.Errorf("fake: %s already has a parent", subIssueID)
+	}
+	ref := &app.IssueRef{Repo: visible[i].Repo, Number: visible[i].Number}
+	if c, ok := g.issues[subIssueID]; ok {
+		c.item.Parent = ref
+		g.issues[subIssueID] = c
+	}
+	g.updateEverywhere(func(it *app.Item) {
+		switch it.ContentID {
+		case subIssueID:
+			it.Parent = ref
+		case parentID:
+			it.SubIssues.Total++
+		}
+	})
+	return nil
+}
+
+// hasParent reports whether any copy of content id the fake knows, whoever
+// reads it, has a parent.
+func (g *GitHub) hasParent(id string) bool {
+	if c, ok := g.issues[id]; ok && c.item.Parent != nil {
+		return true
+	}
+	found := false
+	g.updateEverywhere(func(it *app.Item) {
+		found = found || it.ContentID == id && it.Parent != nil
+	})
+	return found
+}
+
+// updateEverywhere applies f to every item, related pull request, and
+// standalone issue, whoever reads them.
+func (g *GitHub) updateEverywhere(f func(*app.Item)) {
+	for k, b := range g.boards {
+		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
+		for _, items := range [][]app.Item{b.Items, b.Related} {
+			for i := range items {
+				f(&items[i])
+			}
+		}
+		g.boards[k] = b
+	}
+	for auth, items := range g.standalone {
+		items = slices.Clone(items)
+		for i := range items {
+			f(&items[i])
+		}
+		g.standalone[auth] = items
+	}
 }
 
 // AddAssignee adds login to the assignees of content contentID in every
@@ -678,11 +767,40 @@ type System struct {
 	opened    []string
 	copied    []string
 	copyErr   error
+
+	// files serializes changes to the home with its removal: once ended,
+	// changes fail instead of racing t.TempDir's cleanup.
+	files sync.Mutex
+	ended bool
 }
 
-// NewSystem returns a System rooted at home, on platform "linux".
-func NewSystem(home string) *System {
-	return &System{home: home, platform: "linux", responses: map[string]Response{}}
+// NewSystem returns a System rooted at a fresh t.TempDir(), on platform
+// "linux". When t ends, the home stops taking changes before it is removed:
+// work that outlives a test (a TUI refresh still running after the program
+// quit) gets an error instead of writing into a directory being deleted.
+func NewSystem(t testing.TB) *System {
+	s := &System{home: t.TempDir(), platform: "linux", responses: map[string]Response{}}
+	// Registered after t.TempDir, so it runs before the home is removed.
+	t.Cleanup(func() {
+		s.files.Lock()
+		defer s.files.Unlock()
+		s.ended = true
+	})
+	return s
+}
+
+// change runs fn on path, which must be inside the home, unless the test
+// has ended.
+func (s *System) change(verb, path string, fn func() error) error {
+	if rel, err := filepath.Rel(s.home, path); err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("fake: %s outside home: %s", verb, path)
+	}
+	s.files.Lock()
+	defer s.files.Unlock()
+	if s.ended {
+		return fmt.Errorf("fake: %s after the test ended: %s", verb, path)
+	}
+	return fn()
 }
 
 // SetPlatform changes what Platform reports ("darwin", "linux", "windows").
@@ -722,29 +840,22 @@ func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name
 // creating parent directories. Writes outside the home fail, so a test can
 // never touch the real machine.
 func (s *System) WriteFile(name string, data []byte, perm fs.FileMode) error {
-	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("fake: write outside home: %s", name)
-	}
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(name, data, perm)
+	return s.change("write", name, func() error {
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(name, data, perm)
+	})
 }
 
 // MkdirAll creates directories inside the temp home; others fail.
 func (s *System) MkdirAll(path string, perm fs.FileMode) error {
-	if rel, err := filepath.Rel(s.home, path); err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("fake: mkdir outside home: %s", path)
-	}
-	return os.MkdirAll(path, perm)
+	return s.change("mkdir", path, func() error { return os.MkdirAll(path, perm) })
 }
 
 // Remove deletes a file or empty directory inside the home.
 func (s *System) Remove(name string) error {
-	if rel, err := filepath.Rel(s.home, name); err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("fake: remove outside home: %s", name)
-	}
-	return os.Remove(name)
+	return s.change("remove", name, func() error { return os.Remove(name) })
 }
 
 // Seed creates name (and its parent directories) with data. It is a test
@@ -845,7 +956,7 @@ func NewApp(t testing.TB, opts ...Option) *app.App {
 	t.Helper()
 	a := &app.App{
 		GitHub: NewGitHub(),
-		System: NewSystem(t.TempDir()),
+		System: NewSystem(t),
 		Clock:  NewClock(Epoch),
 	}
 	for _, o := range opts {

@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
 // Discovered is an open project together with the profile that reaches it.

@@ -10,12 +10,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/display"
-	"github.com/moonlink-cli/moonlink/internal/issue"
-	"github.com/moonlink-cli/moonlink/internal/markdown"
-	"github.com/moonlink-cli/moonlink/internal/theme"
-	"github.com/moonlink-cli/moonlink/internal/today"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/issue"
+	"github.com/yersonargotev/moonlink/internal/markdown"
+	"github.com/yersonargotev/moonlink/internal/theme"
+	"github.com/yersonargotev/moonlink/internal/today"
 )
 
 // The conversation view: enter on the focused detail pane opens the

@@ -7,8 +7,8 @@ import (
 
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // runOnce starts the TUI on sys with GitHub serving boardsGitHub, waits for

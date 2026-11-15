@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func decode[T any](t *testing.T, out string) T {
@@ -84,6 +84,51 @@ func TestIssueCommentJSONReportsThePostedComment(t *testing.T) {
 	if got.Key != "acme/web#18" || got.ID != "IC_1" || got.Author != "alice-acme" || !got.CreatedAt.Equal(fake.Epoch) ||
 		got.Body != "On it" || got.URL != "https://github.com/acme/web/issues/18#issuecomment-1" {
 		t.Fatalf("comment = %+v", got)
+	}
+}
+
+func TestPRAssignJSONHasTheIssueAssignShape(t *testing.T) {
+	a, _ := roadmapApp(t)
+
+	code, out, errOut := runApp(t, a, "pr", "assign", "acme/web#23", "--json")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	got := decode[assignedJSON](t, out)
+	want := assignedJSON{Key: "acme/web#23", URL: "https://github.com/acme/web/pull/23", User: "alice-acme", Changed: true, Assignees: []string{"alice-acme"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("assignment = %+v, want %+v", got, want)
+	}
+
+	_, out, _ = runApp(t, a, "pr", "assign", "acme/web#23", "--json")
+	if got := decode[assignedJSON](t, out); got.Changed || !slices.Equal(got.Assignees, []string{"alice-acme"}) {
+		t.Fatalf("second assignment = %+v, want unchanged", got)
+	}
+}
+
+func TestPRCommentJSONHasTheIssueCommentShape(t *testing.T) {
+	a, _ := roadmapApp(t)
+
+	code, out, errOut := runApp(t, a, "pr", "comment", "acme/web#21", "--body", "Looks good", "--json")
+
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr %q", code, errOut)
+	}
+	type commentJSON struct {
+		Key       string    `json:"key"`
+		ID        string    `json:"id"`
+		Author    string    `json:"author"`
+		CreatedAt time.Time `json:"createdAt"`
+		Body      string    `json:"body"`
+		URL       string    `json:"url"`
+	}
+	got := decode[commentJSON](t, out)
+	want := commentJSON{Key: "acme/web#21", ID: "IC_1", Author: "alice-acme", CreatedAt: fake.Epoch, Body: "Looks good",
+		URL: "https://github.com/acme/web/pull/21#issuecomment-1"}
+	if got.Key != want.Key || got.ID != want.ID || got.Author != want.Author || !got.CreatedAt.Equal(want.CreatedAt) ||
+		got.Body != want.Body || got.URL != want.URL {
+		t.Fatalf("comment = %+v, want %+v", got, want)
 	}
 }
 

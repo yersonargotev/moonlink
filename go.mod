@@ -1,4 +1,4 @@
-module github.com/moonlink-cli/moonlink
+module github.com/yersonargotev/moonlink
 
 go 1.27.3
 

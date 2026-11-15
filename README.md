@@ -4,15 +4,52 @@ A terminal UI and CLI for your GitHub Projects (v2), issues, and pull requests a
 
 ## Install
 
-You need Go and the [GitHub CLI](https://cli.github.com/) (`gh`).
+You need the [GitHub CLI](https://cli.github.com/) (`gh`), logged in to an account that can read `yersonargotev/moonlink`. The repository is private, so download a release with `gh`, not a browser link or `curl`.
+
+### From a release
+
+Each release has one archive per platform and a checksums file. For version `0.1.0` (tag `v0.1.0`) the assets are:
+
+| Platform | Asset |
+|---|---|
+| macOS, Apple silicon | `moonlink_0.1.0_darwin_arm64.tar.gz` |
+| macOS, Intel | `moonlink_0.1.0_darwin_amd64.tar.gz` |
+| Linux, arm64 | `moonlink_0.1.0_linux_arm64.tar.gz` |
+| Linux, amd64 | `moonlink_0.1.0_linux_amd64.tar.gz` |
+| Windows, amd64 | `moonlink_0.1.0_windows_amd64.zip` |
+| Checksums (SHA-256) | `moonlink_0.1.0_checksums.txt` |
+
+Download your platform's archive with the checksums file, check it, and put the binary on your `PATH` (this example is macOS on Apple silicon; replace `darwin_arm64` with yours):
 
 ```sh
-git clone git@github.com:yersonargotev/moonlink.git
-cd moonlink
-go install ./cmd/moonlink   # installs moonlink into $(go env GOPATH)/bin
+gh release download v0.1.0 --repo yersonargotev/moonlink \
+  --pattern 'moonlink_0.1.0_darwin_arm64.tar.gz' --pattern 'moonlink_0.1.0_checksums.txt'
+shasum -a 256 --check --ignore-missing moonlink_0.1.0_checksums.txt   # Linux: sha256sum --check --ignore-missing
+tar -xzf moonlink_0.1.0_darwin_arm64.tar.gz moonlink
+mkdir -p ~/.local/bin && mv moonlink ~/.local/bin/                     # any directory on your PATH
+moonlink version                                                       # v0.1.0
 ```
 
-To try it without installing, use `go run ./cmd/moonlink` in place of `moonlink` below.
+On Windows, download `moonlink_0.1.0_windows_amd64.zip` the same way, compare `(Get-FileHash moonlink_0.1.0_windows_amd64.zip).Hash` with its line in the checksums file, and extract `moonlink.exe`. For another release, replace `v0.1.0` and `0.1.0`; `gh release list --repo yersonargotev/moonlink` lists them, and [CHANGELOG.md](CHANGELOG.md) says what each one changed.
+
+### From source
+
+You need Go. The module is `github.com/yersonargotev/moonlink`, and the repository is private, so tell Go not to use the public proxy for it and let git reach GitHub with your credentials:
+
+```sh
+go env -w GOPRIVATE=github.com/yersonargotev/moonlink
+go install github.com/yersonargotev/moonlink/cmd/moonlink@latest   # into $(go env GOPATH)/bin
+```
+
+From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. A build from source prints `dev` for `moonlink version`; to stamp a version, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`.
+
+### Platforms
+
+macOS and Linux are supported. Windows builds and passes the tests in CI, but it is not verified live.
+
+### Versions
+
+Versions follow [Semantic Versioning](https://semver.org/). Before `1.0`, nothing is promised to stay compatible: any release, minor or patch, may change commands, flags, `--json` output, or the config file. Read [CHANGELOG.md](CHANGELOG.md) before upgrading.
 
 ## First run
 
@@ -104,15 +141,21 @@ Every view has a scriptable command. The list commands accept `--json`.
 moonlink today [--all] [--json]
 moonlink issue list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
 moonlink pr list [--project <owner>/<number>] [--state open|closed|all] [--all] [--json]
-moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."]
-moonlink issue status <owner>/<repo>#<number> <status>
+moonlink issue create --project <owner>/<number> --repo <name> --title "..." [--body "..."] [--status "..."] [--parent <owner>/<repo>#<number>]
+moonlink issue parent <owner>/<repo>#<number> <parent owner>/<repo>#<number> [--json]
+moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink issue assign <owner>/<repo>#<number>
 moonlink issue comment <owner>/<repo>#<number>
+moonlink pr assign <owner>/<repo>#<number> [--user <login>] [--json]
+moonlink pr comment <owner>/<repo>#<number> --body "..." | --body-file <path> [--json]
+moonlink pr status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink project list [--json]
 moonlink project pin|unpin <owner>/<number>
 moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
+
+`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. `pr status` works as `issue status` does, matching the Status by name without regard to case, but only on a pull request that is an item of the `--project` project: a related pull request is not an item and has no Status, so `pr status` on one fails and says so. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`.
 
 `issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
@@ -128,6 +171,10 @@ Without `--project`, `issue list` and `pr list` list across every project `proje
 - `subIssues`: the sub-issue progress as GitHub reports it, `{"completed": 1, "total": 3}`, counting sub-issues outside the project; `null` for pull requests and issues without sub-issues.
 - `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is the profile's user. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
 - `reviewRequests`: the logins of the users whose review is requested on a pull request; `[]` for issues and for pull requests with none. Requests made to teams are left out.
+
+`issue create --parent <owner>/<repo>#<number>` creates the issue as a sub-issue of that parent issue. The parent may be in another repository and need not be an item of any project; it must be an issue, not a pull request. It is checked with the other flags before anything is created, and the attach is made as the profile that owns the parent's repository. The output adds `Sub-issue of <parent>`, and `--json` sets `parent`. When the issue is created but cannot be added to the project, given its Status, or attached to its parent, the command prints it, exits 1, and names its URL so you can finish by hand.
+
+`issue parent <issue> <parent>` attaches an existing issue to a parent issue, with the same rules for the parent: another repository and outside the project are fine, a pull request on either side, or an issue as its own parent, is refused, and the attach is made as the profile that owns the parent's repository. It prints `<issue> is now a sub-issue of <parent>`, and `--json` prints the issue in the list item schema with `parent` set (read by reference, so `project` and `status` are empty and `inProject` is `false`). Run again with the same parent, it says nothing changed and exits 0. An issue that already has a different parent fails and names it: MoonLink never replaces or removes a parent.
 
 The CLI uses the same `mine` scope as the TUI. In the `pr list` table, the `REVIEW` column reads `requested` when an open pull request has a review request for you, and the review decision otherwise; in `today`, such an open pull request has the marker `requested` in place of its Status.
 

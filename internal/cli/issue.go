@@ -9,10 +9,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/board"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/issue"
 )
 
 func newIssueCmd(a *app.App) *cobra.Command {
@@ -22,20 +23,54 @@ func newIssueCmd(a *app.App) *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(newItemListCmd(a, app.KindIssue, "List the open issues assigned to you (or all with --all) in one project, or in every reachable one without --project"))
-	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newIssueAssignCmd(a), newIssueCommentCmd(a))
-	cmd.AddCommand(newIssueStatusCmd(a), newIssueCreateCmd(a))
+	cmd.AddCommand(newViewCmd(a, app.KindIssue, "Print the conversation of an issue: its description, then its comments in the order they were written"), newAssignCmd(a, app.KindIssue), newCommentCmd(a, app.KindIssue))
+	cmd.AddCommand(newStatusCmd(a, app.KindIssue), newIssueCreateCmd(a), newIssueParentCmd(a))
 	return cmd
 }
 
-// newIssueStatusCmd is `issue status <owner>/<repo>#<n> <status> --project
-// <owner>/<n>`: it sets the item's project Status, matched by name
-// case-insensitively.
-func newIssueStatusCmd(a *app.App) *cobra.Command {
+// newIssueParentCmd is `issue parent <owner>/<repo>#<n>
+// <owner>/<repo>#<parent> [--json]`: it makes an existing issue a sub-issue
+// of a parent issue, in any repository, in a project or not.
+func newIssueParentCmd(a *app.App) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "parent <owner>/<repo>#<number> <parent owner>/<repo>#<number>",
+		Short: "Make an existing issue a sub-issue of a parent issue (never replaces a parent it already has)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load(a.System)
+			if err != nil {
+				return err
+			}
+			res, err := issue.SetParent(cmd.Context(), a, cfg, args[0], args[1])
+			if err != nil {
+				return err
+			}
+			it := res.Item
+			if asJSON {
+				return writeJSON(cmd.OutOrStdout(), listedByReference(res.Profile, it))
+			}
+			if !res.Changed {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is already a sub-issue of %s; nothing changed\n", display.Clean(it.Key()), display.Clean(it.Parent.Key()))
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is now a sub-issue of %s\n", display.Clean(it.Key()), display.Clean(it.Parent.Key()))
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issue with its parent as JSON (the list --json item schema, with no project or Status)")
+	return cmd
+}
+
+// newStatusCmd is `<kind> status <owner>/<repo>#<n> <status> --project
+// <owner>/<n>`, shared by issues and pull requests: it sets the project
+// Status of an item of kind, matched by name case-insensitively.
+func newStatusCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var ref string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "status <owner>/<repo>#<number> <status>",
-		Short: "Set an issue's project Status (by name, case-insensitive)",
+		Short: "Set the project Status of " + kind.Noun() + " that is an item of the project (by name, case-insensitive)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(a.System)
@@ -48,6 +83,9 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 			}
 			it, err := b.Item(args[0])
 			if err != nil {
+				return err
+			}
+			if err := checkKind(it.Key(), it.Kind, kind, "status"); err != nil {
 				return err
 			}
 			opt, err := b.StatusOption(args[1])
@@ -67,16 +105,17 @@ func newIssueStatusCmd(a *app.App) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issue with its new Status as JSON (the list --json item schema)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the "+kind.Name()+" with its new Status as JSON (the list --json item schema)")
 	_ = cmd.MarkFlagRequired("project")
 	return cmd
 }
 
 // newIssueCreateCmd is `issue create --project <owner>/<n> --repo <r>
-// --title <t> [--body] [--status] [--json]`. A partial failure still prints
-// the created issue, then fails with its URL.
+// --title <t> [--body] [--status] [--parent <owner>/<repo>#<n>] [--json]`.
+// The parent is resolved before anything is created. A partial failure
+// still prints the created issue, then fails with its URL.
 func newIssueCreateCmd(a *app.App) *cobra.Command {
-	var ref string
+	var ref, parent string
 	var n board.IssueDraft
 	var asJSON bool
 	cmd := &cobra.Command{
@@ -92,6 +131,13 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("parent") {
+				p, err := issue.GetParent(cmd.Context(), a, cfg, parent)
+				if err != nil {
+					return err
+				}
+				n.Parent = &p
+			}
 			it, err := board.Create(cmd.Context(), a, b, n)
 			var partial *board.PartialError
 			if err != nil && !errors.As(err, &partial) {
@@ -104,11 +150,15 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 				}
 			} else {
 				fmt.Fprintln(out, "Created", it.Key(), it.URL)
+				if it.Parent != nil {
+					fmt.Fprintln(out, "Sub-issue of", it.Parent.Key())
+				}
 			}
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
+	cmd.Flags().StringVar(&parent, "parent", "", "create it as a sub-issue of this issue, as <owner>/<repo>#<number> (any repository, in the project or not)")
 	cmd.Flags().StringVar(&n.Repo, "repo", "", "repository already in the project, as <owner>/<name> or <name>")
 	cmd.Flags().StringVar(&n.Title, "title", "", "issue title")
 	cmd.Flags().StringVar(&n.Body, "body", "", "issue body (Markdown)")
@@ -310,14 +360,24 @@ func writeItemsJSON(w io.Writer, boards []board.Board, q board.Query) error {
 	return writeJSON(w, list)
 }
 
+// toListed is it as read in project b.
 func toListed(b board.Board, it app.Item) listedItem {
+	l := listedByReference(b.Profile.Name, it)
+	l.Project = b.Ref()
+	return l
+}
+
+// listedByReference is it as read by its item reference as profile,
+// outside any project, so with no project and, since only a project item
+// has one, no Status.
+func listedByReference(profile string, it app.Item) listedItem {
 	prs := make([]string, 0, len(it.PullRequests))
 	for _, p := range it.PullRequests {
 		prs = append(prs, p.Key())
 	}
 	l := listedItem{
 		Key: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-		State: string(it.State), Status: it.Status, Project: b.Ref(), Profile: b.Profile.Name, InProject: it.InProject(), Author: it.Author,
+		State: string(it.State), Status: it.Status, Profile: profile, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
 		ReviewRequests: nonNil(it.ReviewRequests),

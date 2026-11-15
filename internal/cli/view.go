@@ -10,12 +10,12 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/display"
-	"github.com/moonlink-cli/moonlink/internal/issue"
-	"github.com/moonlink-cli/moonlink/internal/markdown"
-	"github.com/moonlink-cli/moonlink/internal/theme"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/issue"
+	"github.com/yersonargotev/moonlink/internal/markdown"
+	"github.com/yersonargotev/moonlink/internal/theme"
 )
 
 // maxRenderWidth caps the rendered Markdown's width on wide terminals, as
@@ -45,8 +45,8 @@ func newViewCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 				return err
 			}
 			key := app.IssueRef{Repo: repo, Number: number}.Key()
-			if c.Kind != kind {
-				return fmt.Errorf("%s is %s, not %s", key, kindNoun(c.Kind), kindNoun(kind))
+			if err := checkKind(key, c.Kind, kind, "view"); err != nil {
+				return err
 			}
 			out := cmd.OutOrStdout()
 			if asJSON {
@@ -60,15 +60,6 @@ func newViewCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the conversation as JSON")
 	return cmd
-}
-
-// kindNoun names an item of kind k with its article: "an issue" or "a
-// pull request".
-func kindNoun(k app.ItemKind) string {
-	if k == app.KindPullRequest {
-		return "a pull request"
-	}
-	return "an issue"
 }
 
 // terminalWidth is the width of the terminal w writes to, if it is one.

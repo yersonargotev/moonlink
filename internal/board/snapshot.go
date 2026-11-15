@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
 )
 
 // Snapshot is the last fetched board of every pinned project. The TUI

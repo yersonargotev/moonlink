@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // relatedApp is the work profile's acme/12 with related pull requests: one

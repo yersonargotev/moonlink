@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/board"
 )
 
 // A local edit is a mutation's effect shown before GitHub data reflects it

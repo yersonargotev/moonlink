@@ -66,7 +66,7 @@ MoonLink is a terminal application (`moonlink`, optional short alias `mlk`) that
 ## Implementation Decisions
 
 - **Language and libraries:** Go, Bubble Tea (TUI runtime), Bubbles (list, table, viewport, textinput, textarea, help, key, spinner), Lip Gloss (styling), Cobra (CLI), `cli/go-gh` (GitHub API using gh's hosts and tokens).
-- **Repository:** standalone, local-only for now. Module path `github.com/moonlink-cli/moonlink` (neutral and changeable later). Binary `moonlink`; `setup` can optionally install a `mlk` alias.
+- **Repository:** standalone, local-only for now. Module path `github.com/yersonargotev/moonlink` (neutral and changeable later). Binary `moonlink`; `setup` can optionally install a `mlk` alias.
 - **gh is the auth provider, not the data layer:** API calls (GraphQL for Projects v2, REST where simpler) are made in-process via go-gh. MoonLink shells out to `gh` only for what gh does best: `gh auth login`, `gh auth token -u <user>`, `gh ssh-key add`, SSO refresh.
 - **Profiles:** config defines profiles, each binding a host plus a gh account to a set of organizations. Each profile's token comes from `gh auth token -u <user>`. MoonLink never runs `gh auth switch`. Requests to an organization use the token of the profile that owns it.
 - **Configuration:** a single YAML file in the user config directory (`moonlink/config.yaml`) holds profiles, pinned projects, per-project status mapping overrides, refresh interval, and the default scope ("mine").

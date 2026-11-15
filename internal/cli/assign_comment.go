@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,12 +9,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/config"
-	"github.com/moonlink-cli/moonlink/internal/issue"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
+	"github.com/yersonargotev/moonlink/internal/issue"
 )
 
-// assignedItem is the `issue assign --json` schema.
+// assignedItem is the `<kind> assign --json` schema.
 type assignedItem struct {
 	Key       string   `json:"key"`
 	URL       string   `json:"url"`
@@ -22,8 +23,8 @@ type assignedItem struct {
 	Assignees []string `json:"assignees"` // everyone assigned afterwards
 }
 
-// postedComment is the `issue comment --json` schema. Its fields match a
-// comment entry of `issue view --json`.
+// postedComment is the `<kind> comment --json` schema. Its fields match a
+// comment entry of `<kind> view --json`.
 type postedComment struct {
 	Key       string    `json:"key"` // the item commented on
 	ID        string    `json:"id"`
@@ -33,21 +34,40 @@ type postedComment struct {
 	URL       string    `json:"url"`
 }
 
-// newIssueAssignCmd is `issue assign <owner>/<repo>#<n> [--user <login>]
-// [--json]`.
-func newIssueAssignCmd(a *app.App) *cobra.Command {
+// checkKind fails when the item key is of kind got and the command <want>
+// <verb> takes the other kind, naming the command that takes it.
+func checkKind(key string, got, want app.ItemKind, verb string) error {
+	if got == want {
+		return nil
+	}
+	return fmt.Errorf("%s is %s, not %s: use `moonlink %s %s`", key, got.Noun(), want.Noun(), got.Command(), verb)
+}
+
+// getItem fetches ref as the profile that owns its repository and fails
+// unless it is of kind, naming `<other kind> <verb>`.
+func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kind app.ItemKind, verb string) (app.Item, error) {
+	it, err := issue.Get(ctx, a, cfg, ref)
+	if err != nil {
+		return app.Item{}, err
+	}
+	return it, checkKind(it.Key(), it.Kind, kind, verb)
+}
+
+// newAssignCmd is `<kind> assign <owner>/<repo>#<n> [--user <login>]
+// [--json]`, shared by issues and pull requests.
+func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var user string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "assign <owner>/<repo>#<number>",
-		Short: "Assign yourself (or --user) to an issue",
+		Short: "Assign yourself (or --user) to " + kind.Noun(),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
 			}
-			it, err := issue.Get(cmd.Context(), a, cfg, args[0])
+			it, err := getItem(cmd.Context(), a, cfg, args[0], kind, "assign")
 			if err != nil {
 				return err
 			}
@@ -73,14 +93,15 @@ func newIssueAssignCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-// newIssueCommentCmd is `issue comment <owner>/<repo>#<n> --body <text>`
-// or `--body-file <path>` (`-` reads standard input), with `--json`.
-func newIssueCommentCmd(a *app.App) *cobra.Command {
+// newCommentCmd is `<kind> comment <owner>/<repo>#<n> --body <text>` or
+// `--body-file <path>` (`-` reads standard input), with `--json`, shared
+// by issues and pull requests.
+func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	var body, bodyFile string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "comment <owner>/<repo>#<number>",
-		Short: "Comment on an issue",
+		Short: "Comment on " + kind.Noun(),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
@@ -103,7 +124,7 @@ func newIssueCommentCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			it, err := issue.Get(cmd.Context(), a, cfg, args[0])
+			it, err := getItem(cmd.Context(), a, cfg, args[0], kind, "comment")
 			if err != nil {
 				return err
 			}

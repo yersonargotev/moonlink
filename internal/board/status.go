@@ -6,21 +6,24 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
 // Item finds the issue or pull request ref ("<owner>/<repo>#<number>",
-// case-insensitive) on the board.
+// case-insensitive) among the board's items. A related pull request is not
+// an item, and the error says so.
 func (b Board) Item(ref string) (app.Item, error) {
 	repo, n, err := app.ParseItemRef(ref)
 	if err != nil {
 		return app.Item{}, err
 	}
-	for _, it := range b.Items {
-		if it.Number == n && strings.EqualFold(it.Repo, repo) {
-			return it, nil
-		}
+	match := func(it app.Item) bool { return it.Number == n && strings.EqualFold(it.Repo, repo) }
+	if i := slices.IndexFunc(b.Items, match); i >= 0 {
+		return b.Items[i], nil
+	}
+	if slices.ContainsFunc(b.Related, match) {
+		return app.Item{}, fmt.Errorf("%s is a related pull request, not an item of project %s, so it has no Status", ref, b.Ref())
 	}
 	return app.Item{}, fmt.Errorf("%s is not in project %s", ref, b.Ref())
 }

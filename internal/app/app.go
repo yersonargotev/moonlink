@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the MoonLink version. Release builds override it with
-// -ldflags "-X github.com/moonlink-cli/moonlink/internal/app.Version=v1.2.3".
+// -ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3".
 var Version = "dev"
 
 // GitHub is the port to the GitHub API (projects, items, pull requests,
@@ -58,9 +58,14 @@ type GitHub interface {
 	// reads the related pull requests (Board.Related), which costs further
 	// requests; with WithoutRelated it leaves them empty.
 	Board(ctx context.Context, auth Auth, owner string, number int, related RelatedPulls) (Board, error)
-	// Issue fetches issue repo#number ("<owner>/<name>") with the same
-	// fields as a Board item. Project fields (ID, Status) are left empty.
-	Issue(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// Item fetches issue or pull request repo#number ("<owner>/<name>")
+	// with the same fields as a Board item, Kind telling which it is.
+	// Project fields (ID, Status) are left empty.
+	Item(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// AddSubIssue makes the issue with node ID subIssueID a sub-issue of
+	// the issue with node ID parentID (addSubIssue). It never replaces an
+	// existing parent: GitHub refuses a sub-issue that already has one.
+	AddSubIssue(ctx context.Context, auth Auth, parentID, subIssueID string) error
 	// AddAssignee assigns login to the issue or pull request with node ID
 	// assignableID and returns its assignees afterwards. Assigning someone
 	// already assigned is not an error.
@@ -324,6 +329,30 @@ const (
 	KindIssue       ItemKind = "issue"
 	KindPullRequest ItemKind = "pull_request"
 )
+
+// Name is how the user reads kind k: "issue" or "pull request".
+func (k ItemKind) Name() string {
+	if k == KindPullRequest {
+		return "pull request"
+	}
+	return "issue"
+}
+
+// Noun is k's Name with its article: "an issue" or "a pull request".
+func (k ItemKind) Noun() string {
+	if k == KindPullRequest {
+		return "a pull request"
+	}
+	return "an issue"
+}
+
+// Command is the CLI command group for items of kind k: "issue" or "pr".
+func (k ItemKind) Command() string {
+	if k == KindPullRequest {
+		return "pr"
+	}
+	return "issue"
+}
 
 // ItemState is an item's lifecycle state on GitHub (not its project Status).
 type ItemState string

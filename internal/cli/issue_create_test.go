@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func createApp(t *testing.T) (*app.App, *fake.GitHub) {
@@ -27,6 +27,23 @@ func lastItem(t *testing.T, gh *fake.GitHub) app.Item {
 		t.Fatal(err)
 	}
 	return b.Items[len(b.Items)-1]
+}
+
+// projectItem reads acme/12 back as the work profile and returns its item
+// key.
+func projectItem(t *testing.T, gh *fake.GitHub, key string) app.Item {
+	t.Helper()
+	b, err := gh.Board(context.Background(), app.Auth{Host: "github.com", Token: "tok-acme"}, "acme", 12, app.WithRelated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range b.Items {
+		if it.Key() == key {
+			return it
+		}
+	}
+	t.Fatalf("acme/12 has no item %s", key)
+	return app.Item{}
 }
 
 func TestIssueCreateAddsTheIssueToTheProjectWithStatusAndAssignsMe(t *testing.T) {

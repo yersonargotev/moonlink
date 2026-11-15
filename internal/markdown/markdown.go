@@ -12,7 +12,7 @@ import (
 	"charm.land/glamour/v2/styles"
 	xansi "github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/theme"
+	"github.com/yersonargotev/moonlink/internal/theme"
 )
 
 func color(c string) *string { return &c }

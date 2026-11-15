@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-- [x] Go module `github.com/moonlink-cli/moonlink` with Bubble Tea, Bubbles, Lip Gloss, Cobra
+- [x] Go module `github.com/yersonargotev/moonlink` with Bubble Tea, Bubbles, Lip Gloss, Cobra
 - [x] `moonlink version` prints a version string (CLI test via the Cobra root)
 - [x] `moonlink` opens the TUI; `1/2/3` switch tabs; `?` toggles help; `q` quits (teatest golden test)
 - [x] Keymap defined once with `bubbles/key` and rendered by `bubbles/help`

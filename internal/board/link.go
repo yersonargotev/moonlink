@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/gh"
 )
 
 // IsLinked reports whether repo ("<owner>/<name>") is linked to the

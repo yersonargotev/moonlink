@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/cli"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/cli"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 func runApp(t *testing.T, a *app.App, args ...string) (code int, stdout, stderr string) {
@@ -44,7 +44,7 @@ const allScopes = "admin:public_key, admin:ssh_signing_key, gist, project, read:
 // with every required scope, and grants each org only to its own token.
 func healthyMachine(t *testing.T) (*fake.System, *fake.GitHub) {
 	t.Helper()
-	sys := fake.NewSystem(t.TempDir())
+	sys := fake.NewSystem(t)
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig)
 	sys.Respond("gh --version", fake.Response{Stdout: []byte("gh version 2.103.3 (2026-10-20)\n")})
 	sys.Respond("apm --version", fake.Response{Stdout: []byte(apmVersion + "\n")})
@@ -156,7 +156,7 @@ func TestDoctorJSONPassesHealthyProfilesOnSameHost(t *testing.T) {
 }
 
 func TestDoctorWithoutConfigExplainsWhereToCreateIt(t *testing.T) {
-	sys := fake.NewSystem(t.TempDir())
+	sys := fake.NewSystem(t)
 	a := fake.NewApp(t, fake.WithSystem(sys))
 
 	code, _, errOut := runApp(t, a, "doctor")
@@ -164,7 +164,7 @@ func TestDoctorWithoutConfigExplainsWhereToCreateIt(t *testing.T) {
 	if code == 0 {
 		t.Fatal("exit code 0, want non-zero")
 	}
-	for _, want := range []string{sys.ConfigDir() + "/moonlink/config.yaml", "profiles:"} {
+	for _, want := range []string{filepath.Join(sys.ConfigDir(), "moonlink", "config.yaml"), "profiles:"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr = %q, want it to mention %q", errOut, want)
 		}

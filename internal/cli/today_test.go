@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // todayConfig pins acme/12 (work profile, alice-acme) and alice-labs/1

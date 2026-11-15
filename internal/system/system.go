@@ -17,7 +17,7 @@ import (
 
 	"github.com/atotto/clipboard"
 	"github.com/cli/go-gh/v2/pkg/browser"
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // OS is the real machine.

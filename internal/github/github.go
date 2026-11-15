@@ -15,7 +15,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/app"
 )
 
 // Client implements app.GitHub.
@@ -561,42 +561,47 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	return it, true
 }
 
-const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
+const itemQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) {
-      __typename id number title url state closedAt updatedAt
-      repository { nameWithOwner }
-      author { login }
-      assignees(first: 20) { nodes { login } }
-      comments { totalCount }
-      linkedBranches(first: 5) { nodes { ref { name } } }
-      closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-      parent { number repository { nameWithOwner } }
-      subIssuesSummary { total completed }
+    issueOrPullRequest(number: $number) {
+      ... on Issue {
+        __typename id number title url state closedAt updatedAt
+        repository { nameWithOwner }
+        author { login }
+        assignees(first: 20) { nodes { login } }
+        comments { totalCount }
+        linkedBranches(first: 5) { nodes { ref { name } } }
+        closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
+        parent { number repository { nameWithOwner } }
+        subIssuesSummary { total completed }
+      }
+      ...pull
     }
   }
 }` + pullFragment
 
-// Issue reads one issue with the fields a Board item carries.
-func (c *Client) Issue(ctx context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
+// Item reads one issue or pull request with the fields a Board item
+// carries.
+func (c *Client) Item(ctx context.Context, auth app.Auth, repo string, number int) (app.Item, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
 		return app.Item{}, err
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var resp struct {
-		Repository *struct{ Issue *boardContent }
+		Repository *struct{ IssueOrPullRequest *boardContent }
 	}
-	err = gql.DoWithContext(ctx, issueQuery, map[string]any{"owner": owner, "name": name, "number": number}, &resp)
+	err = gql.DoWithContext(ctx, itemQuery, map[string]any{"owner": owner, "name": name, "number": number}, &resp)
 	var gqlErr *api.GraphQLError
-	notFound := errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository")
-	if notFound || err == nil && (resp.Repository == nil || resp.Repository.Issue == nil) {
-		return app.Item{}, fmt.Errorf("issue %s#%d not found on %s", repo, number, auth.Host)
+	notFound := errors.As(err, &gqlErr) &&
+		(gqlErr.Match("NOT_FOUND", "repository") || gqlErr.Match("NOT_FOUND", "repository.issueOrPullRequest"))
+	if notFound || err == nil && (resp.Repository == nil || resp.Repository.IssueOrPullRequest == nil) {
+		return app.Item{}, fmt.Errorf("%s#%d not found on %s", repo, number, auth.Host)
 	}
 	if err != nil {
 		return app.Item{}, err
 	}
-	it, _ := toItem(resp.Repository.Issue)
+	it, _ := toItem(resp.Repository.IssueOrPullRequest)
 	return it, nil
 }
 

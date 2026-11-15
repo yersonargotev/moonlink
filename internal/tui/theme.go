@@ -6,7 +6,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 
-	"github.com/moonlink-cli/moonlink/internal/theme"
+	"github.com/yersonargotev/moonlink/internal/theme"
 )
 
 var (

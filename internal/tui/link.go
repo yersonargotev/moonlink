@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/board"
 )
 
 // linkPicker is the repository picker `L` opens over the main pane for the

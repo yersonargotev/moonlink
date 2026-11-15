@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/moonlink-cli/moonlink/internal/theme"
+	"github.com/yersonargotev/moonlink/internal/theme"
 )
 
 // The left side of the status line holds one note of one of three kinds:

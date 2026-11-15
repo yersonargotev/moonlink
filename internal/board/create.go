@@ -7,15 +7,18 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/gh"
+	"github.com/yersonargotev/moonlink/internal/issue"
 )
 
 // IssueDraft is what Create needs: a repository already in the project
 // ("<owner>/<name>", or just the name when unambiguous), a title, an
-// optional body, and an optional Status option name.
+// optional body, an optional Status option name, and an optional parent
+// issue to create it under.
 type IssueDraft struct {
 	Repo, Title, Body, Status string
+	Parent                    *issue.Parent
 }
 
 // Repos lists the project's linked repositories and the repositories of its
@@ -51,8 +54,9 @@ func (e *PartialError) Error() string {
 func (e *PartialError) Unwrap() error { return e.Err }
 
 // Create opens an issue as the board's profile, assigned to the profile
-// user, adds it to the project, and sets its Status when n.Status is given.
-// Input is validated before anything is created. After creation, a failure
+// user, adds it to the project, sets its Status when n.Status is given, and
+// attaches it to n.Parent when given. Input is validated before anything is
+// created; n.Parent comes already resolved. After creation, a failure
 // is a *PartialError and the created issue is still returned.
 func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, error) {
 	repo, err := b.repo(n.Repo)
@@ -85,6 +89,13 @@ func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, e
 			return it, &PartialError{Issue: it, Step: "set its status to " + option.Name, Err: err}
 		}
 		it.Status, it.StatusOptionID = option.Name, option.ID
+	}
+	if p := n.Parent; p != nil {
+		attached, err := p.Attach(ctx, a, it)
+		if err != nil {
+			return it, &PartialError{Issue: it, Step: "attach it to " + p.Key(), Err: err}
+		}
+		it = attached
 	}
 	return it, nil
 }

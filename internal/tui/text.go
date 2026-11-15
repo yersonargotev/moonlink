@@ -4,10 +4,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/board"
-	"github.com/moonlink-cli/moonlink/internal/display"
-	"github.com/moonlink-cli/moonlink/internal/today"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/display"
+	"github.com/yersonargotev/moonlink/internal/today"
 )
 
 // User-sourced text (titles, repos, statuses, logins, branches, project

@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/fake"
+	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
 // skillMachine is a machine with no skill installed. It returns the two
 // skill directories: Claude Code's and ~/.agents'.
 func skillMachine(t *testing.T) (sys *fake.System, claude, agents string) {
 	t.Helper()
-	sys = fake.NewSystem(t.TempDir())
+	sys = fake.NewSystem(t)
 	return sys, filepath.Join(sys.Home(), ".claude", "skills", "moonlink-cli"), filepath.Join(sys.Home(), ".agents", "skills", "moonlink-cli")
 }
 

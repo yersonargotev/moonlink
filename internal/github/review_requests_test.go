@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/moonlink-cli/moonlink/internal/app"
-	"github.com/moonlink-cli/moonlink/internal/github"
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/github"
 )
 
 // Board reads the users whose review is requested on every pull request it
