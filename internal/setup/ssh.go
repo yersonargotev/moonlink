@@ -212,10 +212,7 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	if err != nil {
 		return fmt.Errorf("list SSH keys of %s on %s: %w", p.User, p.Host, err)
 	}
-	env := []string{"GH_HOST=" + p.Host, "GH_TOKEN=" + token}
-	if p.Host != config.DefaultHost {
-		env[1] = "GH_ENTERPRISE_TOKEN=" + token
-	}
+	env := gh.Env(p.Host, token)
 	missingUses := MissingUploads(keys, r.PublicKey)
 	for _, typ := range keyUses {
 		what := fmt.Sprintf("GitHub %s key", typ)

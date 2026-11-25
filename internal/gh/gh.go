@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 
+	ghauth "github.com/cli/go-gh/v2/pkg/auth"
+
 	"github.com/yersonargotev/moonlink/internal/app"
 	"github.com/yersonargotev/moonlink/internal/config"
 )
@@ -152,6 +154,26 @@ func (s *Auths) AuthFor(ctx context.Context, cfg config.Config, owner string) (c
 	auth, err := s.Auth(ctx, prof)
 	return prof, auth, err
 }
+
+// Env is the environment that makes a gh process use token on host: GH_HOST,
+// and the token variable gh reads for that host, which outranks the
+// accounts gh has stored.
+func Env(host, token string) []string {
+	return []string{"GH_HOST=" + NormalizeHost(host), TokenVar(host) + "=" + token}
+}
+
+// TokenVar is the variable gh reads a token for host from: GH_TOKEN on
+// github.com and GHE.com, GH_ENTERPRISE_TOKEN on GitHub Enterprise Server.
+func TokenVar(host string) string {
+	if ghauth.IsEnterprise(host) {
+		return "GH_ENTERPRISE_TOKEN"
+	}
+	return "GH_TOKEN"
+}
+
+// NormalizeHost is host as gh reads it: lowercased, with any *.github.com
+// host taken for github.com.
+func NormalizeHost(host string) string { return ghauth.NormalizeHostname(host) }
 
 // MissingScopes returns the RequiredScopes absent from have.
 func MissingScopes(have []string) []string {
