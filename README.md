@@ -155,7 +155,7 @@ moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
 
-`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. `pr status` works as `issue status` does, matching the Status by name without regard to case, but only on a pull request that is an item of the `--project` project: a related pull request is not an item and has no Status, so `pr status` on one fails and says so. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`.
+`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. `pr status` works as `issue status` does, matching the Status by name without regard to case, but only on a pull request that is an item of the `--project` project: a related pull request is not an item and has no Status, so `pr status` on one fails and says so. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`; run it as `moonlink gh pr` to act as the profile that owns the repository.
 
 `issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
@@ -191,6 +191,21 @@ moonlink packages install [-- <apm install flags>]
 This runs `apm install` there. APM picks a token by the owner of each package, and on its own it only sees the active gh account. MoonLink gives it one `GITHUB_APM_PAT_<OWNER>` variable per owner of each profile, holding that profile's gh token, so private packages install whichever gh account is active. A variable you already set is left alone.
 
 MoonLink does not read `apm.yml` and keeps no list of its own. Everything after `--` goes to `apm` unchanged (`--frozen`, `--dry-run`, `--target claude`), and the exit status is `apm`'s. Installs always go into the repository, never global (`-g` is refused). `moonlink setup` offers to install `apm`, and `moonlink doctor` warns when it is missing without failing.
+
+## Agents in a repository
+
+`gh` picks its token by host, never by repository, so in a repository of your work account `gh pr create` runs as whichever account is active, and `gh auth switch` changes it for every terminal and agent at once. Run gh through MoonLink instead:
+
+```sh
+moonlink gh <gh arguments>
+# e.g. moonlink gh pr create --fill
+#      moonlink gh pr checks 12
+#      moonlink gh issue list -R your-org/your-repo
+```
+
+This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations` (or user) include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. An owner in no profile is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token. Every argument goes to `gh` unchanged, and the exit status is `gh`'s.
+
+An organization your account reaches only as a collaborator, not as a member, is not found by `moonlink init`: add it to the profile's `organizations` by hand, then run `moonlink setup` to route its SSH remotes through the profile's alias. The design is in [ADR 0002](docs/adr/0002-pass-gh-through-with-the-profile-token.md).
 
 ## Config
 

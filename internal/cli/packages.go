@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 
 	"github.com/spf13/cobra"
 
@@ -57,15 +56,7 @@ into this repository, never global. Install apm with "moonlink setup".`,
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", n)
 			}
 			_, err = a.System.Exec(ctx, apm.Install(args, env))
-			var status interface{ ExitCode() int }
-			switch {
-			case errors.Is(err, exec.ErrNotFound):
-				return fmt.Errorf("%w; run moonlink setup to install it", apm.ErrNotInstalled)
-			case errors.As(err, &status):
-				// apm has already reported the failure on the terminal.
-				return exitCode(status.ExitCode())
-			}
-			return err
+			return passedThrough(err, notInstalled(apm.ErrNotInstalled))
 		},
 	}
 }

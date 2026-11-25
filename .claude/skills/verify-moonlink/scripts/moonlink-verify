@@ -39,6 +39,8 @@ Usage: moonlink-verify <command> [args]
                                 run bare apm there, without MoonLink's tokens, as the control; same evidence files
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
+  config other <user> [<orgs>]  add a profile "other" for another gh login and its comma-separated
+                                organizations, for the moonlink gh recipes (reads only)
   config noscope <user>         add a profile "noscope" for user, a gh login whose token lacks the project
                                 scope, and pin <user>/1 and <user>/2 (the missing-scope warning; read-only)
   config map <Status> <group>   map the sandbox project's Status name to a Today group (in_progress, up_next,
@@ -190,6 +192,7 @@ guard() {
       [[ "$PWD" == "$RUN_DIR/packages-repo" ]] ||
         die "refusing 'moonlink packages' here: it writes into the current directory; use 'packages cli'" ;;
   esac
+  if [[ "$sub" == gh ]]; then guard_gh "${@:2}"; return 0; fi
   local mutation=""
   case "$sub/$verb" in
     issue/status | pr/status) mutation=status ;;
@@ -231,6 +234,22 @@ guard() {
     die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
   fi
   if [[ "$mutation" == status ]]; then snapshot_status "$3"; fi
+}
+
+# guard_gh allows `moonlink gh` only for reads: it runs the real gh as a
+# profile, so a write would land outside the sandbox.
+guard_gh() {
+  local a
+  case "${1:-}/${2:-}" in
+    api/*)
+      for a in "$@"; do
+        case "$a" in
+          -X* | --method* | -f* | -F* | --field* | --raw-field* | --input*) die "refusing 'moonlink gh api $*': only GET requests without fields" ;;
+        esac
+      done ;;
+    repo/view | pr/list | pr/view | pr/diff | pr/checks | pr/status | issue/list | issue/view | issue/status) ;;
+    *) die "refusing 'moonlink gh ${1:-} ${2:-}': only reads (api GET, repo view, pr list|view|diff|checks|status, issue list|view|status)" ;;
+  esac
 }
 
 # parent_ref_ok succeeds when `issue parent` may name ref: an issue this run
@@ -545,7 +564,17 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
-    *) die "usage: config clear|org <owner>|noscope <user>|map <Status> <group>|unmap|twin" ;;
+    other)
+      local user="${2:-}" orgs="${3:-}"
+      [[ "$user" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ && "$orgs" =~ ^[A-Za-z0-9,-]*$ ]] || die "usage: config other <user> [<org>,<org>...]"
+      [[ -f "$V_CONFIG" ]] && grep -q '^pinned:$' "$V_CONFIG" || die "no config with pins at $V_CONFIG"
+      grep -q '^  - name: other$' "$V_CONFIG" && die "the config already has an other profile"
+      awk -v u="$user" -v h="$V_HOST" -v o="${orgs//,/, }" '/^pinned:$/ { print "  - name: other"; print "    host: " h; print "    user: " u; print "    organizations: [" o "]" } { print }' \
+        "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      cat "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin" ;;
   esac
 }
 

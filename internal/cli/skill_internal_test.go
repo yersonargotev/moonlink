@@ -49,7 +49,8 @@ func TestAgentGuideNamesOnlyExistingCommands(t *testing.T) {
 		t.Fatalf("found only %d commands in the agent guide; the extraction is broken", len(paths))
 	}
 	for _, path := range paths {
-		if _, rest, err := root.Find(path); err != nil || len(rest) > 0 {
+		// A pass-through command takes the rest as its arguments.
+		if c, rest, err := root.Find(path); err != nil || len(rest) > 0 && !c.DisableFlagParsing {
 			t.Errorf("the agent guide names `moonlink %s`, which is not a command", strings.Join(path, " "))
 		}
 	}

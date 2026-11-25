@@ -147,6 +147,13 @@ func (c Config) ProfileFor(owner string) (Profile, bool) {
 	return Profile{}, false
 }
 
+// ProfileOn is ProfileFor among the profiles on host (compared
+// case-insensitively).
+func (c Config) ProfileOn(host, owner string) (Profile, bool) {
+	on := Config{Profiles: slices.DeleteFunc(slices.Clone(c.Profiles), func(p Profile) bool { return !strings.EqualFold(p.Host, host) })}
+	return on.ProfileFor(owner)
+}
+
 // Format renders a config file holding only profiles, in the style of
 // Example: one block per profile, organizations as a flow list.
 func Format(profiles []Profile) []byte {

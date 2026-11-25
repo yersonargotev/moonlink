@@ -1,0 +1,36 @@
+---
+status: accepted
+---
+
+# Pass gh through with the profile's token
+
+Coding agents work inside repositories that belong to different gh accounts on the same host, often
+at the same time, and they need to create, list, and read pull requests and issues as the account
+that owns the repository. gh chooses its token by host only, never by directory or repository
+owner, and `gh auth switch` rewrites the global `hosts.yml` without a lock, so parallel agents can
+act as each other's account. `moonlink gh <gh arguments>` runs the real `gh` with `GH_HOST` and `GH_TOKEN`
+(`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) set, for that child process alone, to the token of the profile that owns the repository: the owner of
+`-R`/`--repo` or `GH_REPO` when given, otherwise of the `origin` remote of the working directory, with an SSH
+alias resolved to its host. An owner in no profile fails rather than falling back to the active
+account, and the profile's token replaces any `GH_TOKEN` already exported. Every other argument,
+standard input, output, and the exit code pass through untouched.
+
+The research behind this is in [`docs/research/agents-multi-account.md`](../research/agents-multi-account.md).
+
+## Considered Options
+
+- **direnv exporting `GH_TOKEN` per directory.** Rejected: its zsh hook does not run in the
+  non-interactive shells agents use, the token reaches every child process, and Copilot CLI reads
+  the same variable as its own login.
+- **Per-agent settings.** Rejected: Claude Code, Codex, and Copilot each need their own mechanism,
+  and the ones that take only literal values mean pasting tokens into plain-text files.
+- **MoonLink commands for each pull request flow (`pr create`, checks, diff, …).** Rejected: it
+  means reimplementing gh's flows, including push and branch handling, that agents already know.
+
+## Consequences
+
+- An organization two profiles list is run as the first one on that host that lists it, as other MoonLink
+  commands use the first profile that lists it: a guest account that reaches another organization's project is a supported setup.
+- An organization the account reaches only as a collaborator, not a member, is not found by
+  `moonlink init` and has to be added to the profile by hand.
+- The agent guide tells agents to use `moonlink gh` instead of `gh` inside a repository.

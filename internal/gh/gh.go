@@ -153,6 +153,22 @@ func (s *Auths) AuthFor(ctx context.Context, cfg config.Config, owner string) (c
 	return prof, auth, err
 }
 
+// Env is the environment that makes a gh process use token on host: GH_HOST,
+// and the token variable gh reads for that host, which outranks the
+// accounts gh has stored.
+func Env(host, token string) []string {
+	return []string{"GH_HOST=" + host, TokenVar(host) + "=" + token}
+}
+
+// TokenVar is the variable gh reads a token for host from: GH_TOKEN on
+// github.com and GHE.com, GH_ENTERPRISE_TOKEN on GitHub Enterprise Server.
+func TokenVar(host string) string {
+	if host == config.DefaultHost || strings.HasSuffix(host, ".ghe.com") || host == "github.localhost" {
+		return "GH_TOKEN"
+	}
+	return "GH_ENTERPRISE_TOKEN"
+}
+
 // MissingScopes returns the RequiredScopes absent from have.
 func MissingScopes(have []string) []string {
 	var missing []string

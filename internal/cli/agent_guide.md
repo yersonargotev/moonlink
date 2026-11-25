@@ -54,9 +54,13 @@ These change GitHub, where other people see the result, or change the user's con
 - `moonlink project pin <owner>/<number>` and `moonlink project unpin <owner>/<number>`: change which projects the user's terminal UI and `today` show.
 - `moonlink packages install`: in the directory that holds a repository's `apm.yml`, runs `apm install` with each profile's token and writes the declared packages' files into that repository. Flags for `apm` go after `--`. It has no `--json`, shows `apm`'s own output, and exits with `apm`'s status.
 
-Each `issue` command takes only issues and each `pr` command only pull requests: given the other kind, it fails and names the command to use, for example `moonlink pr comment` for a pull request given to `issue comment`. Reviewing, approving, and merging pull requests are not MoonLink commands; leave them to `gh pr`.
+Each `issue` command takes only issues and each `pr` command only pull requests: given the other kind, it fails and names the command to use, for example `moonlink pr comment` for a pull request given to `issue comment`. Reviewing, approving, and merging pull requests are not MoonLink commands; run them as `moonlink gh pr review` and `moonlink gh pr merge`.
 
 The `project` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed. A write that fails prints nothing on standard output.
+
+## gh in a repository
+
+Inside a repository, run `gh` as `moonlink gh <gh arguments>`, for example `moonlink gh pr create --fill`, `moonlink gh pr checks 12`, or `moonlink gh pr diff 12`. It runs the real `gh` as the profile that owns the repository (the owner of `-R`/`--repo` or `GH_REPO` when given, otherwise of the `origin` remote; a repository named only as a positional argument, as in `gh repo view <owner>/<repo>`, does not count, so pass `-R` there), whichever gh account is active; plain `gh` runs as the active account, which may be another user. Never run `gh auth switch`: it changes the account for every other terminal and agent. The arguments, output, and exit status are `gh`'s, so use `gh`'s own flags such as `--json`. The rules of Writes still apply to the `gh` commands that change GitHub. `no profile includes "<owner>" on <host>` means no profile reaches that repository's owner; ask the user to add it to a profile.
 
 ## Errors
 
