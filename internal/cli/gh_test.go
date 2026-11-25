@@ -185,6 +185,44 @@ func TestGHWithoutGHSaysToInstallIt(t *testing.T) {
 	}
 }
 
+// gh reads hosts lowercased and takes any *.github.com host for
+// github.com, so MoonLink must too, or gh would fall back to the active
+// account for a token MoonLink set under another host.
+func TestGHNormalizesHostsAsGHDoes(t *testing.T) {
+	for _, tc := range []struct{ remote, sshG string }{
+		{"https://GitHub.com/acme/web.git", ""},
+		{"git@exito.github.com:acme/web.git", "hostname exito.github.com\n"},
+		{"git@github-443:acme/web.git", "hostname ssh.github.com\n"},
+	} {
+		t.Run(tc.remote, func(t *testing.T) {
+			sys, a := ghMachine(t, tc.remote)
+			sys.Respond("ssh -G exito.github.com", fake.Response{Stdout: []byte(tc.sshG)})
+			sys.Respond("ssh -G github-443", fake.Response{Stdout: []byte(tc.sshG)})
+			sys.Respond("gh pr list", fake.Response{})
+
+			if code, _, errOut := runApp(t, a, "gh", "pr", "list"); code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			if c := ghRun(t, sys); !slices.Equal(c.Env, workEnv) {
+				t.Errorf("env = %v, want %v", c.Env, workEnv)
+			}
+		})
+	}
+}
+
+// A flag value that merely starts with -R is gh's, not a repository.
+func TestGHLeavesFlagValuesThatStartWithRAlone(t *testing.T) {
+	sys, a := ghMachine(t, "https://github.com/acme/web.git")
+	sys.Respond("gh pr comment 12 -b -R is required", fake.Response{})
+
+	if code, _, errOut := runApp(t, a, "gh", "pr", "comment", "12", "-b", "-R is required"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if c := ghRun(t, sys); !slices.Equal(c.Env, workEnv) {
+		t.Errorf("env = %v, want %v", c.Env, workEnv)
+	}
+}
+
 func TestGHRunsAsTheProfileThatOwnsTheOriginRepository(t *testing.T) {
 	sys, a := ghMachine(t, "https://github.com/acme/web.git")
 	sys.Respond("gh pr list --state all", fake.Response{})

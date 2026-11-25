@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -17,23 +16,6 @@ import (
 )
 
 var errNoGH = notInstalled(gh.ErrNotInstalled)
-
-// notInstalled points a missing tool at moonlink setup.
-func notInstalled(err error) error { return fmt.Errorf("%w; run moonlink setup to install it", err) }
-
-// passedThrough is the outcome of a tool run attached to the terminal:
-// missing when it is not on PATH, and its own exit status when it failed,
-// which it has already reported.
-func passedThrough(err, missing error) error {
-	var status interface{ ExitCode() int }
-	switch {
-	case errors.Is(err, exec.ErrNotFound):
-		return missing
-	case errors.As(err, &status):
-		return exitCode(status.ExitCode())
-	}
-	return err
-}
 
 func newGHCmd(a *app.App) *cobra.Command {
 	return &cobra.Command{
@@ -101,9 +83,9 @@ func targetRepo(ctx context.Context, sys app.System, cfg config.Config, args []s
 		if host == "" {
 			host = config.DefaultHost
 		}
-		return host, parts[0], nil
+		return gh.NormalizeHost(host), parts[0], nil
 	case 3:
-		return parts[0], parts[1], nil
+		return gh.NormalizeHost(parts[0]), parts[1], nil
 	}
 	return "", "", fmt.Errorf("repository %q: want [HOST/]OWNER/REPO", repo)
 }
@@ -120,7 +102,9 @@ func repoFlag(args []string) (string, bool) {
 			}
 		case strings.HasPrefix(arg, "--repo="):
 			return strings.TrimPrefix(arg, "--repo="), true
-		case strings.HasPrefix(arg, "-R"):
+		case strings.HasPrefix(arg, "-R") && strings.Contains(arg, "/") && !strings.ContainsAny(arg, " \t\n"):
+			// -Racme/web; anything else starting with -R, such as a
+			// flag's value, is not a repository.
 			return strings.TrimPrefix(strings.TrimPrefix(arg, "-R"), "="), true
 		}
 	}
@@ -141,10 +125,10 @@ func originRepo(ctx context.Context, sys app.System, cfg config.Config) (host, o
 	if !ok || owner == "" {
 		return "", "", fmt.Errorf("origin remote %q names no GitHub repository; pass -R <owner>/<repo>", remote)
 	}
-	if ssh && !slices.ContainsFunc(cfg.Profiles, func(p config.Profile) bool { return strings.EqualFold(p.Host, host) }) {
+	if ssh && !cfg.HasHost(gh.NormalizeHost(host)) {
 		host = sshHostName(ctx, sys, host)
 	}
-	return host, owner, nil
+	return gh.NormalizeHost(host), owner, nil
 }
 
 // splitRemote splits a git remote URL, in URL or scp-like form

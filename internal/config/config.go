@@ -147,11 +147,20 @@ func (c Config) ProfileFor(owner string) (Profile, bool) {
 	return Profile{}, false
 }
 
-// ProfileOn is ProfileFor among the profiles on host (compared
-// case-insensitively).
+// ProfileOn returns the first profile on host whose Owners include owner
+// (hosts and logins compare case-insensitively).
 func (c Config) ProfileOn(host, owner string) (Profile, bool) {
-	on := Config{Profiles: slices.DeleteFunc(slices.Clone(c.Profiles), func(p Profile) bool { return !strings.EqualFold(p.Host, host) })}
-	return on.ProfileFor(owner)
+	for _, p := range c.Profiles {
+		if strings.EqualFold(p.Host, host) && slices.ContainsFunc(p.Owners(), func(s string) bool { return strings.EqualFold(s, owner) }) {
+			return p, true
+		}
+	}
+	return Profile{}, false
+}
+
+// HasHost reports whether a profile is on host (compared case-insensitively).
+func (c Config) HasHost(host string) bool {
+	return slices.ContainsFunc(c.Profiles, func(p Profile) bool { return strings.EqualFold(p.Host, host) })
 }
 
 // Format renders a config file holding only profiles, in the style of

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -74,6 +75,23 @@ func newVersionCmd() *cobra.Command {
 			return err
 		},
 	}
+}
+
+// notInstalled points a missing tool at moonlink setup.
+func notInstalled(err error) error { return fmt.Errorf("%w; run moonlink setup to install it", err) }
+
+// passedThrough is the outcome of a tool run attached to the terminal:
+// missing when it is not on PATH, and its own exit status when it failed,
+// which it has already reported.
+func passedThrough(err, missing error) error {
+	var status interface{ ExitCode() int }
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return missing
+	case errors.As(err, &status):
+		return exitCode(status.ExitCode())
+	}
+	return err
 }
 
 // writeJSON writes v as indented JSON, the format of every --json output.
