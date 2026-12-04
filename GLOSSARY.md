@@ -53,7 +53,7 @@ The most recent Monday to Friday before today, local time: yesterday from Tuesda
 _Avoid_: Yesterday (it is only yesterday from Tuesday to Saturday), last business day
 
 **Pane**:
-One of the three regions of the TUI that can hold the focus: the sidebar, the list, or the detail.
+One of the three regions of a MoonLink interface, the TUI or the desktop app, that can hold the focus: the sidebar, the list, or the detail.
 _Avoid_: Panel, window, view (when meaning a region)
 
 **Tab**:
