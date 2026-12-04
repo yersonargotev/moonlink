@@ -69,7 +69,7 @@ describe("setting an item's Status", () => {
     board.rows[0] = { ...board.rows[0], status: "In Progress", statusGroup: "in_progress" }; // GitHub has it now
     answer.resolve("Set acme/web#18 to In Progress");
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Set acme/web#18 to In Progress");
+    expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Set acme/web#18 to In Progress");
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "#18 Fix login" }).querySelector(".status-in-progress")).not.toBeNull());
   });
 
@@ -96,7 +96,7 @@ describe("assigning", () => {
     await user.click(within(pane).getByRole("button", { name: "Assign me" }));
 
     expect(api.Assign).toHaveBeenCalledWith("acme/12", "acme/web#18");
-    expect(await screen.findByRole("status")).toHaveTextContent("Assigned alice to acme/web#18");
+    expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Assigned alice to acme/web#18");
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "#18 Fix login" })).toHaveTextContent("carol, alice"));
   });
 
@@ -120,7 +120,7 @@ describe("commenting", () => {
     await user.click(within(pane).getByRole("button", { name: "Comment" }));
 
     expect(api.Comment).toHaveBeenCalledWith("acme/12", "acme/web#18", "On it");
-    expect(await screen.findByRole("status")).toHaveTextContent("Commented on acme/web#18");
+    expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Commented on acme/web#18");
     expect(within(pane).getByRole("textbox", { name: "Comment" })).toHaveValue("");
     await waitFor(() => expect(api.Conversation.mock.calls.length).toBeGreaterThan(reads));
   });
@@ -164,7 +164,7 @@ describe("creating an issue", () => {
     await user.click(within(form).getByRole("button", { name: "Create" }));
 
     expect(api.CreateIssue).toHaveBeenCalledWith("acme/12", { repo: "acme/api", title: "Export CSV", body: "As a file", status: "Todo" });
-    expect(await screen.findByRole("status")).toHaveTextContent("Created acme/api#100");
+    expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Created acme/api#100");
     expect(await screen.findByRole("treeitem", { name: "#100 Export CSV" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("form", { name: /New issue/ })).not.toBeInTheDocument();
   });

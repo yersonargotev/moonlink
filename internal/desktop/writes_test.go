@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yersonargotev/moonlink/internal/desktop"
 	"github.com/yersonargotev/moonlink/internal/fake"
@@ -22,16 +21,6 @@ func loaded(t *testing.T) (*desktop.Service, *fake.GitHub) {
 		t.Fatal(err)
 	}
 	return s, gh
-}
-
-// waitFor waits up to a second for cond, which another goroutine makes true.
-func waitFor(t *testing.T, cond func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(time.Second); !cond(); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("timed out")
-		}
-	}
 }
 
 // row is the Issues tab's row for ref in acme/12, in the whole project.
@@ -59,7 +48,7 @@ func TestSetStatusShowsAtOnceAndWritesAsTheOwningProfile(t *testing.T) {
 		done <- err
 	}()
 
-	waitFor(t, func() bool { return row(t, s, "acme/api#5").Status == "In Progress" })
+	waitFor(t, "the pending Status", func() bool { return row(t, s, "acme/api#5").Status == "In Progress" })
 	if _, err := s.Sidebar(context.Background()); err != nil { // a refresh that lands before GitHub answers
 		t.Fatal(err)
 	}

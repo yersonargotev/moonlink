@@ -15,6 +15,7 @@ export type {
     NewIssue,
     Onboarding,
     PinnedProject,
+    Problem,
     ProjectRepo,
     RelatedPull,
     Sidebar,

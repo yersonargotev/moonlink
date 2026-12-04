@@ -30,23 +30,6 @@ func (s *Service) item(project, ref string) (board.Board, app.Item, error) {
 	return b, it, err
 }
 
-// edit shows apply on project's board at once and returns the edit's id
-// for settle.
-func (s *Service) edit(project string, apply func(board.Board) board.Board) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.load()
-	return s.replay.Edit(project, apply)
-}
-
-// settle records the outcome of edit id's write: a success holds the edit
-// until a refresh started after now lands, a failure reverts it.
-func (s *Service) settle(id int, ok bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.replay.Settle(id, ok)
-}
-
 // SetStatus sets the project Status of item ref of pinned project project
 // to the option called status. The list shows it while GitHub is asked;
 // if GitHub refuses, it reverts.
@@ -62,9 +45,9 @@ func (s *Service) SetStatus(ctx context.Context, project, ref, status string) (s
 	if strings.EqualFold(opt.Name, it.Status) {
 		return it.Key() + " is already " + opt.Name, nil
 	}
-	id := s.edit(project, func(b board.Board) board.Board { return b.WithStatus(it.ID, opt) })
+	settle := s.edit(project, func(b board.Board) board.Board { return b.WithStatus(it.ID, opt) })
 	err = board.SetStatus(ctx, s.app, b, it, opt)
-	s.settle(id, err == nil)
+	settle(err == nil)
 	if err != nil {
 		return "", fmt.Errorf("could not set %s to %s: %w", it.Key(), opt.Name, err)
 	}
@@ -92,7 +75,7 @@ func (s *Service) content(project, ref string) (app.Item, error) {
 // request with content ID id of project: set changes only the written
 // fields, so it composes with other edits of the same item.
 func (s *Service) edited(project, id string, set func(*app.Item)) {
-	e := s.edit(project, func(b board.Board) board.Board {
+	s.edit(project, func(b board.Board) board.Board {
 		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
 		for _, items := range [][]app.Item{b.Items, b.Related} {
 			for i := range items {
@@ -102,8 +85,7 @@ func (s *Service) edited(project, id string, set func(*app.Item)) {
 			}
 		}
 		return b
-	})
-	s.settle(e, true)
+	})(true)
 }
 
 // Assign assigns the owning profile's user to item ref of pinned project
@@ -191,13 +173,12 @@ func (s *Service) CreateIssue(ctx context.Context, project string, n NewIssue) (
 		out.Message, out.Problem = err.Error(), err.Error()
 	}
 	if it.ID != "" { // in the project
-		e := s.edit(project, func(b board.Board) board.Board {
+		s.edit(project, func(b board.Board) board.Board {
 			if !slices.ContainsFunc(b.Items, func(x app.Item) bool { return x.ID == it.ID }) {
 				b.Items = append(slices.Clone(b.Items), it)
 			}
 			return b
-		})
-		s.settle(e, true)
+		})(true)
 	}
 	return out, nil
 }

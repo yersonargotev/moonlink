@@ -7,9 +7,11 @@
 package desktop
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/yersonargotev/moonlink/internal/app"
 	"github.com/yersonargotev/moonlink/internal/board"
@@ -22,9 +24,18 @@ import (
 type Service struct {
 	app *app.App
 
-	mu     sync.Mutex
-	replay board.Replay
-	loaded bool // replay holds the cached snapshot
+	mu      sync.Mutex
+	replay  board.Replay
+	loaded  bool      // replay holds the cached snapshot
+	running *flight   // the refresh in flight, which a request meanwhile joins
+	updated time.Time // when the last refresh landed
+}
+
+// flight is a running refresh; done closes once it has landed.
+type flight struct {
+	done   chan struct{}
+	snap   board.Snapshot
+	failed map[string]error
 }
 
 // New returns the service over a.
@@ -40,6 +51,11 @@ type Sidebar struct {
 	// All is the scope the lists start in, the config's default_scope:
 	// the whole project, or only the profile user's items.
 	All bool `json:"all"`
+	// UpdatedAt is when the last refresh landed (RFC 3339), "" if none has.
+	UpdatedAt string `json:"updatedAt,omitempty"`
+	// RefreshMinutes is how often to refresh while the window is visible,
+	// the config's refresh_minutes, as in the TUI.
+	RefreshMinutes int `json:"refreshMinutes,omitempty"`
 }
 
 // PinnedProject is a pinned project in sidebar order (grouped by owner),
@@ -54,6 +70,8 @@ type PinnedProject struct {
 	// Error is why the project could not be read; Title is then the one
 	// recorded at pin time, or the last one read.
 	Error string `json:"error,omitempty"`
+	// Problem is Error sorted for the user: what happened, what to do.
+	Problem *Problem `json:"problem,omitempty"`
 	// Repos are the project repositories the project folds over, by name;
 	// empty when it has at most one, so it does not fold.
 	Repos []ProjectRepo `json:"repos"`
@@ -86,13 +104,13 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		slog.Info("onboarding", "reason", ob.Reason, "detail", ob.Detail)
 		return Sidebar{Onboarding: ob, Projects: []PinnedProject{}}, nil
 	}
-	snap, failed := s.refresh(ctx, cfg)
+	snap, failed, updated := s.refresh(ctx, cfg)
 	projects := []PinnedProject{}
 	for _, p := range cfg.PinsByOwner() {
 		pp := PinnedProject{Ref: p.Ref(), Owner: p.Owner, Number: p.Number, Title: p.Title, Repos: []ProjectRepo{}}
-		if prof, ok := cfg.ProfileFor(p.Owner); ok {
-			pp.Profile = prof.Name
-		}
+		prof, _ := cfg.ProfileFor(p.Owner)
+		pp.Profile = prof.Name
+		title := cmp.Or(p.Title, p.Ref())
 		if b, ok := snap.Board(p.Ref()); ok {
 			pp.Title, pp.URL, pp.Profile = b.Project.Title, b.Project.URL, b.Profile.Name
 			for _, r := range projectRepos(b) {
@@ -100,12 +118,15 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 			}
 		}
 		if err := failed[p.Ref()]; err != nil {
-			pp.Error = err.Error()
+			pp.Error, pp.Problem = err.Error(), problemOf(err, title, prof)
 			slog.Warn("pinned project not read", "project", p.Ref(), "profile", pp.Profile, "err", err)
 		}
 		projects = append(projects, pp)
 	}
-	return Sidebar{Projects: projects, All: cfg.AllByDefault()}, nil
+	return Sidebar{
+		Projects: projects, All: cfg.AllByDefault(),
+		UpdatedAt: updated.Format(time.RFC3339), RefreshMinutes: int(cfg.RefreshInterval() / time.Minute),
+	}, nil
 }
 
 // projectRepos are the project repositories b folds over in the sidebar:
@@ -153,18 +174,49 @@ func (s *Service) load() {
 }
 
 // refresh loads every pinned board as its profile, starting from the
-// cached snapshot, and caches the result.
-func (s *Service) refresh(ctx context.Context, cfg config.Config) (board.Snapshot, map[string]error) {
+// cached snapshot, and caches the result. A request while a refresh runs
+// joins it, as in the TUI, so refreshes land in the order they started
+// and the edit replay's generations hold. The refresh outlives ctx: the
+// requests that joined it still wait for it.
+func (s *Service) refresh(ctx context.Context, cfg config.Config) (board.Snapshot, map[string]error, time.Time) {
 	s.mu.Lock()
+	if f := s.running; f != nil {
+		s.mu.Unlock()
+		<-f.done
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return f.snap, f.failed, s.updated
+	}
 	s.load()
+	f := &flight{done: make(chan struct{})}
+	s.running = f
 	gen, base := s.replay.StartRefresh(), s.replay.Base()
 	s.mu.Unlock()
 
-	snap, failed := board.Refresh(ctx, s.app, cfg, base)
+	snap, failed := board.Refresh(context.WithoutCancel(ctx), s.app, cfg, base)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.replay.Refreshed(gen, snap)
 	_ = board.SaveCache(s.app.System, snap) // the cache only saves a wait
-	return s.replay.Snapshot(), failed
+	s.updated = s.app.Clock.Now()
+	f.snap, f.failed = s.replay.Snapshot(), failed
+	s.running = nil
+	close(f.done)
+	return f.snap, f.failed, s.updated
+}
+
+// edit shows apply on project ref's board at once, as a local edit, and
+// returns the settle to call with the mutation's outcome: a success holds
+// the edit until a refresh started after it lands, a failure undoes it.
+func (s *Service) edit(ref string, apply func(board.Board) board.Board) (settle func(ok bool)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	id := s.replay.Edit(ref, apply)
+	return func(ok bool) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.replay.Settle(id, ok)
+	}
 }

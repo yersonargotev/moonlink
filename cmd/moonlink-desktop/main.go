@@ -129,14 +129,24 @@ func run() error {
 	return wails.Run()
 }
 
-// menu is the standard macOS menu bar with Help → Copy Diagnostics.
-// Its confirmations are sheets on win.
+// refreshEvent is the event the View → Refresh menu item (⌘R) sends the
+// frontend, which refreshes as it does on its own ⌘R.
+const refreshEvent = "refresh"
+
+// menu is the standard macOS menu bar with View → Refresh on ⌘R, which
+// the default View menu's Reload would take to reload the page, and
+// Help → Copy Diagnostics. Its confirmations are sheets on win.
 func menu(wails *application.App, win *application.WebviewWindow, svc *idesktop.Service) *application.Menu {
 	m := application.NewMenu()
 	m.AddRole(application.AppMenu)
 	m.AddRole(application.FileMenu)
 	m.AddRole(application.EditMenu)
-	m.AddRole(application.ViewMenu)
+	view := m.AddSubmenu("View")
+	view.Add("Refresh").SetAccelerator("CmdOrCtrl+r").OnClick(func(*application.Context) {
+		wails.Event.Emit(refreshEvent)
+	})
+	view.AddSeparator()
+	view.AddRole(application.ToggleFullscreen)
 	m.AddRole(application.WindowMenu)
 	help := m.AddSubmenu("Help")
 	help.Add("Copy Diagnostics").OnClick(func(*application.Context) {

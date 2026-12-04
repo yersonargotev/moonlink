@@ -75,7 +75,7 @@ func TestSidebarKeepsAPinnedProjectThatFailsWithItsError(t *testing.T) {
 	}
 	if p := got.Projects[0]; p.Error == "" || !strings.Contains(p.Error, "rate limited") {
 		t.Errorf("Error = %q, want the board's error", p.Error)
-	} else if p.Error = ""; !reflect.DeepEqual(p, want) {
+	} else if p.Error, p.Problem = "", nil; !reflect.DeepEqual(p, want) {
 		t.Errorf("Project = %+v, want %+v", p, want)
 	}
 }
@@ -130,7 +130,7 @@ func TestSidebarListsPinnedProjectsByOwnerReadAsTheOwningProfile(t *testing.T) {
 	want := desktop.Sidebar{Projects: []desktop.PinnedProject{
 		{Ref: "acme/12", Owner: "acme", Number: 12, Title: "Roadmap", Profile: "work", URL: "https://github.com/orgs/acme/projects/12", Repos: repos},
 		{Ref: "alice-labs/3", Owner: "alice-labs", Number: 3, Title: "Side project", Profile: "personal", URL: "https://github.com/orgs/alice-labs/projects/3", Repos: repos},
-	}}
+	}, UpdatedAt: "2026-01-05T09:00:00Z", RefreshMinutes: 5}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Sidebar =\n%+v\nwant\n%+v", got, want)
 	}
