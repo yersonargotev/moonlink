@@ -1,5 +1,6 @@
 // Package theme is MoonLink's look: the Catppuccin Mocha palette, with Blue
-// as the accent, and the conversation styles that the CLI's `issue view`
+// as the accent, its semantic tokens (tokens.go, with Latte for the desktop
+// app's light appearance), and the conversation styles that the CLI's `issue view`
 // and `pr view` and the TUI's conversation view share. internal/markdown
 // renders Markdown in the same palette.
 package theme
@@ -36,39 +37,39 @@ const (
 
 var (
 	// Muted is secondary text: ages, associations, links, context.
-	Muted = lipgloss.NewStyle().Foreground(lipgloss.Color(Subtext0))
+	Muted = fg(mocha["muted"])
 	// Author is a message's author (in the CLI, its whole header).
-	Author = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Blue))
+	Author = fg(mocha["author"]).Bold(true)
 	// ReviewThread is a review thread's anchor.
-	ReviewThread = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Mauve))
+	ReviewThread = fg(mocha["review-thread"]).Bold(true)
 
 	verdicts = map[app.ReviewState]lipgloss.Style{
-		app.ReviewApproved:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Green)),
-		app.ReviewChangesRequested: lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(Red)),
+		app.ReviewApproved:         fg(mocha["verdict-approved"]).Bold(true),
+		app.ReviewChangesRequested: fg(mocha["verdict-changes"]).Bold(true),
 	}
 	// states are GitHub's state colors in the palette: open green, merged
 	// mauve, closed red, a draft pull request muted.
 	states = map[string]lipgloss.Style{
-		"open":   fg(Green),
-		"draft":  fg(Overlay1).Italic(true),
-		"merged": fg(Mauve),
-		"closed": fg(Red),
+		"open":   fg(mocha["state-open"]),
+		"draft":  fg(mocha["state-draft"]).Italic(true),
+		"merged": fg(mocha["state-merged"]),
+		"closed": fg(mocha["state-closed"]),
 	}
 	reviews = map[string]lipgloss.Style{
-		app.ReviewLabelApproved: fg(Green),
-		app.ReviewLabelChanges:  fg(Red),
-		app.ReviewLabelRequired: fg(Yellow),
-		app.ReviewRequested:     fg(Peach),
+		app.ReviewLabelApproved: fg(mocha["review-approved"]),
+		app.ReviewLabelChanges:  fg(mocha["review-changes"]),
+		app.ReviewLabelRequired: fg(mocha["review-required"]),
+		app.ReviewRequested:     fg(mocha["review-requested"]),
 	}
 	statuses = map[app.StatusGroup]lipgloss.Style{
-		app.GroupInProgress: fg(Yellow),
-		app.GroupUpNext:     fg(Sapphire),
-		app.GroupDone:       fg(Mauve),
+		app.GroupInProgress: fg(mocha["status-in-progress"]),
+		app.GroupUpNext:     fg(mocha["status-up-next"]),
+		app.GroupDone:       fg(mocha["status-done"]),
 	}
 	diff = map[byte]lipgloss.Style{
-		'+': lipgloss.NewStyle().Foreground(lipgloss.Color(Green)),
-		'-': lipgloss.NewStyle().Foreground(lipgloss.Color(Red)),
-		'@': lipgloss.NewStyle().Foreground(lipgloss.Color(Sky)),
+		'+': fg(mocha["diff-added"]),
+		'-': fg(mocha["diff-deleted"]),
+		'@': fg(mocha["diff-hunk"]),
 	}
 )
 

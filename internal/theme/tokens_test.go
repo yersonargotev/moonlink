@@ -1,0 +1,61 @@
+package theme_test
+
+import (
+	"testing"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/theme"
+)
+
+func tokens(p theme.Palette) map[string]string {
+	m := map[string]string{}
+	for _, t := range p.Tokens() {
+		m[t.Name] = t.Color
+	}
+	return m
+}
+
+func TestTheTUIDrawsWithTheMochaTokens(t *testing.T) {
+	mocha := tokens(theme.Mocha)
+	checks := []struct {
+		token string
+		style lipgloss.Style
+	}{
+		{"state-open", theme.State("open")},
+		{"state-merged", theme.State("merged")},
+		{"state-closed", theme.State("closed")},
+		{"review-requested", theme.Review(app.ReviewRequested)},
+		{"status-in-progress", theme.Status(app.GroupInProgress)},
+		{"status-done", theme.Status(app.GroupDone)},
+		{"muted", theme.Muted},
+		{"author", theme.Author},
+		{"diff-added", theme.DiffLine("+x")},
+	}
+	for _, c := range checks {
+		if got, want := c.style.GetForeground(), lipgloss.Color(mocha[c.token]); got != want {
+			t.Errorf("%s: TUI color %v, token %v", c.token, got, want)
+		}
+	}
+	// Catppuccin Mocha, as the TUI has always drawn.
+	if mocha["state-open"] != "#a6e3a1" || mocha["background"] != "#1e1e2e" || mocha["accent"] != "#89b4fa" {
+		t.Errorf("Mocha tokens = %v", mocha)
+	}
+}
+
+func TestLatteHasEveryTokenInCatppuccinLatte(t *testing.T) {
+	mocha, latte := theme.Mocha.Tokens(), theme.Latte.Tokens()
+	if len(latte) != len(mocha) {
+		t.Fatalf("Latte has %d tokens, Mocha %d", len(latte), len(mocha))
+	}
+	for i := range mocha {
+		if latte[i].Name != mocha[i].Name {
+			t.Errorf("token %d: Latte %q, Mocha %q", i, latte[i].Name, mocha[i].Name)
+		}
+	}
+	l := tokens(theme.Latte)
+	if l["state-open"] != "#40a02b" || l["background"] != "#eff1f5" || l["accent"] != "#1e66f5" || l["text"] != "#4c4f69" {
+		t.Errorf("Latte tokens = %v", l)
+	}
+}
