@@ -50,7 +50,7 @@ func (s *Service) SetStatus(ctx context.Context, project, ref, status string) (s
 	err = board.SetStatus(ctx, s.app, b, it, opt)
 	settle(err == nil)
 	if err != nil {
-		return "", fmt.Errorf("could not set %s to %s: %w", it.Key(), opt.Name, err)
+		return "", hinted(fmt.Errorf("could not set %s to %s: %w", it.Key(), opt.Name, err), b.Profile)
 	}
 	return "Set " + it.Key() + " to " + opt.Name, nil
 }
@@ -75,6 +75,13 @@ func statusGroups(cfg config.Config, b board.Board) map[string]string {
 		}
 	}
 	return out
+}
+
+// owning is the profile that owns it's repository's owner.
+func owning(cfg config.Config, it app.Item) config.Profile {
+	owner, _, _ := strings.Cut(it.Repo, "/")
+	prof, _ := cfg.ProfileFor(owner)
+	return prof
 }
 
 // content finds ref among the items and related pull requests of pinned
@@ -124,7 +131,7 @@ func (s *Service) Assign(ctx context.Context, project, ref string) (string, erro
 	}
 	res, err := issue.Assign(ctx, s.app, cfg, it, "")
 	if err != nil {
-		return "", fmt.Errorf("could not assign %s: %w", it.Key(), err)
+		return "", hinted(fmt.Errorf("could not assign %s: %w", it.Key(), err), owning(cfg, it))
 	}
 	if !res.Changed {
 		return fmt.Sprintf("%s is already assigned to %s", it.Key(), res.User), nil
@@ -147,7 +154,7 @@ func (s *Service) Comment(ctx context.Context, project, ref, body string) (strin
 	}
 	updated, c, err := issue.Comment(ctx, s.app, cfg, it, body)
 	if err != nil {
-		return "", fmt.Errorf("could not comment on %s: %w", it.Key(), err)
+		return "", hinted(fmt.Errorf("could not comment on %s: %w", it.Key(), err), owning(cfg, it))
 	}
 	comments := updated.Comments
 	s.edited(project, it.ContentID, func(it *app.Item) { it.Comments = comments })
@@ -189,7 +196,7 @@ func (s *Service) CreateIssue(ctx context.Context, project string, n NewIssue) (
 	it, err := board.Create(ctx, s.app, b, board.IssueDraft{Repo: n.Repo, Title: n.Title, Body: n.Body, Status: n.Status})
 	var partial *board.PartialError
 	if err != nil && !errors.As(err, &partial) {
-		return Created{}, err
+		return Created{}, hinted(err, b.Profile)
 	}
 	out := Created{Ref: it.Key(), URL: it.URL, Mine: board.Mine(it, b.Profile.User), Message: "Created " + it.Key() + " " + it.URL}
 	if err != nil {
