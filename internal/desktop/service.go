@@ -8,6 +8,7 @@ package desktop
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 
 	"github.com/yersonargotev/moonlink/internal/app"
@@ -70,6 +71,7 @@ type Onboarding struct {
 func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 	cfg, ob := s.check(ctx)
 	if ob != nil {
+		slog.Info("onboarding", "reason", ob.Reason, "detail", ob.Detail)
 		return Sidebar{Onboarding: ob, Projects: []PinnedProject{}}, nil
 	}
 	snap, failed := s.refresh(ctx, cfg)
@@ -84,6 +86,7 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		}
 		if err := failed[p.Ref()]; err != nil {
 			pp.Error = err.Error()
+			slog.Warn("pinned project not read", "project", p.Ref(), "profile", pp.Profile, "err", err)
 		}
 		projects = append(projects, pp)
 	}
