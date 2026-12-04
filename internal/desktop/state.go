@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"log/slog"
 	"path/filepath"
 	"sync"
 
@@ -46,12 +47,19 @@ func statePath(sys app.System) string {
 }
 
 // loadState reads the state file. A missing or unreadable one is the
-// zero state, so the app opens with its defaults.
+// zero state, so the app opens with its defaults; a corrupt one is logged
+// and kept aside as desktop-state.json.bad before the next save replaces it.
 func loadState(sys app.System) state {
 	var st state
-	if data, err := sys.ReadFile(statePath(sys)); err == nil {
-		if json.Unmarshal(data, &st) != nil {
+	path := statePath(sys)
+	if data, err := sys.ReadFile(path); err == nil {
+		if err := json.Unmarshal(data, &st); err != nil {
 			st = state{}
+			bad := path + ".bad"
+			slog.Warn("corrupt desktop state, starting over", "file", path, "err", err, "kept", bad)
+			if err := sys.WriteFile(bad, data, 0o600); err != nil {
+				slog.Warn("keep the corrupt desktop state", "file", bad, "err", err)
+			}
 		}
 	}
 	if st.UI.Panes == nil {

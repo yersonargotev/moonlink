@@ -2,7 +2,9 @@ package desktop_test
 
 import (
 	"context"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/yersonargotev/moonlink/internal/app"
@@ -111,5 +113,25 @@ func TestAProjectPinnedFromTheCLIAppearsInTheApp(t *testing.T) {
 	}
 	if want := []string{"acme/12", "acme/7", "alice-labs/3"}; !reflect.DeepEqual(refs, want) {
 		t.Errorf("Projects = %v, want %v", refs, want)
+	}
+}
+
+func TestACorruptStateFileIsLoggedAndKeptAsideBeforeTheAppStartsOver(t *testing.T) {
+	log := logged(t)
+	a, sys, _ := healthyMachine(t)
+	path := filepath.Join(sys.ConfigDir(), "MoonLink", "desktop-state.json")
+	sys.Seed(t, path, "{not json")
+
+	if got := desktop.New(a).UIState(); got.Project != "" || got.Tab != "" || len(got.Panes) != 0 {
+		t.Errorf("UIState = %+v, want the defaults", got)
+	}
+	if out := log.String(); !strings.Contains(out, "desktop-state.json") || !strings.Contains(out, "desktop-state.json.bad") {
+		t.Errorf("log = %q, want the corrupt file and where it went", out)
+	}
+	if err := desktop.New(a).SaveUIState(desktop.UIState{Project: "acme/12"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, path+".bad"); got != "{not json" {
+		t.Errorf("desktop-state.json.bad = %q, want the corrupt file as it was", got)
 	}
 }
