@@ -60,7 +60,7 @@ const conversationReviewThreadCommentsQuery = `query($id: ID!, $after: String) {
 // reviews, review threads, and a review thread's comments. GraphQL rejects a
 // fragment a query does not use, so each query appends only those it uses.
 const (
-	messageFragment = "\nfragment message on Comment { author { login } authorAssociation body createdAt lastEditedAt" +
+	messageFragment = "\nfragment message on Comment { author { login } authorAssociation body bodyHTML createdAt lastEditedAt" +
 		" ... on Minimizable { isMinimized minimizedReason } ... on Reactable { reactionGroups { content reactors { totalCount } } } }"
 	commentsFragment             = "\nfragment comments on IssueCommentConnection { pageInfo { hasNextPage endCursor } nodes { id url ...message } }"
 	reviewsFragment              = "\nfragment reviews on PullRequestReviewConnection { pageInfo { hasNextPage endCursor } nodes { id url state submittedAt ...message } }"
@@ -75,6 +75,7 @@ type gqlMessage struct {
 	Author            *struct{ Login string }
 	AuthorAssociation string
 	Body              string
+	BodyHTML          string
 	CreatedAt         time.Time
 	LastEditedAt      *time.Time
 	IsMinimized       bool
@@ -92,7 +93,7 @@ func (g gqlMessage) toMessage() app.Message {
 	}
 	m := app.Message{
 		ID: g.ID, Author: author, Association: app.Association(g.AuthorAssociation),
-		CreatedAt: g.CreatedAt, Edited: g.LastEditedAt != nil, Body: g.Body, URL: g.URL,
+		CreatedAt: g.CreatedAt, Edited: g.LastEditedAt != nil, Body: g.Body, BodyHTML: g.BodyHTML, URL: g.URL,
 		// GitHub spells most reasons "off-topic", some "SPAM" or "LOW_QUALITY".
 		Hidden: g.IsMinimized, HiddenReason: strings.ReplaceAll(strings.ToLower(g.MinimizedReason), "_", "-"),
 	}

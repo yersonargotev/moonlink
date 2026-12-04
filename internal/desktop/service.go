@@ -9,6 +9,7 @@ package desktop
 import (
 	"cmp"
 	"context"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -100,6 +101,7 @@ type Onboarding struct {
 func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 	cfg, ob := s.check(ctx)
 	if ob != nil {
+		slog.Info("onboarding", "reason", ob.Reason, "detail", ob.Detail)
 		return Sidebar{Onboarding: ob, Projects: []PinnedProject{}}, nil
 	}
 	snap, failed, updated := s.refresh(ctx, cfg)
@@ -117,6 +119,7 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		}
 		if err := failed[p.Ref()]; err != nil {
 			pp.Error, pp.Problem = err.Error(), problemOf(err, title, prof)
+			slog.Warn("pinned project not read", "project", p.Ref(), "profile", pp.Profile, "err", err)
 		}
 		projects = append(projects, pp)
 	}

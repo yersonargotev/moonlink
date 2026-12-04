@@ -50,6 +50,22 @@ pre {
   overflow-y: auto;
 }
 
+/* The sidebar's right edge: a thin strip over its border that resizes it. */
+.resizer {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:focus-visible {
+  outline: none;
+  background: var(--ml-accent);
+}
+
 .list {
   flex: 1;
   display: flex;
@@ -57,6 +73,48 @@ pre {
   padding: 0 24px;
   background: var(--ml-background);
   overflow-y: auto;
+}
+
+.detail {
+  flex: 1;
+  min-width: 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px 24px;
+  background: var(--ml-background);
+  border-left: 1px solid var(--ml-border);
+  overflow-y: auto;
+}
+
+/* The list shares the window with the detail Pane: like the TUI's
+   responsive layout, it drops its repository column, then its assignees,
+   rather than squeezing the titles. */
+.list {
+  min-width: 360px;
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .issue .repo-col {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue .assignees {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 96px 2.5em;
+  }
 }
 
 .list h1 {
@@ -260,6 +318,71 @@ pre {
   text-align: right;
 }
 
+.today-group h2 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.today-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.today-row {
+  display: grid;
+  /* key, title, project, marker: fixed widths so the columns line up
+     across groups, as in the TUI */
+  grid-template-columns: 15em minmax(0, 1fr) 9em 8em;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.today-row.one-project {
+  grid-template-columns: 15em minmax(0, 1fr) 8em;
+}
+
+.today-row:hover {
+  background: color-mix(in srgb, var(--ml-surface) 60%, transparent);
+}
+
+.today-row .title {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.today-row .title-text,
+.today-row .key,
+.today-row .project-col,
+.today-row .marker {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.today-row .title-text {
+  unicode-bidi: isolate;
+}
+
+.today-row .hint {
+  flex: none;
+}
+
+.today-row .key,
+.today-row .hint,
+.today-row .project-col {
+  color: var(--ml-muted);
+}
+
+.problem-line {
+  margin: 4px 0;
+  color: var(--ml-state-closed);
+}
+
 .status-in-progress {
   color: var(--ml-status-in-progress);
 }
@@ -403,4 +526,181 @@ button:focus-visible,
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--ml-surface);
+}
+
+.issue[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.detail .placeholder {
+  margin: auto;
+}
+
+/* The conversation: GitHub's rendered HTML (sanitized), in the app's
+   tokens. Its text can be selected and copied. */
+.conversation {
+  user-select: text;
+  cursor: auto;
+}
+
+.conversation h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.conversation header p {
+  margin: 0 0 12px;
+}
+
+.conversation a {
+  color: var(--ml-accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.conversation a:hover {
+  text-decoration: underline;
+}
+
+.related h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ml-muted);
+}
+
+.related ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.related li {
+  padding: 2px 0;
+}
+
+.pr-state {
+  margin-left: 6px;
+  font-size: 11px;
+}
+
+.pr-state.open {
+  color: var(--ml-state-open);
+}
+
+.pr-state.draft {
+  color: var(--ml-state-draft);
+}
+
+.pr-state.merged {
+  color: var(--ml-state-merged);
+}
+
+.pr-state.closed {
+  color: var(--ml-state-closed);
+}
+
+.entry {
+  margin: 0 0 12px;
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.entry-head {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  background: var(--ml-surface);
+  border: none;
+  border-radius: 0;
+  text-align: left;
+}
+
+.entry.hidden .entry-head {
+  color: var(--ml-muted);
+}
+
+.entry .author {
+  font-weight: 600;
+}
+
+.entry > .markdown-body,
+.entry > p {
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.entry > .reactions {
+  padding-top: 0;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.reactions {
+  margin: 0 0 8px;
+}
+
+.markdown-body {
+  overflow-wrap: anywhere;
+}
+
+.markdown-body img {
+  max-width: 100%;
+}
+
+.markdown-body pre {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ml-surface);
+  overflow-x: auto;
+}
+
+.markdown-body code {
+  font-size: 12px;
+}
+
+.markdown-body :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--ml-surface);
+}
+
+.markdown-body blockquote {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  border-left: 3px solid var(--ml-border);
+  color: var(--ml-muted);
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 4px 10px;
+  border: 1px solid var(--ml-border);
+}
+
+.markdown-body .contains-task-list {
+  list-style: none;
+  padding-left: 1.2em;
+}
+
+.markdown-body .task-list-item-checkbox {
+  margin: 0 0.3em 0 -1.2em;
+}
+
+.markdown-body .user-mention,
+.markdown-body .issue-link {
+  font-weight: 600;
 }

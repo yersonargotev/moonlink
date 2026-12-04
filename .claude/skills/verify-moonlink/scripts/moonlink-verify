@@ -57,6 +57,16 @@ Usage: moonlink-verify <command> [args]
                                 screenshot --filename=<label>.png, console, ...); logged to desktop-actions.log
   desktop window                launch the native desktop window with the same isolated environment
   desktop screenshot <label>    capture the native window to evidence/<label>.png (needs Screen Recording)
+  desktop state                 print the app's remembered state (Application Support/MoonLink/desktop-state.json
+                                in the run's HOME); logged to evidence/desktop-state.log
+  desktop log                   copy the app's log (Library/Logs/MoonLink/moonlink.log in the run's HOME) to
+                                evidence/desktop-app.log and print its tail
+  desktop frame                 print the native window's on-screen frame: x y width height (CGWindowList)
+  desktop set-frame <x> <y> <w> <h>
+                                move and resize the native window with System Events (needs Accessibility)
+  desktop menu <menu> <item>    click a menu item of the native window's menu bar (needs Accessibility)
+  desktop sheet [<button>]      print the text of the native window's sheet; with a button name, click it
+  desktop clipboard <label>     save the Mac clipboard (pbpaste) to evidence/<label>.txt and print it
   desktop token expired|valid   make the desktop app's gh auth token answer a token GitHub refuses (401), or the real one
   desktop stop                  close the browser session and stop the desktop server and window
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
@@ -687,6 +697,47 @@ cmd_desktop() {
         || die "screencapture failed ($(cat "$RUN_DIR/screencapture.err")): grant Screen Recording to this terminal, or ask the user for the screenshot"
       echo "[evidence $V_EVIDENCE/$label.png]"
       ;;
+    state)
+      local f="$V_HOME/Library/Application Support/MoonLink/desktop-state.json"
+      [[ -f "$f" ]] || die "no desktop state yet at $f"
+      { date +%H:%M:%S; cat "$f"; } >>"$V_EVIDENCE/desktop-state.log"
+      cat "$f"
+      ;;
+    log)
+      local f="$V_HOME/Library/Logs/MoonLink/moonlink.log"
+      [[ -f "$f" ]] || die "no desktop log yet at $f"
+      cp "$f" "$V_EVIDENCE/desktop-app.log"
+      tail -n "${1:-20}" "$f"
+      echo "[evidence $V_EVIDENCE/desktop-app.log]" >&2
+      ;;
+    frame)
+      local pid
+      pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
+      desktop_window_frame "$pid" || die "no on-screen window of pid $pid"
+      ;;
+    set-frame)
+      [[ $# -eq 4 ]] || die "usage: desktop set-frame <x> <y> <width> <height>"
+      desktop_osa "tell window 1 to set {position, size} to {{$1, $2}, {$3, $4}}" >/dev/null
+      printf 'set-frame %s\n' "$*" >>"$V_EVIDENCE/desktop-actions.log"
+      ;;
+    menu)
+      [[ $# -eq 2 ]] || die "usage: desktop menu <menu> <item>"
+      desktop_osa "click menu item \"$2\" of menu \"$1\" of menu bar item \"$1\" of menu bar 1" >/dev/null
+      printf 'menu %s > %s\n' "$1" "$2" >>"$V_EVIDENCE/desktop-actions.log"
+      ;;
+    sheet)
+      desktop_osa 'get value of every static text of sheet 1 of window 1'
+      if [[ -n "${1:-}" ]]; then
+        desktop_osa "click button \"$1\" of sheet 1 of window 1" >/dev/null
+        printf 'sheet button %s\n' "$1" >>"$V_EVIDENCE/desktop-actions.log"
+      fi
+      ;;
+    clipboard)
+      local label="${1:?label}"
+      pbpaste >"$V_EVIDENCE/$label.txt"
+      cat "$V_EVIDENCE/$label.txt"
+      echo "[evidence $V_EVIDENCE/$label.txt]" >&2
+      ;;
     stop)
       (cd "$V_EVIDENCE" && playwright-cli -s="moonlink-verify-$MOONLINK_VERIFY_RUN_ID" close >/dev/null 2>&1) || true
       tm kill-session -t desktop 2>/dev/null || true
@@ -699,12 +750,38 @@ cmd_desktop() {
       case "${1:-}" in
         expired) : >"$RUN_DIR/desktop-token-expired" ;;
         valid) rm -f "$RUN_DIR/desktop-token-expired" ;;
-        *) die "usage: desktop token expired|valid" ;;
-      esac
+          esac
       echo "desktop token $1"
       ;;
     *) die "usage: desktop build|start [--finder]|open|pw <playwright-cli args>|window|screenshot <label>|token expired|valid|stop" ;;
+    *) die "usage: desktop build|start|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|menu|sheet|clipboard <label>|token expired|valid|stop" ;;
   esac
+}
+
+# desktop_osa runs an AppleScript command on the native window's process
+# through System Events, which needs Accessibility permission for the
+# terminal that runs this.
+desktop_osa() {
+  local pid out
+  pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
+  out="$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to $1" 2>&1)" \
+    || die "System Events failed ($out): grant Accessibility to this terminal, or ask the user"
+  printf '%s\n' "$out"
+}
+
+# desktop_window_frame prints "x y width height" of pid's first on-screen
+# window, in points from the top-left of the primary screen.
+desktop_window_frame() {
+  PID="$1" swift - <<'SWIFT' 2>/dev/null | head -1 | grep .
+import CoreGraphics
+import Foundation
+let pid = Int(ProcessInfo.processInfo.environment["PID"]!)!
+let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+for w in list where (w[kCGWindowOwnerPID as String] as? Int) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+  let b = w[kCGWindowBounds as String] as! [String: Any]
+  print("\(b["X"]!) \(b["Y"]!) \(b["Width"]!) \(b["Height"]!)")
+}
+SWIFT
 }
 
 # desktop_window_id prints the CGWindowID of pid's first on-screen window.

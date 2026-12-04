@@ -135,16 +135,21 @@ func TestSSHKeysListsAuthenticationAndSigningKeys(t *testing.T) {
 // data (Board's last request, for open pull requests, when a test has none),
 // and records each request's GraphQL variables.
 type pages struct {
-	bodies []string
-	vars   []map[string]any
+	bodies  []string
+	vars    []map[string]any
+	queries []string
 }
 
 func (p *pages) RoundTrip(req *http.Request) (*http.Response, error) {
-	var in struct{ Variables map[string]any }
+	var in struct {
+		Query     string
+		Variables map[string]any
+	}
 	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
 		return nil, err
 	}
 	p.vars = append(p.vars, in.Variables)
+	p.queries = append(p.queries, in.Query)
 	body := `{"data":{}}`
 	if len(p.bodies) > 0 {
 		body, p.bodies = p.bodies[0], p.bodies[1:]
@@ -694,11 +699,11 @@ func TestConversationReadsTheDescriptionAndEveryPageOfComments(t *testing.T) {
 	rt := &pages{bodies: []string{
 		`{"data":{"repository":{"issueOrPullRequest":{"__typename":"Issue","id":"I_1","title":"Fix login",
 			"url":"https://github.com/acme/web/issues/18",
-			"author":{"login":"bob"},"authorAssociation":"MEMBER","body":"Login **fails**.",
+			"author":{"login":"bob"},"authorAssociation":"MEMBER","body":"Login **fails**.","bodyHTML":"<p dir=\"auto\">Login <strong>fails</strong>.</p>",
 			"createdAt":"2026-01-01T10:00:00Z","lastEditedAt":"2026-01-01T11:00:00Z",
 			"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"C1"},"nodes":[
 				{"id":"IC_1","url":"https://github.com/acme/web/issues/18#issuecomment-1","author":{"login":"alice"},
-				 "authorAssociation":"OWNER","body":"On it","createdAt":"2026-01-02T10:00:00Z","lastEditedAt":null}]}}}}}`,
+				 "authorAssociation":"OWNER","body":"On it","bodyHTML":"<p dir=\"auto\">On it</p>","createdAt":"2026-01-02T10:00:00Z","lastEditedAt":null}]}}}}}`,
 		`{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[
 				{"id":"IC_2","url":"https://github.com/acme/web/issues/18#issuecomment-2","author":null,
 				 "authorAssociation":"NONE","body":"+1","createdAt":"2026-01-03T10:00:00Z","lastEditedAt":null}]}}}}`,
@@ -714,10 +719,10 @@ func TestConversationReadsTheDescriptionAndEveryPageOfComments(t *testing.T) {
 	want := app.Conversation{
 		Kind: app.KindIssue, Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
 		Description: app.Message{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: at("2026-01-01T10:00:00Z"),
-			Edited: true, Body: "Login **fails**.", URL: "https://github.com/acme/web/issues/18"},
+			Edited: true, Body: "Login **fails**.", BodyHTML: `<p dir="auto">Login <strong>fails</strong>.</p>`, URL: "https://github.com/acme/web/issues/18"},
 		Entries: []app.Entry{
 			{Message: app.Message{ID: "IC_1", Author: "alice", Association: "OWNER", CreatedAt: at("2026-01-02T10:00:00Z"),
-				Body: "On it", URL: "https://github.com/acme/web/issues/18#issuecomment-1"}},
+				Body: "On it", BodyHTML: `<p dir="auto">On it</p>`, URL: "https://github.com/acme/web/issues/18#issuecomment-1"}},
 			{Message: app.Message{ID: "IC_2", Author: "ghost", Association: "NONE", CreatedAt: at("2026-01-03T10:00:00Z"),
 				Body: "+1", URL: "https://github.com/acme/web/issues/18#issuecomment-2"}},
 		},
@@ -728,6 +733,11 @@ func TestConversationReadsTheDescriptionAndEveryPageOfComments(t *testing.T) {
 	if len(rt.vars) != 2 || rt.vars[0]["owner"] != "acme" || rt.vars[0]["name"] != "web" || rt.vars[0]["number"] != float64(18) ||
 		rt.vars[1]["id"] != "I_1" || rt.vars[1]["after"] != "C1" {
 		t.Errorf("request variables = %v", rt.vars)
+	}
+	for _, q := range rt.queries {
+		if !strings.Contains(q, "bodyHTML") {
+			t.Errorf("query does not ask for bodyHTML, the HTML GitHub renders:\n%s", q)
+		}
 	}
 }
 

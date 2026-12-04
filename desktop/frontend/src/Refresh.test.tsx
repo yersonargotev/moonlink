@@ -99,6 +99,20 @@ describe("refresh", () => {
     visibility.mockRestore();
   });
 
+  it("refreshes Today on the Today tab", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([sidebar()]);
+    await shown(api);
+    await user.click(screen.getByRole("tab", { name: "Today" }));
+    await screen.findByRole("heading", { name: "In progress (0)" });
+    expect(api.Today).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("{Meta>}r{/Meta}");
+
+    expect(api.Today).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("heading", { name: "In progress (0)" })).toBeInTheDocument(); // kept, not "Loading"
+  });
+
   it("keeps the scope the user chose", async () => {
     const user = userEvent.setup();
     const api = fakeApi([sidebar({ all: false })]);

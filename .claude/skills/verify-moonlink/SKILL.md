@@ -13,7 +13,7 @@ Everything goes through one helper, `scripts/moonlink-verify` (paths below are r
 
 The sandbox belongs to whoever runs the skill. Nothing here is tied to one user or organization. Before you start, check these four things:
 
-- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes. The [desktop app](features/desktop.md) recipes run on macOS only and also need `npm` (Node 24), `playwright-cli`, and the Xcode command line tools (cgo); `desktop screenshot` needs Screen Recording permission for the terminal that runs the helper.
+- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes. The [desktop app](features/desktop.md) recipes run on macOS only and also need `npm` (Node 24), `playwright-cli`, and the Xcode command line tools (cgo); `desktop screenshot` needs Screen Recording permission, and `desktop set-frame`, `menu`, and `sheet` need Accessibility permission, for the terminal that runs the helper.
 - `gh auth status` lists the sandbox login on the host. MoonLink needs the `repo`, `read:org`, and `project` scopes to read and change Projects. Do not run `gh auth switch`, `gh auth login`, or `gh auth refresh` for verification. MoonLink reads each profile's token with `gh auth token -u <user>`, so the active account does not matter.
 - A sandbox Project (v2) exists. It is owned by that login or one of its organizations, has a `Status` single-select field, and holds at least one issue you may change and then restore.
 - These environment variables are exported:
@@ -153,6 +153,13 @@ scripts/moonlink-verify desktop pw snapshot           # any playwright-cli comma
 scripts/moonlink-verify desktop pw screenshot --filename=<label>.png
 scripts/moonlink-verify desktop window                # the native window
 scripts/moonlink-verify desktop screenshot <label>    # the native window to <label>.png
+scripts/moonlink-verify desktop state                 # the app's remembered state (desktop-state.json in the run's HOME)
+scripts/moonlink-verify desktop log                   # the app's log, copied to evidence/desktop-app.log
+scripts/moonlink-verify desktop frame                 # the native window's x y width height
+scripts/moonlink-verify desktop set-frame <x> <y> <w> <h>   # move and resize it (System Events: needs Accessibility)
+scripts/moonlink-verify desktop menu <menu> <item>    # click a menu bar item (needs Accessibility)
+scripts/moonlink-verify desktop sheet [<button>]      # the window's sheet text; click a button
+scripts/moonlink-verify desktop clipboard <label>     # the Mac clipboard to evidence/<label>.txt
 scripts/moonlink-verify desktop token expired|valid   # gh auth token answers a token GitHub refuses (401), or the real one
 scripts/moonlink-verify desktop stop
 ```
@@ -196,7 +203,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|token expired|valid|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|token expired|valid|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|state|log|frame|set-frame|menu|sheet|clipboard|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
 
 ## Maintenance
 
