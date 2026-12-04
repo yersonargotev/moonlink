@@ -664,10 +664,28 @@ button:focus-visible,
   grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px 2.5em;
 }
 
+/* Narrower, the PRs tab drops columns in the TUI's order (Updated, then
+   Repo, then Review) so the titles stay readable. */
 @container (max-width: 760px) {
+  .issue.pull .age,
+  .issue.pull .repo-col {
+    display: none;
+  }
+
   .issue.pull,
   .issue.pull:not(:has(.repo-col)) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px 2.5em;
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue.pull .review {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 96px;
   }
 }
 
