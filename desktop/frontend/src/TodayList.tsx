@@ -20,6 +20,7 @@ export default function TodayList({ list, searching, projects, onShowAll }: Prop
   const groups = list.groups ?? [];
   const rows = groups.flatMap((g) => g.rows ?? []);
   const severalProjects = rows.some((r) => r.project !== rows[0].project);
+  const focusable = rows[0]?.ref; // the list's one Tab stop; j/k and the arrows move from it
   return (
     <>
       {projects
@@ -56,6 +57,8 @@ export default function TodayList({ list, searching, projects, onShowAll }: Prop
                 <li
                   key={r.ref}
                   aria-label={`${r.ref} ${r.title}`}
+                  data-row={r.ref}
+                  tabIndex={r.ref === focusable && g === groups.find((x) => (x.rows ?? []).length > 0) ? 0 : -1}
                   className={severalProjects ? "today-row" : "today-row one-project"}
                 >
                   <span className="key">{r.ref}</span>

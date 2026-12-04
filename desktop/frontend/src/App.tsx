@@ -192,6 +192,7 @@ export default function App({ api }: { api: Api }) {
   const detailPane = useRef<HTMLElement>(null);
   keys.current = {
     down(e) {
+      if (e.defaultPrevented) return; // a Pane's own keys took it
       const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
       if (command && tabs[e.key]) {
         e.preventDefault();
@@ -221,6 +222,12 @@ export default function App({ api }: { api: Api }) {
         if (e.key === "Escape") {
           e.preventDefault();
           focusRow();
+        } else if (e.key === "PageDown" || e.key === "PageUp") {
+          // The feed's keys (WAI-ARIA feed): the next or previous article.
+          e.preventDefault();
+          const articles = Array.from(detailPane.current.querySelectorAll<HTMLElement>("[role=feed] > article"));
+          const at = articles.findIndex((a) => a.contains(document.activeElement));
+          articles[Math.max(0, Math.min(at < 0 ? 0 : at + (e.key === "PageDown" ? 1 : -1), articles.length - 1))]?.focus();
         }
         return;
       }
@@ -607,12 +614,28 @@ export default function App({ api }: { api: Api }) {
                 ? `Across pinned projects${narrow ? ` · ${current.title} › ${narrow}` : ""}`
                 : `${current.ref} · read as ${current.profile || "no profile"}`}
             </p>
-            <div role="tablist" aria-label="Tabs" className="tabs">
+            <div
+              role="tablist"
+              aria-label="Tabs"
+              className="tabs"
+              onKeyDown={(e) => {
+                // The tablist's keys (WAI-ARIA tabs, automatic activation): ←/→ move and select, Home/End jump.
+                const order: Tab[] = ["issues", "prs", "today"];
+                const at = order.indexOf(tab);
+                const next = { ArrowRight: at + 1, ArrowLeft: at + 2, Home: 0, End: 2 }[e.key];
+                if (next === undefined) return;
+                e.preventDefault();
+                const t = order[next % 3];
+                setTab(t);
+                e.currentTarget.querySelector<HTMLElement>(`#tab-${t}`)?.focus();
+              }}
+            >
               <button
                 type="button"
                 role="tab"
                 id="tab-issues"
                 aria-selected={tab === "issues"}
+                tabIndex={tab === "issues" ? 0 : -1}
                 aria-controls="panel-issues"
                 onClick={() => setTab("issues")}
               >
@@ -623,6 +646,7 @@ export default function App({ api }: { api: Api }) {
                 role="tab"
                 id="tab-prs"
                 aria-selected={tab === "prs"}
+                tabIndex={tab === "prs" ? 0 : -1}
                 aria-controls="panel-prs"
                 onClick={() => setTab("prs")}
               >
@@ -633,6 +657,7 @@ export default function App({ api }: { api: Api }) {
                 role="tab"
                 id="tab-today"
                 aria-selected={tab === "today"}
+                tabIndex={tab === "today" ? 0 : -1}
                 aria-controls="panel-today"
                 onClick={() => setTab("today")}
               >

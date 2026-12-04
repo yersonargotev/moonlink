@@ -36,13 +36,63 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
   }
   // The one item of the tree in the Tab order: the selected project or project repository.
   const focusable = selection?.repo ? `${selection.project} ${projects.find((p) => p.ref === selection.project)?.repos?.find((r) => sameRepo(r.repo, selection.repo))?.repo}` : selection?.project;
+  /**
+   * The tree's keys (WAI-ARIA tree view, and j/k/h/l as in the TUI): ↓/↑
+   * move, Home/End jump, → unfolds a project or enters it, ← folds it or
+   * goes out to the project, and enter or space selects.
+   */
+  const keyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[role=treeitem]"));
+    const at = items.findIndex((i) => i === document.activeElement);
+    const item = items[at];
+    if (!item) return;
+    const project = item.dataset.project!;
+    const repo = item.dataset.repo;
+    const fold = item.getAttribute("aria-expanded");
+    const go = (i: number) => items[Math.max(0, Math.min(i, items.length - 1))]?.focus();
+    switch (e.key) {
+      case "ArrowDown":
+      case "j":
+        go(at + 1);
+        break;
+      case "ArrowUp":
+      case "k":
+        go(at - 1);
+        break;
+      case "Home":
+        go(0);
+        break;
+      case "End":
+        go(items.length - 1);
+        break;
+      case "ArrowRight":
+      case "l":
+        if (fold === "false") onFold(project, true);
+        else if (fold === "true") go(at + 1);
+        break;
+      case "ArrowLeft":
+      case "h":
+        if (repo) items.find((i) => i.dataset.project === project && !i.dataset.repo)?.focus();
+        else if (fold === "true") onFold(project, false);
+        break;
+      case "Enter":
+      case " ":
+        onSelect({ project, repo: repo ?? "" });
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
     <>
-      <ul role="tree" aria-label="Pinned projects" className="tree">
+      <ul role="tree" aria-label="Pinned projects" className="tree" onKeyDown={keyDown}>
         {owners.map((o) => (
-          <li key={o.owner} role="treeitem" aria-label={o.owner} aria-expanded="true" aria-selected="false" className="owner">
+          <li key={o.owner} role="none" className="owner">
             <span className="owner-name" aria-hidden="true">{o.owner}</span>
-            <ul role="group">
+            <ul role="group" aria-label={o.owner}>
               {o.projects.map((p) => {
                 const repos = p.repos ?? [];
                 const folds = repos.length > 0;
