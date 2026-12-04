@@ -44,7 +44,7 @@ function issues(project: string, repo: string, all: boolean): IssueList {
       ]
     : [issue("alice-labs/a#1", "Write the README")];
   const shown = all ? rows : rows.filter((r) => !r.assignees?.includes("carol")); // carol's are not mine
-  return { project, repo, all, shown: shown.length, total: rows.length, rows: shown, statuses: ["Todo", "In Progress", "Done"],
+  return { project, repo, all, shown: shown.length, total: rows.length, rows: shown, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" },
     repositories: ["acme/web"] };
 }
 
@@ -52,7 +52,7 @@ function pulls(project: string, repo: string, all: boolean): PullList {
   const rows = project === "acme/12"
     ? [pull("acme/web#50", "Rotate session keys", { review: "requested" }), pull("acme/api#19", "Cache search results")]
     : [];
-  return { project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"] };
+  return { project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } };
 }
 
 const app = () => fakeApi([sidebar], issues, undefined, undefined, pulls);

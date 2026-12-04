@@ -10,7 +10,12 @@
 // CGO_ENABLED=0 release build does not. Build it with the production tag
 // after building the frontend; with the server tag too it runs headless,
 // serving the same app over HTTP on MOONLINK_DESKTOP_PORT (default 8080)
-// for a browser to drive.
+// for a browser to drive: verify-moonlink drives it with playwright-cli,
+// since the Vite dev server cannot reach the bound service.
+//
+// Bundled as MoonLink.app, its Info.plist comes from -info-plist: bundle
+// identifier io.github.yersonargotev.moonlink and app.Version, which a
+// release sets with -ldflags as for the CLI.
 //
 // It logs to ~/Library/Logs/MoonLink (and stderr), remembers the window
 // frame in Application Support/MoonLink, and its Help menu copies the
@@ -39,6 +44,12 @@ import (
 )
 
 func main() {
+	// -info-plist prints MoonLink.app's Info.plist (bundle identifier,
+	// version) for whoever bundles this binary.
+	if len(os.Args) == 2 && os.Args[1] == "-info-plist" {
+		os.Stdout.Write(idesktop.InfoPlist(app.Version))
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
@@ -134,7 +145,7 @@ func run() error {
 const refreshEvent = "refresh"
 
 // tabEvent is the event the View menu's Tab items (⌘1, ⌘2, ⌘3) send the
-// frontend, with the Tab to show: "issues", "prs", or "today".
+// frontend, with the idesktop.Tab to show.
 const tabEvent = "tab"
 
 // menu is the standard macOS menu bar with View → Refresh on ⌘R, which
@@ -151,9 +162,9 @@ func menu(wails *application.App, win *application.WebviewWindow, svc *idesktop.
 		wails.Event.Emit(refreshEvent)
 	})
 	view.AddSeparator()
-	for i, t := range []struct{ label, tab string }{{"Issues", "issues"}, {"PRs", "prs"}, {"Today", "today"}} {
-		view.Add(t.label).SetAccelerator(fmt.Sprintf("CmdOrCtrl+%d", i+1)).OnClick(func(*application.Context) {
-			wails.Event.Emit(tabEvent, t.tab)
+	for i, t := range idesktop.Tabs {
+		view.Add(t.Label()).SetAccelerator(fmt.Sprintf("CmdOrCtrl+%d", i+1)).OnClick(func(*application.Context) {
+			wails.Event.Emit(tabEvent, string(t))
 		})
 	}
 	view.AddSeparator()

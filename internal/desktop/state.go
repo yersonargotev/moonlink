@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"log/slog"
 	"path/filepath"
 	"sync"
 
@@ -15,11 +16,38 @@ import (
 // file has a name of its own and nothing here touches config.yaml.
 const stateFile = "desktop-state.json"
 
+// Tab is one of the views the list Pane shows (GLOSSARY.md).
+type Tab string
+
+// The Tabs, in the order of the tab list and of ⌘1, ⌘2, and ⌘3.
+const (
+	TabIssues Tab = "issues"
+	TabPRs    Tab = "prs"
+	TabToday  Tab = "today"
+)
+
+// Tabs are the Tabs in order.
+var Tabs = []Tab{TabIssues, TabPRs, TabToday}
+
+// Label is the Tab's name in the tab list and the View menu.
+func (t Tab) Label() string {
+	switch t {
+	case TabIssues:
+		return "Issues"
+	case TabPRs:
+		return "PRs"
+	case TabToday:
+		return "Today"
+	}
+	return string(t)
+}
+
 // UIState is what the frontend remembers between launches: the selected
-// pinned project, the Tab, and the Pane sizes in pixels, by Pane name.
+// pinned project, the Tab ("" before one was chosen), and the Pane sizes
+// in pixels, by Pane name.
 type UIState struct {
 	Project string         `json:"project"` // a pinned project's ref, "<owner>/<number>"
-	Tab     string         `json:"tab"`
+	Tab     Tab            `json:"tab"`
 	Panes   map[string]int `json:"panes"`
 }
 
@@ -46,12 +74,19 @@ func statePath(sys app.System) string {
 }
 
 // loadState reads the state file. A missing or unreadable one is the
-// zero state, so the app opens with its defaults.
+// zero state, so the app opens with its defaults; a corrupt one is logged
+// and kept aside as desktop-state.json.bad before the next save replaces it.
 func loadState(sys app.System) state {
 	var st state
-	if data, err := sys.ReadFile(statePath(sys)); err == nil {
-		if json.Unmarshal(data, &st) != nil {
+	path := statePath(sys)
+	if data, err := sys.ReadFile(path); err == nil {
+		if err := json.Unmarshal(data, &st); err != nil {
 			st = state{}
+			bad := path + ".bad"
+			slog.Warn("corrupt desktop state, starting over", "file", path, "err", err, "kept", bad)
+			if err := sys.WriteFile(bad, data, 0o600); err != nil {
+				slog.Warn("keep the corrupt desktop state", "file", bad, "err", err)
+			}
 		}
 	}
 	if st.UI.Panes == nil {

@@ -24,6 +24,17 @@ export interface Conversation {
 }
 
 /**
+ * CopyTarget is a value about an item that the copy menu offers.
+ */
+export interface CopyTarget {
+    /**
+     * "URL", "Reference", "Repo", "Project", or "PR <item reference>"
+     */
+    "label": string;
+    "value": string;
+}
+
+/**
  * Created is a created issue.
  */
 export interface Created {
@@ -85,6 +96,12 @@ export interface IssueList {
      * has no Status field.
      */
     "statuses": string[] | null;
+
+    /**
+     * StatusGroups maps each Status option to the Today group it maps to
+     * (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+     */
+    "statusGroups": { [_ in string]?: string } | null;
 
     /**
      * Repositories are the repositories an issue can be created in: the
@@ -151,6 +168,18 @@ export interface IssueRow {
      * RFC 3339, "" when unknown
      */
     "updatedAt": string;
+}
+
+/**
+ * LinkRepo is a repository the link picker lists for a pinned project: one
+ * of its owner's, linked to the project or not.
+ */
+export interface LinkRepo {
+    /**
+     * "<owner>/<name>"
+     */
+    "repo": string;
+    "linked": boolean;
 }
 
 /**
@@ -337,6 +366,12 @@ export interface PullList {
      * has no Status field. A related pull request has no Status to set.
      */
     "statuses": string[] | null;
+
+    /**
+     * StatusGroups maps each Status option to the Today group it maps to
+     * (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+     */
+    "statusGroups": { [_ in string]?: string } | null;
 }
 
 /**
@@ -466,6 +501,13 @@ export interface Sidebar {
      * the config's refresh_minutes, as in the TUI.
      */
     "refreshMinutes"?: number;
+
+    /**
+     * SaveError is why the last refresh could not save the cache ("save
+     * cache: ...", as the TUI says it), "" when it did. The boards it read
+     * are still shown; only the next launch's wait is lost.
+     */
+    "saveError"?: string;
 }
 
 /**
@@ -476,6 +518,23 @@ export interface SubIssueProgress {
     "completed": number;
     "total": number;
 }
+
+/**
+ * Tab is one of the views the list Pane shows (GLOSSARY.md).
+ */
+export enum Tab {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The Tabs, in the order of the tab list and of ⌘1, ⌘2, and ⌘3.
+     */
+    TabIssues = "issues",
+    TabPRs = "prs",
+    TabToday = "today",
+};
 
 /**
  * TodayGroup is one Today group.
@@ -584,13 +643,14 @@ export interface TodayRow {
 
 /**
  * UIState is what the frontend remembers between launches: the selected
- * pinned project, the Tab, and the Pane sizes in pixels, by Pane name.
+ * pinned project, the Tab ("" before one was chosen), and the Pane sizes
+ * in pixels, by Pane name.
  */
 export interface UIState {
     /**
      * a pinned project's ref, "<owner>/<number>"
      */
     "project": string;
-    "tab": string;
+    "tab": Tab;
     "panes": { [_ in string]?: number } | null;
 }

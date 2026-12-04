@@ -176,6 +176,15 @@ describe("refresh problems", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("MoonLink cannot reach github.com. (and 1 more)");
   });
 
+  it("says when the refresh could not save its cache, keeping the board", async () => {
+    const api = fakeApi([sidebar({ saveError: "save cache: open snapshot.json: permission denied" })]);
+    render(<App api={api} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("MoonLink could not refresh: save cache: open snapshot.json: permission denied");
+    expect(await screen.findByText("No issues")).toBeInTheDocument();
+  });
+
   it("keeps the board when a refresh itself fails, and says so", async () => {
     const user = userEvent.setup();
     const api = fakeApi([sidebar()]);

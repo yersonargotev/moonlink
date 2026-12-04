@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -98,17 +97,7 @@ func (m Model) commented(msg commentedMsg) Model {
 // started after now reflects it. set changes only the mutated fields, so it
 // composes with other edits of the same item (a pending status change).
 func (m *Model) editItem(ref, id string, set func(*app.Item)) {
-	e := m.addEdit(ref, func(b board.Board) board.Board {
-		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
-		for _, items := range [][]app.Item{b.Items, b.Related} {
-			for i := range items {
-				if items[i].ContentID == id {
-					set(&items[i])
-				}
-			}
-		}
-		return b
-	})
+	e := m.addEdit(ref, func(b board.Board) board.Board { return b.WithContent(id, set) })
 	m.settleEdit(e, true)
 }
 

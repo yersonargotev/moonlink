@@ -33,6 +33,30 @@ type Problem struct {
 // problemOf sorts err, which reading project title as profile prof
 // returned, into a Problem.
 func problemOf(err error, title string, prof config.Profile) *Problem {
+	if p := actionable(err, prof); p != nil {
+		return p
+	}
+	return &Problem{Kind: ProblemOther, Message: fmt.Sprintf("MoonLink could not read %s.", title)}
+}
+
+// hinted is err, which a write as profile prof returned, followed by what
+// to do about it when the person can act on it: offline, rate-limited, or
+// logged out (see actionable). Any other error is returned as it is.
+func hinted(err error, prof config.Profile) error {
+	p := actionable(err, prof)
+	if p == nil {
+		return err
+	}
+	hint := p.Message
+	if p.Command != "" {
+		hint += " Run: " + p.Command
+	}
+	return fmt.Errorf("%w. %s", err, hint)
+}
+
+// actionable sorts err, which a call to GitHub as profile prof returned,
+// into a Problem the person can act on, or nil.
+func actionable(err error, prof config.Profile) *Problem {
 	host := prof.Host
 	if host == "" {
 		host = "github.com"
@@ -49,7 +73,7 @@ func problemOf(err error, title string, prof config.Profile) *Problem {
 		return &Problem{Kind: ProblemOffline,
 			Message: fmt.Sprintf("MoonLink cannot reach %s. Check your connection, then try again.", host)}
 	}
-	return &Problem{Kind: ProblemOther, Message: fmt.Sprintf("MoonLink could not read %s.", title)}
+	return nil
 }
 
 // unauthorized is GitHub refusing the token: expired or revoked.

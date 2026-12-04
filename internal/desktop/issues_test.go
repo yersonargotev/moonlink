@@ -3,6 +3,7 @@ package desktop_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -186,5 +187,26 @@ func TestIssuesOfAProjectNotReadYetFail(t *testing.T) {
 
 	if _, err := desktop.New(a).Issues(context.Background(), "acme/99", "", true); err == nil {
 		t.Error("Issues of an unread project did not fail")
+	}
+}
+
+func TestTheListsSayWhichTodayGroupEachStatusOptionMapsTo(t *testing.T) {
+	s, _ := loaded(t)
+	want := map[string]string{"Todo": "up_next", "In Progress": "in_progress", "Done": "done"}
+
+	issues, err := s.Issues(context.Background(), "acme/12", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pulls, err := s.PullRequests(context.Background(), "acme/12", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !maps.Equal(issues.StatusGroups, want) {
+		t.Errorf("Issues StatusGroups = %v, want %v", issues.StatusGroups, want)
+	}
+	if !maps.Equal(pulls.StatusGroups, want) {
+		t.Errorf("PullRequests StatusGroups = %v, want %v", pulls.StatusGroups, want)
 	}
 }

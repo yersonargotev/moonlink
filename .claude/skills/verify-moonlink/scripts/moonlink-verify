@@ -48,14 +48,16 @@ Usage: moonlink-verify <command> [args]
   config unmap                  remove the run's status_mapping
   config twin                   add a profile "twin" for the run's own user, so two profiles reach the sandbox
                                 project (the per-profile copies of a list without --project; read-only)
-  desktop build                 build the desktop frontend, then its server-mode and native binaries into the run
+  desktop build                 build the desktop frontend, then its server-mode binary and MoonLink.app (the native
+                                binary with the checkout's git describe version and its -info-plist Info.plist)
   desktop start [--finder]      run the server-mode desktop app (HTTP on a free local port) in the run's tmux server,
                                 with the isolated HOME and the gh shim (evidence/desktop.gh); --finder starts it
                                 with Finder's empty environment and minimal PATH instead, so it resolves gh itself
   desktop open                  open the desktop app's page in the run's playwright-cli browser session
   desktop pw <args>             run playwright-cli in that session from the evidence dir (snapshot, click <ref>,
                                 screenshot --filename=<label>.png, console, ...); logged to desktop-actions.log
-  desktop window                launch the native desktop window with the same isolated environment
+  desktop window                launch the native desktop window (MoonLink.app's binary) with the same isolated
+                                environment
   desktop screenshot <label>    capture the native window to evidence/<label>.png (needs Screen Recording)
   desktop state                 print the app's remembered state (Application Support/MoonLink/desktop-state.json
                                 in the run's HOME); logged to evidence/desktop-state.log
@@ -648,10 +650,23 @@ cmd_desktop() {
       command -v npm >/dev/null || die "npm is not on PATH"
       (cd "$REPO/desktop/frontend" && { [[ -d node_modules ]] || npm ci; } && npm run build) >"$V_EVIDENCE/desktop-build.log" 2>&1 \
         || { tail -20 "$V_EVIDENCE/desktop-build.log"; die "frontend build failed"; }
+      # The native binary carries the checkout's version (git describe), as a
+      # release's -ldflags would, and goes into MoonLink.app with the
+      # Info.plist it prints, so the window runs with its bundle identifier.
+      local version app="$RUN_DIR/MoonLink.app"
+      version="$(cd "$REPO" && git describe --tags --always 2>/dev/null || echo dev)"
       (cd "$REPO" && go build -tags production,server -o "$RUN_DIR/bin/moonlink-desktop-server" ./cmd/moonlink-desktop \
-        && go build -tags production -o "$RUN_DIR/bin/moonlink-desktop" ./cmd/moonlink-desktop) >>"$V_EVIDENCE/desktop-build.log" 2>&1 \
+        && go build -tags production -ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=$version" \
+          -o "$RUN_DIR/bin/moonlink-desktop" ./cmd/moonlink-desktop) >>"$V_EVIDENCE/desktop-build.log" 2>&1 \
         || { grep -v 'ld: warning' "$V_EVIDENCE/desktop-build.log" | tail -20; die "desktop build failed"; }
-      echo "built $RUN_DIR/bin/moonlink-desktop-server and $RUN_DIR/bin/moonlink-desktop"
+      rm -rf "$app" && mkdir -p "$app/Contents/MacOS"
+      cp "$RUN_DIR/bin/moonlink-desktop" "$app/Contents/MacOS/moonlink-desktop"
+      # Run from outside the bundle: inside it, macOS reads the Info.plist the
+      # redirection has just emptied, and the binary prints nothing.
+      "$RUN_DIR/bin/moonlink-desktop" -info-plist >"$app/Contents/Info.plist" && plutil -lint -s "$app/Contents/Info.plist" \
+        || die "moonlink-desktop -info-plist failed"
+      cp "$app/Contents/Info.plist" "$V_EVIDENCE/Info.plist"
+      echo "built $RUN_DIR/bin/moonlink-desktop-server and $app (version $version)"
       ;;
     start)
       # The server-mode build: the same app over HTTP on a free local port,
@@ -688,19 +703,30 @@ cmd_desktop() {
     pw) pw "$@" ;;
     window)
       # The native window, with the same isolated environment.
-      [[ -x "$RUN_DIR/bin/moonlink-desktop" ]] || die "desktop build first"
+      # It runs MoonLink.app's binary, so macOS sees the bundle (identifier,
+      # name, version) as it would for an installed app.
+      local bin="$RUN_DIR/MoonLink.app/Contents/MacOS/moonlink-desktop"
+      [[ -x "$bin" ]] || die "desktop build first"
       tm has-session -t window 2>/dev/null && die "the desktop window is already running for this run"
       tm -f /dev/null new-session -d -s window -x 200 -y 50
       tm set-option -t window remain-on-exit on
-      tm respawn-pane -k -t window "exec $(desktop_env) $(printf '%q' "$RUN_DIR/bin/moonlink-desktop") >>$(printf '%q' "$V_EVIDENCE/desktop-window.log") 2>&1"
-      echo "desktop window started (pid $(tm display-message -p -t window '#{pane_pid}'))"
+      tm respawn-pane -k -t window "exec $(desktop_env) $(printf '%q' "$bin") >>$(printf '%q' "$V_EVIDENCE/desktop-window.log") 2>&1"
+      local wpid i
+      wpid="$(tm display-message -p -t window '#{pane_pid}')"
+      echo "desktop window started (pid $wpid)"
+      for ((i = 0; i < 40; i++)); do
+        sleep 0.5
+        desktop_front "$wpid" && return 0
+      done
+      echo "moonlink-verify: the window is not on screen yet; desktop screenshot brings it to the front" >&2
       ;;
     screenshot)
       # A screenshot of the real window. macOS needs Screen Recording
       # permission for the terminal that runs this.
       local label="${1:?label}" pid id
       pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
-      id="$(desktop_window_id "$pid")" || die "no on-screen window of pid $pid (macOS hides other apps' windows without Screen Recording permission)"
+      id="$(desktop_window_id "$pid")" || { desktop_front "$pid" && id="$(desktop_window_id "$pid")"; } \
+        || die "no on-screen window of pid $pid (macOS hides other apps' windows without Screen Recording permission)"
       screencapture -x -o -l"$id" "$V_EVIDENCE/$label.png" 2>"$RUN_DIR/screencapture.err" && [[ -s "$V_EVIDENCE/$label.png" ]] \
         || die "screencapture failed ($(cat "$RUN_DIR/screencapture.err")): grant Screen Recording to this terminal, or ask the user for the screenshot"
       echo "[evidence $V_EVIDENCE/$label.png]"
@@ -892,6 +918,16 @@ for t in [CGEventType.leftMouseDown, .leftMouseUp] {
 }
 print("posted")
 SWIFT
+}
+
+# desktop_front brings pid's window to the front and succeeds once it is on
+# screen. A bundle started from a shell, not by Launch Services, opens its
+# window off screen until it is activated, as Finder's launch would do
+# (System Events: needs Accessibility).
+desktop_front() {
+  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $1) to true" >/dev/null 2>&1 || return 1
+  sleep 1
+  desktop_window_id "$1" >/dev/null
 }
 
 # desktop_window_id prints the CGWindowID of pid's first on-screen window.

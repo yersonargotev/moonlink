@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -31,6 +30,9 @@ type IssueList struct {
 	// Statuses are the project's Status options, in order; empty when it
 	// has no Status field.
 	Statuses []string `json:"statuses"`
+	// StatusGroups maps each Status option to the Today group it maps to
+	// (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+	StatusGroups map[string]string `json:"statusGroups"`
 	// Repositories are the repositories an issue can be created in: the
 	// linked repositories and those of the project's items.
 	Repositories []string `json:"repositories"`
@@ -73,16 +75,9 @@ type SubIssueProgress struct {
 // project repository repo unless it is "". It reads the last refreshed
 // snapshot (see Sidebar) and makes no GitHub call.
 func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (IssueList, error) {
-	cfg, err := config.Load(s.app.System)
+	cfg, b, repo, err := s.list(project, repo)
 	if err != nil {
 		return IssueList{}, err
-	}
-	b, ok := s.snapshot().Board(project)
-	if !ok {
-		return IssueList{}, fmt.Errorf("project %s has not been read yet", project)
-	}
-	if !isProjectRepo(b, repo) {
-		repo = ""
 	}
 	q := board.Query{Kind: app.KindIssue, All: all, Repo: repo}
 	tree := b.IssueTree(q)
@@ -92,8 +87,27 @@ func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (I
 	for _, r := range tree {
 		list.Rows = append(list.Rows, issueRow(cfg, b, r))
 	}
-	list.Statuses, list.Repositories = statuses(b), append([]string{}, b.Repos()...)
+	list.Statuses, list.StatusGroups, list.Repositories = statuses(b), statusGroups(cfg, b), append([]string{}, b.Repos()...)
 	return list, nil
+}
+
+// list is what a list of pinned project project narrowed to repo reads:
+// the config, the project's board, and the narrowing it keeps. A
+// narrowing to a repository that is not one of its project repositories
+// (any more) is dropped, as in the TUI.
+func (s *Service) list(project, repo string) (config.Config, board.Board, string, error) {
+	cfg, err := config.Load(s.app.System)
+	if err != nil {
+		return config.Config{}, board.Board{}, "", err
+	}
+	b, err := s.board(project)
+	if err != nil {
+		return config.Config{}, board.Board{}, "", err
+	}
+	if !isProjectRepo(b, repo) {
+		repo = ""
+	}
+	return cfg, b, repo, nil
 }
 
 // isProjectRepo reports whether repo is one of the project repositories b

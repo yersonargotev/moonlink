@@ -6,20 +6,28 @@ import { Browser, Events } from "@wailsio/runtime";
 import { Service } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 import type {
   Conversation,
+  CopyTarget,
   Created,
   IssueList,
+  LinkRepo,
   NewIssue,
   PullList,
   Sidebar,
   TodayList,
-  UIState,
+  UIState as BoundUIState,
 } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
+import { isTab, type Tab } from "./tabs";
+
+/** What the app remembers between launches, its Tab typed as the frontend's Tab ("" before one was chosen). */
+export type UIState = Omit<BoundUIState, "tab"> & { tab: Tab | "" };
 
 export type {
   Conversation,
+  CopyTarget,
   Created,
   IssueList,
   IssueRow,
+  LinkRepo,
   Message,
   NewIssue,
   Onboarding,
@@ -34,7 +42,6 @@ export type {
   TodayGroup,
   TodayList,
   TodayRow,
-  UIState,
 } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 
 /** The Service methods the frontend calls, and the default browser. */
@@ -61,10 +68,18 @@ export interface Api {
   Comment(project: string, ref: string, body: string): Promise<string>;
   /** Creates an issue in the project as its owning profile, assigned to the profile user. */
   CreateIssue(project: string, n: NewIssue): Promise<Created>;
+  /** The link picker of a pinned project: its linked repositories, then its owner's others. */
+  Repositories(project: string): Promise<LinkRepo[] | null>;
+  /** Links repo to the project as its owning profile, or unlinks it; resolves the outcome to report. */
+  Link(project: string, repo: string, link: boolean): Promise<string>;
+  /** The copy menu of item ref, as the TUI's y: its URL, reference, repo, project, and linked pull requests. */
+  CopyTargets(project: string, ref: string): Promise<CopyTarget[] | null>;
+  /** Puts value on the clipboard; resolves the outcome to report. */
+  Copy(value: string): Promise<string>;
   /** Calls listener on View → Refresh (⌘R) in the app's menu; returns the unsubscribe. */
   onRefresh(listener: () => void): () => void;
-  /** Calls listener with the Tab ("issues", "prs", "today") of View → Issues, PRs, Today (⌘1–⌘3); returns the unsubscribe. */
-  onTab(listener: (tab: string) => void): () => void;
+  /** Calls listener with the Tab of View → Issues, PRs, Today (⌘1–⌘3), if it names one; returns the unsubscribe. */
+  onTab(listener: (tab: Tab) => void): () => void;
 }
 
 /** The real bindings, the browser, and the menu's refresh event; tsc checks they still match Api. */
@@ -72,5 +87,9 @@ export const api: Api = {
   ...Service,
   OpenURL: (url) => Browser.OpenURL(url),
   onRefresh: (listener) => Events.On("refresh", () => listener()),
-  onTab: (listener) => Events.On("tab", (e) => listener(String(Array.isArray(e.data) ? e.data[0] : e.data))),
+  onTab: (listener) =>
+    Events.On("tab", (e) => {
+      const t = String(Array.isArray(e.data) ? e.data[0] : e.data);
+      if (isTab(t)) listener(t);
+    }),
 };

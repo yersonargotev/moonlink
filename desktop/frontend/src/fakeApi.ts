@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from "./api";
+import type { Tab } from "./tabs";
 
 /**
  * A typed fake of the generated bindings: Sidebar resolves the sidebars
@@ -10,7 +11,8 @@ import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from 
  * resolves conversation(project, ref), by default an empty one;
  * PullRequests resolves pulls(project, repo, all), by default an empty
  * list; OpenURL does nothing; the writes succeed with the outcome the
- * service reports (CreateIssue makes <repo>#100). Each method records its
+ * service reports (CreateIssue makes <repo>#100); Repositories and CopyTargets
+ * resolve none; Copy reports the value copied. Each method records its
  * calls (vi.fn). menuRefresh() acts
  * as View → Refresh in the app's menu, and menuTab(tab) as View → Issues,
  * PRs, or Today.
@@ -18,7 +20,7 @@ import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from 
 export function fakeApi(
   sidebars: Sidebar[] = [],
   issues: (project: string, repo: string, all: boolean) => IssueList = (project, repo, all) => ({
-    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], repositories: [],
+    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], statusGroups: {}, repositories: [],
   }),
   today: (project: string, repo: string, all: boolean) => TodayList = (_project, repo, all) => ({
     since: "Fri Jan 2", repo, all, shown: 0, total: 0, notice: "",
@@ -34,14 +36,14 @@ export function fakeApi(
       hiddenLabel: "", reactions: "", review: "", reviewThreads: [] },
   }),
   pulls: (project: string, repo: string, all: boolean) => PullList = (project, repo, all) => ({
-    project, repo, all, shown: 0, total: 0, rows: [], statuses: [],
+    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], statusGroups: {},
   }),
 ) {
   const sidebar = vi.fn<Api["Sidebar"]>();
   if (sidebars.length > 0) sidebar.mockResolvedValue(sidebars[sidebars.length - 1]);
   for (const s of sidebars) sidebar.mockResolvedValueOnce(s);
   const listeners = new Set<() => void>();
-  const tabListeners = new Set<(tab: string) => void>();
+  const tabListeners = new Set<(tab: Tab) => void>();
   return {
     Sidebar: sidebar,
     Issues: vi.fn<Api["Issues"]>(async (project, repo, all) => issues(project, repo, all)),
@@ -58,6 +60,10 @@ export function fakeApi(
       const url = `https://github.com/${n.repo}/issues/100`;
       return { ref: `${n.repo}#100`, url, mine: true, message: `Created ${n.repo}#100 ${url}`, problem: "" };
     }),
+    Repositories: vi.fn<Api["Repositories"]>(async () => []),
+    Link: vi.fn<Api["Link"]>(async (project, repo, link) => (link ? `Linked ${repo} to ${project}` : `Unlinked ${repo} from ${project}`)),
+    CopyTargets: vi.fn<Api["CopyTargets"]>(async () => []),
+    Copy: vi.fn<Api["Copy"]>(async (value) => `Copied ${value}`),
     onRefresh: vi.fn<Api["onRefresh"]>((listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -67,6 +73,6 @@ export function fakeApi(
       tabListeners.add(listener);
       return () => tabListeners.delete(listener);
     }),
-    menuTab: (tab: string) => tabListeners.forEach((l) => l(tab)),
-  } satisfies Api & { menuRefresh(): void; menuTab(tab: string): void };
+    menuTab: (tab: Tab) => tabListeners.forEach((l) => l(tab)),
+  } satisfies Api & { menuRefresh(): void; menuTab(tab: Tab): void };
 }

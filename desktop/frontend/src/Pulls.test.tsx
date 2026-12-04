@@ -22,7 +22,7 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
 // ReviewRequestsBoard's mine scope as internal/desktop's PullRequests serves it.
 function mine(project: string, repo: string, all: boolean): PullList {
   return {
-    project, repo, all, shown: 3, total: 10, statuses: ["Todo", "In Progress", "Done"],
+    project, repo, all, shown: 3, total: 10, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" },
     rows: [
       pull("acme/web#21", "Fix login redirect"),
       pull("acme/web#50", "Rotate session keys", { review: "requested", status: "In Progress", statusGroup: "in_progress" }),
@@ -115,7 +115,7 @@ describe("PRs tab", () => {
 
   it("offers the whole project when none of its pull requests are mine", async () => {
     const api = fakeApi([sidebar], undefined, undefined, undefined, (project, repo, all) => ({
-      project, repo, all, shown: 0, total: all ? 0 : 4, rows: [], statuses: [],
+      project, repo, all, shown: 0, total: all ? 0 : 4, rows: [], statuses: [], statusGroups: {},
     }));
     const user = await openPRs(api);
 

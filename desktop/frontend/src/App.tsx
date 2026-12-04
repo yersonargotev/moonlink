@@ -1,51 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  Api,
-  IssueList as IssueListData,
-  NewIssue,
-  PullList as PullListData,
-  Sidebar as SidebarData,
-  TodayList as TodayListData,
-  UIState,
-} from "./api";
+import { useEffect, useRef, useState } from "react";
+import type { Api, NewIssue, UIState } from "./api";
 import CommandPalette, { type Command } from "./CommandPalette";
 import Conversation from "./Conversation";
 import ItemActions, { Composer } from "./ItemActions";
 import RefreshState, { RefreshProblem } from "./RefreshState";
 import IssueList from "./IssueList";
+import LinkPicker from "./LinkPicker";
 import NewIssueForm from "./NewIssueForm";
 import { openLinksOutside } from "./links";
-import { searchIssues, searchPulls, searchToday } from "./search";
+import { searchedIssues, searchedPulls, searchedToday } from "./search";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
 import PullList from "./PullList";
 import Sidebar, { type Selection } from "./Sidebar";
 import TodayList from "./TodayList";
-
-type Load =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; sidebar: SidebarData };
-
-type Issues =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; list: IssueListData; at: Date };
-
-type Pulls =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; list: PullListData; at: Date };
-
-type Today =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; list: TodayListData };
-
-type Tab = "issues" | "prs" | "today";
+import { useLists } from "./useLists";
+import { useRefresh } from "./useRefresh";
+import { isTab, tabs, type Tab } from "./tabs";
 
 /** The Tab each of ⌘1, ⌘2, and ⌘3 shows, as 1, 2, and 3 do in the TUI. */
-const tabs: Record<string, Tab> = { "1": "issues", "2": "prs", "3": "today" };
+const tabKeys: Record<string, Tab> = Object.fromEntries(tabs.map((t, i) => [String(i + 1), t.tab]));
 
 const none: ReadonlySet<string> = new Set();
 
@@ -67,6 +41,8 @@ function toggled(set: ReadonlySet<string>, key: string, add: boolean): Set<strin
 
 /** The sidebar Pane's width in pixels: by default, and its limits. */
 const sidebarWidth = { initial: 240, min: 180, max: 480 };
+/** The list Pane's width in pixels: by default, and its limits; the detail Pane takes the rest. */
+const listWidth = { initial: 520, min: 300, max: 900 };
 
 /**
  * The window: onboarding until MoonLink can work, then the Panes. It opens
@@ -74,19 +50,17 @@ const sidebarWidth = { initial: 240, min: 180, max: 480 };
  * remembered through the service (Application Support/MoonLink).
  */
 export default function App({ api }: { api: Api }) {
-  const [load, setLoad] = useState<Load>({ state: "loading" });
   const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
+  // The Pane widths while a resize runs, before they are remembered.
   const [width, setWidth] = useState<number>();
+  const [listResize, setListResize] = useState<number>();
   const [selection, setSelection] = useState<Selection>();
   const [all, setAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   // Per pinned project, the issues collapsed over their sub-issues, for the session.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-  const [issues, setIssues] = useState<Issues>({ state: "loading" });
   // Per item Tab, the item whose conversation the detail Pane shows, and the project it was selected in.
   const [open, setOpen] = useState<Partial<Record<Tab, { project: string; ref: string }>>>({});
-  const [pulls, setPulls] = useState<Pulls>({ state: "loading" });
-  const [today, setToday] = useState<Today>({ state: "loading" });
   // The outcome of the last write, as the TUI's status line reports it.
   const [notice, setNotice] = useState<{ error: boolean; text: string }>();
   // Bumped after each write, to read the lists again with its local edit.
@@ -94,10 +68,6 @@ export default function App({ api }: { api: Api }) {
   // Bumped after each comment, to read the open conversation again.
   const [commented, setCommented] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState<string>();
-  // Bumped by every refresh that lands, so the list reads the new board.
-  const [refreshed, setRefreshed] = useState(0);
   // The list search (⌘F), shared by the Tabs as the TUI's filter is; open while its field shows.
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -105,61 +75,11 @@ export default function App({ api }: { api: Api }) {
   // The ⌘K command palette, and the items of every pinned project it reaches, read when it opens.
   const [palette, setPalette] = useState(false);
   const [paletteItems, setPaletteItems] = useState<Command[]>([]);
-  const inFlight = useRef(false);
-  const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
-
-  // refresh reloads the sidebar, which refreshes every pinned board, and
-  // then the list, keeping what is shown meanwhile. A request while one
-  // runs is dropped: the running one is as fresh.
-  const refresh = useCallback(() => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setRefreshing(true);
-    api
-      .Sidebar()
-      .then(
-        (sidebar) => {
-          setLoad({ state: "loaded", sidebar });
-          setRefreshError(undefined);
-          if (!scoped.current && !sidebar.onboarding) {
-            scoped.current = true;
-            setAll(sidebar.all);
-          }
-          setRefreshed((n) => n + 1);
-        },
-        (err: unknown) => {
-          setLoad((l) => (l.state === "loaded" ? l : { state: "failed", error: message(err) }));
-          setRefreshError(message(err));
-        },
-      )
-      .finally(() => {
-        inFlight.current = false;
-        setRefreshing(false);
-      });
-  }, [api]);
-  useEffect(refresh, [refresh]);
-
-  // ⌘R and the menu's View → Refresh, the window regaining focus, and every
-  // refreshMinutes while the window is visible.
-  const minutes = (load.state === "loaded" && load.sidebar.refreshMinutes) || 5;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "r") {
-        e.preventDefault();
-        refresh();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("focus", refresh);
-    const off = api.onRefresh(refresh);
-    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), minutes * 60_000);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("focus", refresh);
-      off();
-      clearInterval(timer);
-    };
-  }, [api, refresh, minutes]);
+  // The link picker (the TUI's L), open over the current project.
+  const [linking, setLinking] = useState(false);
+  // The item whose copy menu (the TUI's y) is open: it closes when another item opens.
+  const [copying, setCopying] = useState<string>();
+  const { load, refreshing, refreshError, refreshed, refresh } = useRefresh(api, setAll);
 
   useEffect(() => {
     api.UIState().then(
@@ -171,13 +91,13 @@ export default function App({ api }: { api: Api }) {
     setUi(next);
     api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
   };
-  const tab: Tab = ui.tab === "today" || ui.tab === "prs" ? ui.tab : "issues";
+  const tab: Tab = isTab(ui.tab) ? ui.tab : "issues"; // a state file may hold anything
   const setTab = (t: Tab) => {
     if (t !== tab) remember({ ...ui, tab: t });
   };
 
   // The window's keys and the View menu's Tabs, handled with this render's state.
-  const keys = useRef<{ down(e: KeyboardEvent): void; tab(t: string): void }>(null);
+  const keys = useRef<{ down(e: KeyboardEvent): void; tab(t: Tab): void }>(null);
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current?.down(e);
     window.addEventListener("keydown", down);
@@ -194,9 +114,9 @@ export default function App({ api }: { api: Api }) {
     down(e) {
       if (e.defaultPrevented) return; // a Pane's own keys took it
       const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-      if (command && tabs[e.key]) {
+      if (command && tabKeys[e.key]) {
         e.preventDefault();
-        setTab(tabs[e.key]);
+        setTab(tabKeys[e.key]);
         return;
       }
       if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -233,9 +153,7 @@ export default function App({ api }: { api: Api }) {
       }
       listKey(e);
     },
-    tab(t) {
-      if (t === "issues" || t === "prs" || t === "today") setTab(t);
-    },
+    tab: setTab,
   };
 
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
@@ -248,68 +166,7 @@ export default function App({ api }: { api: Api }) {
     if (currentRef) setExpanded((e) => (e.has(currentRef) ? e : toggled(e, currentRef, true)));
   }, [currentRef]);
 
-  const listed = useRef(""); // the project, narrowing, and scope the list shows
-  useEffect(() => {
-    if (!currentRef) return;
-    let stale = false;
-    const key = [currentRef, narrow, all].join("\n");
-    if (listed.current !== key) setIssues({ state: "loading" }); // a refresh keeps the list until it lands
-    listed.current = key;
-    api.Issues(currentRef, narrow, all).then(
-      (list) => {
-        if (stale) return;
-        setIssues({ state: "loaded", list, at: new Date() });
-        if (list.repo !== narrow) setSelection({ project: currentRef, repo: list.repo }); // the narrowing was dropped
-      },
-      (err: unknown) => !stale && setIssues({ state: "failed", error: message(err) }),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, currentRef, narrow, all, refreshed, written]);
-
-  const pullsShown = useRef(""); // the project, narrowing, and scope the PRs tab shows
-  useEffect(() => {
-    if (!currentRef || tab !== "prs") {
-      pullsShown.current = "";
-      return;
-    }
-    let stale = false;
-    const key = [currentRef, narrow, all].join("\n");
-    if (pullsShown.current !== key) setPulls({ state: "loading" }); // a refresh keeps the list until it lands
-    pullsShown.current = key;
-    api.PullRequests(currentRef, narrow, all).then(
-      (list) => {
-        if (stale) return;
-        setPulls({ state: "loaded", list, at: new Date() });
-        if (list.repo !== narrow) setSelection({ project: currentRef, repo: list.repo }); // the narrowing was dropped
-      },
-      (err: unknown) => !stale && setPulls({ state: "failed", error: message(err) }),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, currentRef, narrow, all, tab, refreshed, written]);
-
-  // Today spans every pinned project; the narrowing applies to the current one.
-  const todayShown = useRef(""); // the project, narrowing, and scope Today shows
-  useEffect(() => {
-    if (!currentRef || tab !== "today") {
-      todayShown.current = "";
-      return;
-    }
-    let stale = false;
-    const key = [currentRef, narrow, all].join("\n");
-    if (todayShown.current !== key) setToday({ state: "loading" }); // a refresh keeps Today until it lands
-    todayShown.current = key;
-    api.Today(currentRef, narrow, all).then(
-      (list) => !stale && setToday({ state: "loaded", list }),
-      (err: unknown) => !stale && setToday({ state: "failed", error: message(err) }),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, currentRef, narrow, all, tab, refreshed, written]);
+  const { issues, setIssues, pulls, setPulls, today } = useLists(api, currentRef, narrow, all, tab, refreshed, written, setSelection);
 
   /** The rows of the shown list, in order: those the folds and the search leave. */
   const rowsShown = () => Array.from(listPane.current?.querySelectorAll<HTMLElement>("[role=tabpanel] [data-row]") ?? []);
@@ -421,6 +278,14 @@ export default function App({ api }: { api: Api }) {
         if (fold === "true") foldIssue(row.dataset.row!, true);
         else moveTo(rows.find((r) => r.dataset.row === row?.dataset.parent));
         break;
+      case "L":
+        if (!current) return;
+        setLinking(true);
+        break;
+      case "y":
+        if (!opened) return;
+        setCopying(opened);
+        break;
       case "Enter":
         if (!row || tab === "today") return;
         detailPane.current?.focus();
@@ -454,24 +319,9 @@ export default function App({ api }: { api: Api }) {
   }
 
   // What the search leaves of each list; the tags count the matches, as the TUI's do.
-  const issuesShown = issues.state === "loaded" && query.trim()
-    ? (() => {
-        const rows = searchIssues(issues.list.rows ?? [], query);
-        return { ...issues.list, rows, shown: rows.filter((r) => !r.context).length };
-      })()
-    : issues.state === "loaded" ? issues.list : undefined;
-  const pullsShownList = pulls.state === "loaded" && query.trim()
-    ? (() => {
-        const rows = searchPulls(pulls.list.rows ?? [], query);
-        return { ...pulls.list, rows, shown: rows.length };
-      })()
-    : pulls.state === "loaded" ? pulls.list : undefined;
-  const todayShownList = today.state === "loaded" && query.trim()
-    ? (() => {
-        const groups = searchToday(today.list.groups ?? [], query);
-        return { ...today.list, groups, shown: groups.reduce((n, g) => n + g.rows.length, 0) };
-      })()
-    : today.state === "loaded" ? today.list : undefined;
+  const issuesShown = issues.state === "loaded" ? searchedIssues(issues.list, query) : undefined;
+  const pullsShownList = pulls.state === "loaded" ? searchedPulls(pulls.list, query) : undefined;
+  const todayShownList = today.state === "loaded" ? searchedToday(today.list, query) : undefined;
   const closeSearch = () => {
     setQuery("");
     setSearching(false);
@@ -489,10 +339,13 @@ export default function App({ api }: { api: Api }) {
   const openStatuses = (tab === "prs" ? (openPull?.inProject ? pullList?.statuses : []) : list?.statuses) ?? [];
   // The Status shows at once; the list read after the write confirms or reverts it.
   const setStatus = (project: string, ref: string, status: string) => {
-    const patch = <R extends { ref: string; status: string; statusGroup: string }>(rows: R[] | null) =>
-      (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: "" } : r));
-    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows) } } : i));
-    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows) } } : p));
+    // The new Status takes the color of the Today group it maps to.
+    const patch = <R extends { ref: string; status: string; statusGroup: string }>(
+      rows: R[] | null,
+      groups: { [status: string]: string | undefined } | null,
+    ) => (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: groups?.[status] ?? "" } : r));
+    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows, i.list.statusGroups) } } : i));
+    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows, p.list.statusGroups) } } : p));
     void write(() => api.SetStatus(project, ref, status));
   };
   const create = async (project: string, n: NewIssue) => {
@@ -512,14 +365,15 @@ export default function App({ api }: { api: Api }) {
       id: `project ${p.ref}`, group: "Project", label: p.title || p.ref, hint: `${p.ref} · ${p.profile}`,
       run: () => select({ project: p.ref, repo: "" }),
     })),
-    ...(["issues", "prs", "today"] as const).map((t, i) => ({
-      id: `tab ${t}`, group: "Action", label: `Show ${{ issues: "Issues", prs: "PRs", today: "Today" }[t]}`, hint: `⌘${i + 1}`,
-      run: () => setTab(t),
+    ...tabs.map((t, i) => ({
+      id: `tab ${t.tab}`, group: "Action", label: `Show ${t.label}`, hint: `⌘${i + 1}`,
+      run: () => setTab(t.tab),
     })),
     { id: "refresh", group: "Action", label: "Refresh", hint: "⌘R", run: refresh },
     { id: "search", group: "Action", label: "Search the list", hint: "⌘F", run: () => setSearching(true) },
     { id: "scope", group: "Action", label: all ? "Scope: show only mine" : "Scope: show all", run: () => setAll(!all) },
     ...(current && list ? [{ id: "new", group: "Action", label: "New issue", run: () => { setTab("issues"); setCreating(true); } }] : []),
+    ...(current ? [{ id: "link", group: "Action", label: "Link repositories", hint: current.title, run: () => setLinking(true) }] : []),
     ...(current && opened
       ? [
           { id: "assign", group: "Action", label: `Assign me to ${opened}`, run: () => void write(() => api.Assign(current.ref, opened)) },
@@ -527,13 +381,18 @@ export default function App({ api }: { api: Api }) {
             id: `status ${s}`, group: "Action", label: `Set Status: ${s}`, hint: opened,
             run: () => setStatus(current.ref, opened, s),
           })),
+          { id: "copy", group: "Action", label: `Copy ${opened}…`, hint: "y", run: () => setCopying(opened) },
           { id: "comment", group: "Action", label: `Comment on ${opened}`,
             run: () => detailPane.current?.querySelector<HTMLElement>("textarea")?.focus() },
         ]
       : []),
     ...(current && opened
       ? [{ id: "browser", group: "Action", label: `Open ${opened} in the browser`,
-          run: () => { const url = (tab === "prs" ? pullsShownList : issuesShown)?.rows?.find((r) => r.ref === opened)?.url; if (url) void api.OpenURL(url); } }]
+          run: () => {
+            const rows: { ref: string; url: string }[] = (tab === "prs" ? pullsShownList?.rows : issuesShown?.rows) ?? [];
+            const url = rows.find((r) => r.ref === opened)?.url;
+            if (url) void api.OpenURL(url);
+          } }]
       : []),
     { id: "focus-sidebar", group: "Action", label: "Focus the sidebar", hint: "F6", run: () => focusPane(0) },
     { id: "focus-list", group: "Action", label: "Focus the list", hint: "F6", run: () => focusPane(1) },
@@ -541,6 +400,7 @@ export default function App({ api }: { api: Api }) {
     ...paletteItems,
   ];
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
+  const listPx = Math.min(listWidth.max, Math.max(listWidth.min, listResize ?? ui.panes?.list ?? listWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
     if (s.project !== ui.project) remember({ ...ui, project: s.project });
@@ -571,11 +431,11 @@ export default function App({ api }: { api: Api }) {
         onResize={setWidth}
         onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
       />
-      <main className="list" aria-label="List" ref={listPane}>
+      <main className="list" aria-label="List" ref={listPane} style={{ width: listPx }}>
         <div className="titlebar">
           <RefreshState refreshing={refreshing} updatedAt={load.state === "loaded" ? (load.sidebar.updatedAt ?? "") : ""} />
         </div>
-        {load.state === "loaded" && <RefreshProblem error={refreshError} projects={projects} onRetry={refresh} />}
+        {load.state === "loaded" && <RefreshProblem error={refreshError ?? load.sidebar.saveError} projects={projects} onRetry={refresh} />}
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}
         {load.state === "failed" && (
           <div role="alert" className="problem">
@@ -616,6 +476,11 @@ export default function App({ api }: { api: Api }) {
                   New issue
                 </button>
               )}
+              {tab !== "today" && (
+                <button type="button" className="new-issue-button" onClick={() => setLinking(true)}>
+                  Link repositories
+                </button>
+              )}
               {tab === "today" && todayShownList && (
                 <span className="tag muted">
                   {todayShownList.all ? "all" : "mine"} {todayShownList.shown}/{todayShownList.total}
@@ -633,49 +498,30 @@ export default function App({ api }: { api: Api }) {
               className="tabs"
               onKeyDown={(e) => {
                 // The tablist's keys (WAI-ARIA tabs, automatic activation): ←/→ move and select, Home/End jump.
-                const order: Tab[] = ["issues", "prs", "today"];
+                const order = tabs.map((t) => t.tab);
                 const at = order.indexOf(tab);
-                const next = { ArrowRight: at + 1, ArrowLeft: at + 2, Home: 0, End: 2 }[e.key];
+                const next = { ArrowRight: at + 1, ArrowLeft: at + order.length - 1, Home: 0, End: order.length - 1 }[e.key];
                 if (next === undefined) return;
                 e.preventDefault();
-                const t = order[next % 3];
+                const t = order[next % order.length];
                 setTab(t);
                 e.currentTarget.querySelector<HTMLElement>(`#tab-${t}`)?.focus();
               }}
             >
-              <button
-                type="button"
-                role="tab"
-                id="tab-issues"
-                aria-selected={tab === "issues"}
-                tabIndex={tab === "issues" ? 0 : -1}
-                aria-controls="panel-issues"
-                onClick={() => setTab("issues")}
-              >
-                Issues
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-prs"
-                aria-selected={tab === "prs"}
-                tabIndex={tab === "prs" ? 0 : -1}
-                aria-controls="panel-prs"
-                onClick={() => setTab("prs")}
-              >
-                PRs
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-today"
-                aria-selected={tab === "today"}
-                tabIndex={tab === "today" ? 0 : -1}
-                aria-controls="panel-today"
-                onClick={() => setTab("today")}
-              >
-                Today
-              </button>
+              {tabs.map((t) => (
+                <button
+                  key={t.tab}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.tab}`}
+                  aria-selected={tab === t.tab}
+                  tabIndex={tab === t.tab ? 0 : -1}
+                  aria-controls={`panel-${t.tab}`}
+                  onClick={() => setTab(t.tab)}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
             {(searching || query) && (
               <input
@@ -768,6 +614,14 @@ export default function App({ api }: { api: Api }) {
           </p>
         )}
       </main>
+      <PaneResizer
+        label="Resize the list"
+        width={listPx}
+        min={listWidth.min}
+        max={listWidth.max}
+        onResize={setListResize}
+        onResized={(w) => remember({ ...ui, panes: { ...ui.panes, list: w } })}
+      />
       <aside className="detail" aria-label="Detail" tabIndex={-1} ref={detailPane}>
         <div className="titlebar" />
         {current && creating && list ? (
@@ -783,10 +637,15 @@ export default function App({ api }: { api: Api }) {
         ) : current && opened ? (
           <div className="item-detail">
             <ItemActions
+              key={`actions:${opened}`}
               row={openRow}
               statuses={openStatuses}
               onStatus={(status) => setStatus(current.ref, opened, status)}
               onAssign={() => void write(() => api.Assign(current.ref, opened))}
+              copying={copying === opened}
+              onCopying={(o) => setCopying(o ? opened : undefined)}
+              copyTargets={() => api.CopyTargets(current.ref, opened)}
+              onCopy={(value) => void write(() => api.Copy(value))}
             />
             <Conversation key={`${opened}:${commented}`} api={api} project={current.ref} item={opened} />
             <Composer
@@ -805,6 +664,15 @@ export default function App({ api }: { api: Api }) {
           </p>
         )}
       </aside>
+      {linking && current && (
+        <LinkPicker
+          api={api}
+          project={current.ref}
+          title={current.title}
+          onLink={(repo, link) => void write(() => api.Link(current.ref, repo, link))}
+          onClose={() => setLinking(false)}
+        />
+      )}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
     </div>
   );

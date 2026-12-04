@@ -190,6 +190,30 @@ describe("remembered state", () => {
     expect(handle).toHaveAttribute("aria-valuenow", "180");
   });
 
+  it("opens with the list width it had, beside the detail Pane", async () => {
+    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 300, list: 600 } }, { onboarding: null, all: false, projects: [roadmap] })} />);
+
+    expect(await screen.findByRole("separator", { name: "Resize the list" })).toHaveAttribute("aria-valuenow", "600");
+    expect(screen.getByRole("main", { name: "List" })).toHaveStyle({ width: "600px" });
+  });
+
+  it("resizes the list from the keyboard and remembers its width with the sidebar's", async () => {
+    const user = userEvent.setup();
+    const api = remembering({ project: "acme/12", tab: "", panes: { sidebar: 300 } }, { onboarding: null, all: false, projects: [roadmap] });
+    render(<App api={api} />);
+    const handle = await screen.findByRole("separator", { name: "Resize the list" });
+    expect(handle).toHaveAttribute("aria-valuenow", "520");
+
+    handle.focus();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+
+    expect(handle).toHaveAttribute("aria-valuenow", "488");
+    expect(screen.getByRole("main", { name: "List" })).toHaveStyle({ width: "488px" });
+    expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "acme/12", tab: "", panes: { sidebar: 300, list: 488 } });
+    await user.keyboard("{End}");
+    expect(handle).toHaveAttribute("aria-valuenow", "900");
+  });
+
   it("opens with the defaults when the remembered state cannot be read", async () => {
     const api = fakeApi({ onboarding: null, all: false, projects: [roadmap, sideProject] });
     api.UIState.mockRejectedValue(new Error("unreadable"));

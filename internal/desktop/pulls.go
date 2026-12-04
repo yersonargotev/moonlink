@@ -2,12 +2,10 @@ package desktop
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/yersonargotev/moonlink/internal/app"
 	"github.com/yersonargotev/moonlink/internal/board"
-	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/today"
 )
 
@@ -29,6 +27,9 @@ type PullList struct {
 	// Statuses are the project's Status options, in order; empty when it
 	// has no Status field. A related pull request has no Status to set.
 	Statuses []string `json:"statuses"`
+	// StatusGroups maps each Status option to the Today group it maps to
+	// (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+	StatusGroups map[string]string `json:"statusGroups"`
 }
 
 // PullRow is a pull request in the PRs tab.
@@ -59,23 +60,16 @@ type PullRow struct {
 // repository repo unless it is "". It reads the last refreshed snapshot
 // (see Sidebar) and makes no GitHub call.
 func (s *Service) PullRequests(ctx context.Context, project, repo string, all bool) (PullList, error) {
-	cfg, err := config.Load(s.app.System)
+	cfg, b, repo, err := s.list(project, repo)
 	if err != nil {
 		return PullList{}, err
-	}
-	b, ok := s.snapshot().Board(project)
-	if !ok {
-		return PullList{}, fmt.Errorf("project %s has not been read yet", project)
-	}
-	if !isProjectRepo(b, repo) {
-		repo = ""
 	}
 	q := board.Query{Kind: app.KindPullRequest, All: all, Repo: repo}
 	items := b.Select(q)
 	whole := q
 	whole.All = true
 	list := PullList{Project: project, Repo: repo, All: all, Shown: len(items), Total: len(b.Select(whole)), Rows: []PullRow{},
-		Statuses: statuses(b)}
+		Statuses: statuses(b), StatusGroups: statusGroups(cfg, b)}
 	for _, it := range items {
 		row := PullRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: it.StateLabel(),
 			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...)}
