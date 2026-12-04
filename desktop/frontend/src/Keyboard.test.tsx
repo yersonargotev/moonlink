@@ -159,4 +159,28 @@ describe("Keyboard", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     expect(screen.getAllByRole("option")).toHaveLength(2);
   });
+
+  it("moves the focus between the Panes with F6 and Shift-F6, enter, and escape", async () => {
+    const user = userEvent.setup();
+    render(<App api={app()} />);
+    const list = await screen.findByRole("tree", { name: "Issues" });
+    const project = screen.getByRole("treeitem", { name: "Roadmap" });
+    const detail = screen.getByRole("complementary", { name: "Detail" });
+
+    await user.keyboard("{F6}");
+    expect(project).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(within(list).getByRole("treeitem", { name: /Login revamp/ })).toHaveFocus();
+    await user.keyboard("j{Enter}");
+    expect(detail).toHaveFocus();
+    expect(await within(detail).findByRole("feed", { name: "Conversation" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(list).getByRole("treeitem", { name: /Login form/ })).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(detail).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(project).toHaveFocus();
+    await user.keyboard("{Shift>}{F6}{/Shift}");
+    expect(detail).toHaveFocus();
+  });
 });

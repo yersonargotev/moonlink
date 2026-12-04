@@ -34,6 +34,8 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
     if (last && last.owner.toLowerCase() === p.owner.toLowerCase()) last.projects.push(p);
     else owners.push({ owner: p.owner, projects: [p] });
   }
+  // The one item of the tree in the Tab order: the selected project or project repository.
+  const focusable = selection?.repo ? `${selection.project} ${projects.find((p) => p.ref === selection.project)?.repos?.find((r) => sameRepo(r.repo, selection.repo))?.repo}` : selection?.project;
   return (
     <>
       <ul role="tree" aria-label="Pinned projects" className="tree">
@@ -54,6 +56,8 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
                     aria-label={name}
                     aria-selected={current && !selection?.repo}
                     aria-expanded={folds ? open : undefined}
+                    tabIndex={focusable === p.ref ? 0 : -1}
+                    data-project={p.ref}
                     className="project"
                     title={p.error ? `${p.ref}: ${p.error}` : p.ref}
                     onClick={() => onSelect({ project: p.ref, repo: "" })}
@@ -63,6 +67,7 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
                         <button
                           type="button"
                           className="fold"
+                          tabIndex={-1}
                           aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -89,6 +94,9 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
                               role="treeitem"
                               aria-label={`${label} ${r.items}`}
                               aria-selected={current && !!selection?.repo && sameRepo(selection.repo, r.repo)}
+                              tabIndex={focusable === `${p.ref} ${r.repo}` ? 0 : -1}
+                              data-project={p.ref}
+                              data-repo={r.repo}
                               className="repo"
                               title={r.repo}
                               onClick={(e) => {

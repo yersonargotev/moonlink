@@ -183,6 +183,7 @@ export default function App({ api }: { api: Api }) {
       off();
     };
   }, [api]);
+  const sidebarPane = useRef<HTMLElement>(null);
   const listPane = useRef<HTMLElement>(null);
   const detailPane = useRef<HTMLElement>(null);
   keys.current = {
@@ -191,6 +192,11 @@ export default function App({ api }: { api: Api }) {
       if (command && tabs[e.key]) {
         e.preventDefault();
         setTab(tabs[e.key]);
+        return;
+      }
+      if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        cyclePanes(e.shiftKey ? -1 : 1);
         return;
       }
       if (command && e.key.toLowerCase() === "f") {
@@ -295,6 +301,19 @@ export default function App({ api }: { api: Api }) {
   function focusRow() {
     const rows = rowsShown();
     (rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0])?.focus();
+  }
+  /** Focuses the next Pane (sidebar, list, detail) in direction by, wrapping around. */
+  function cyclePanes(by: 1 | -1) {
+    const panes = [sidebarPane.current, listPane.current, detailPane.current];
+    const at = panes.findIndex((p) => p?.contains(document.activeElement));
+    const next = (at < 0 ? (by > 0 ? 0 : 2) : (at + by + 3) % 3) as 0 | 1 | 2;
+    if (next === 0) {
+      const items = Array.from(sidebarPane.current?.querySelectorAll<HTMLElement>("[role=treeitem][tabindex]") ?? []);
+      (items.find((i) => i.tabIndex === 0) ?? items[0])?.focus();
+    } else if (next === 1) {
+      if (rowsShown().length > 0) focusRow();
+      else listPane.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
+    } else detailPane.current?.focus();
   }
   /** Moves to row: focuses it and, on an item Tab, opens it in the detail Pane. */
   function moveTo(row: HTMLElement | undefined) {
@@ -429,7 +448,7 @@ export default function App({ api }: { api: Api }) {
 
   return (
     <div className="window" onClickCapture={openLinksOutside(api)} onAuxClickCapture={openLinksOutside(api)}>
-      <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }}>
+      <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }} ref={sidebarPane}>
         <div className="titlebar" />
         {load.state === "loaded" && (
           <Sidebar
