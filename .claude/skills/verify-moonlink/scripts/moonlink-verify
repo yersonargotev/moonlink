@@ -65,6 +65,12 @@ Usage: moonlink-verify <command> [args]
   desktop set-frame <x> <y> <w> <h>
                                 move and resize the native window with System Events (needs Accessibility)
   desktop menu <menu> <item>    click a menu item of the native window's menu bar (needs Accessibility)
+  desktop key <key> [cmd|shift|ctrl|opt]...
+                                type one key into the native window, frontmost first: a character, or
+                                enter, escape, tab, f6, up, down, pageup, pagedown (needs Accessibility)
+  desktop type <text>           type text into the native window (needs Accessibility)
+  desktop ax <label>            the native window's accessibility tree, as VoiceOver reads it, to <label>.txt
+                                (needs Accessibility)
   desktop sheet [<button>]      print the text of the native window's sheet; with a button name, click it
   desktop clipboard <label>     save the Mac clipboard (pbpaste) to evidence/<label>.txt and print it
   desktop token expired|valid   make the desktop app's gh auth token answer a token GitHub refuses (401), or the real one
@@ -725,6 +731,47 @@ cmd_desktop() {
       desktop_osa "click menu item \"$2\" of menu \"$1\" of menu bar item \"$1\" of menu bar 1" >/dev/null
       printf 'menu %s > %s\n' "$1" "$2" >>"$V_EVIDENCE/desktop-actions.log"
       ;;
+    key)
+      # key <char|name> [cmd|shift|ctrl|opt]...: types one key into the native
+      # window, frontmost first; names: enter escape tab f6 up down pageup pagedown.
+      [[ $# -ge 1 ]] || die "usage: desktop key <char|enter|escape|tab|f6|up|down|pageup|pagedown> [cmd|shift|ctrl|opt]..."
+      local k="$1" stroke mods=() m using=""
+      shift
+      for m in "$@"; do
+        case "$m" in
+          cmd) mods+=("command down") ;; shift) mods+=("shift down") ;;
+          ctrl) mods+=("control down") ;; opt) mods+=("option down") ;;
+          *) die "unknown modifier $m" ;;
+        esac
+      done
+      if [[ ${#mods[@]} -gt 0 ]]; then using=" using {$(IFS=,; echo "${mods[*]}" | sed 's/,/, /g')}"; fi
+      case "$k" in
+        enter) stroke="key code 36" ;; escape) stroke="key code 53" ;; tab) stroke="key code 48" ;;
+        f6) stroke="key code 97" ;; up) stroke="key code 126" ;; down) stroke="key code 125" ;;
+        pageup) stroke="key code 116" ;; pagedown) stroke="key code 121" ;;
+        ?) stroke="keystroke \"$k\"" ;;
+        *) die "unknown key $k" ;;
+      esac
+      desktop_osa "set frontmost to true" >/dev/null
+      desktop_osa "$stroke$using" >/dev/null
+      printf 'key %s %s\n' "$k" "$*" >>"$V_EVIDENCE/desktop-actions.log"
+      ;;
+    type)
+      [[ $# -eq 1 ]] || die "usage: desktop type <text>"
+      desktop_osa "set frontmost to true" >/dev/null
+      desktop_osa "keystroke \"$1\"" >/dev/null
+      printf 'type %s\n' "$1" >>"$V_EVIDENCE/desktop-actions.log"
+      ;;
+    ax)
+      # ax <label>: the native window's accessibility tree, as VoiceOver reads
+      # it (AXManualAccessibility makes WebKit expose the page), to <label>.txt.
+      local label="${1:?label}" pid
+      pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
+      desktop_ax "$pid" >"$V_EVIDENCE/$label.txt" || die "could not read the accessibility tree: grant Accessibility to this terminal"
+      grep -q AXWebArea "$V_EVIDENCE/$label.txt" || { sleep 2; desktop_ax "$pid" >"$V_EVIDENCE/$label.txt"; }
+      cat "$V_EVIDENCE/$label.txt"
+      echo "[evidence $V_EVIDENCE/$label.txt]"
+      ;;
     sheet)
       desktop_osa 'get value of every static text of sheet 1 of window 1'
       if [[ -n "${1:-}" ]]; then
@@ -753,8 +800,7 @@ cmd_desktop() {
           esac
       echo "desktop token $1"
       ;;
-    *) die "usage: desktop build|start [--finder]|open|pw <playwright-cli args>|window|screenshot <label>|token expired|valid|stop" ;;
-    *) die "usage: desktop build|start|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|menu|sheet|clipboard <label>|token expired|valid|stop" ;;
+    *) die "usage: desktop build|start [--finder]|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|menu|key|type|ax <label>|sheet|clipboard <label>|token expired|valid|stop" ;;
   esac
 }
 
@@ -767,6 +813,42 @@ desktop_osa() {
   out="$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to $1" 2>&1)" \
     || die "System Events failed ($out): grant Accessibility to this terminal, or ask the user"
   printf '%s\n' "$out"
+}
+
+# desktop_ax prints the accessibility tree of pid's main window, one
+# element per line (role/subrole [role description] name), leaving out
+# unnamed groups and static text. Needs Accessibility permission.
+desktop_ax() {
+  PID="$1" swift - <<'SWIFT' 2>/dev/null
+import ApplicationServices
+import Foundation
+let pid = pid_t(ProcessInfo.processInfo.environment["PID"]!)!
+let app = AXUIElementCreateApplication(pid)
+AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+Thread.sleep(forTimeInterval: 1.0)
+func attr(_ e: AXUIElement, _ n: String) -> String {
+  var v: CFTypeRef?
+  if AXUIElementCopyAttributeValue(e, n as CFString, &v) == .success, let s = v as? String { return s }
+  return ""
+}
+func walk(_ e: AXUIElement, _ d: Int) {
+  let role = attr(e, "AXRole"), sub = attr(e, "AXSubrole"), rd = attr(e, "AXRoleDescription")
+  let name = [attr(e, "AXTitle"), attr(e, "AXDescription"), attr(e, "AXValue")].filter { !$0.isEmpty }.joined(separator: " | ")
+  var next = d
+  if !((role == "AXGroup" && name.isEmpty) || role == "AXStaticText") {
+    print(String(repeating: "  ", count: d) + role + (sub.isEmpty ? "" : "/" + sub) + " [" + rd + "] " + String(name.prefix(80)))
+    next = d + 1
+  }
+  var kids: CFTypeRef?
+  if AXUIElementCopyAttributeValue(e, "AXChildren" as CFString, &kids) == .success, let arr = kids as? [AXUIElement] {
+    for k in arr { walk(k, next) }
+  }
+}
+var wins: CFTypeRef?
+AXUIElementCopyAttributeValue(app, "AXWindows" as CFString, &wins)
+if let w = (wins as? [AXUIElement])?.first(where: { attr($0, "AXSubrole") == "AXStandardWindow" }) { walk(w, 0) }
+SWIFT
 }
 
 # desktop_window_frame prints "x y width height" of pid's first on-screen
