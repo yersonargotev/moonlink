@@ -1,10 +1,8 @@
 import { useState } from "react";
-import type { IssueRow } from "./api";
-
 interface Props {
   /** The open item's row in the list, when the list holds it. */
-  row?: IssueRow;
-  /** The project's Status options, in order. */
+  row?: { status: string };
+  /** The Status options the item can take, in order: none for a related pull request, which has no Status. */
   statuses: string[];
   onStatus(status: string): void;
   onAssign(): void;
