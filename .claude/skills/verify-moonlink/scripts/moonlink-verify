@@ -48,6 +48,16 @@ Usage: moonlink-verify <command> [args]
   config unmap                  remove the run's status_mapping
   config twin                   add a profile "twin" for the run's own user, so two profiles reach the sandbox
                                 project (the per-profile copies of a list without --project; read-only)
+  desktop build                 build the desktop frontend, then its server-mode and native binaries into the run
+  desktop start [--finder]      run the server-mode desktop app (HTTP on a free local port) in the run's tmux server,
+                                with the isolated HOME and the gh shim (evidence/desktop.gh); --finder starts it
+                                with Finder's empty environment and minimal PATH instead, so it resolves gh itself
+  desktop open                  open the desktop app's page in the run's playwright-cli browser session
+  desktop pw <args>             run playwright-cli in that session from the evidence dir (snapshot, click <ref>,
+                                screenshot --filename=<label>.png, console, ...); logged to desktop-actions.log
+  desktop window                launch the native desktop window with the same isolated environment
+  desktop screenshot <label>    capture the native window to evidence/<label>.png (needs Screen Recording)
+  desktop stop                  close the browser session and stop the desktop server and window
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
 Environment:
@@ -578,8 +588,122 @@ cmd_config() {
   esac
 }
 
+# --- desktop app ------------------------------------------------------------
+
+# desktop_env prints the env(1) arguments that run a desktop binary like ml:
+# the disposable HOME, gh's config dir, and the run's gh shim through
+# MOONLINK_GH (the app would otherwise resolve gh from the login shell, and
+# skip the shim), logging gh calls to evidence/desktop.gh.
+desktop_env() {
+  printf '%q ' env -u CLAUDE_CONFIG_DIR HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
+    GH_CONFIG_DIR="$V_GH_CONFIG_DIR" MOONLINK_GH="${MOONLINK_VERIFY_DESKTOP_GH:-$(gh_shim)/gh}" \
+    MOONLINK_VERIFY_GH_LOG="$V_EVIDENCE/desktop.gh" "$@"
+}
+
+desktop_port() { cat "$RUN_DIR/desktop-port" 2>/dev/null || die "the desktop server is not running; desktop start first"; }
+
+# pw runs playwright-cli in the run's own browser session, from the
+# evidence dir (it writes .playwright-cli/ into its working directory), and
+# logs the action.
+pw() {
+  command -v playwright-cli >/dev/null || die "playwright-cli is not on PATH"
+  printf '%s\n' "$*" >>"$V_EVIDENCE/desktop-actions.log"
+  (cd "$V_EVIDENCE" && playwright-cli -s="moonlink-verify-$MOONLINK_VERIFY_RUN_ID" "$@")
+}
+
+cmd_desktop() {
+  load_run
+  local sub="${1:-}"; shift || true
+  case "$sub" in
+    build)
+      # The frontend builds in the checkout (desktop/frontend/node_modules and
+      # dist, both git-ignored): go:embed reads dist from there.
+      command -v npm >/dev/null || die "npm is not on PATH"
+      (cd "$REPO/desktop/frontend" && { [[ -d node_modules ]] || npm ci; } && npm run build) >"$V_EVIDENCE/desktop-build.log" 2>&1 \
+        || { tail -20 "$V_EVIDENCE/desktop-build.log"; die "frontend build failed"; }
+      (cd "$REPO" && go build -tags production,server -o "$RUN_DIR/bin/moonlink-desktop-server" ./cmd/moonlink-desktop \
+        && go build -tags production -o "$RUN_DIR/bin/moonlink-desktop" ./cmd/moonlink-desktop) >>"$V_EVIDENCE/desktop-build.log" 2>&1 \
+        || { grep -v 'ld: warning' "$V_EVIDENCE/desktop-build.log" | tail -20; die "desktop build failed"; }
+      echo "built $RUN_DIR/bin/moonlink-desktop-server and $RUN_DIR/bin/moonlink-desktop"
+      ;;
+    start)
+      # The server-mode build: the same app over HTTP on a free local port,
+      # in the run's tmux server, for playwright-cli to drive.
+      [[ -x "$RUN_DIR/bin/moonlink-desktop-server" ]] || die "desktop build first"
+      tm has-session -t desktop 2>/dev/null && die "the desktop server is already running for this run"
+      # --finder starts it as Finder would: an empty environment with the
+      # minimal PATH, no MOONLINK_GH, so the app must find gh itself
+      # (login shell, then Homebrew); its gh calls are then not logged.
+      local launch_env
+      if [[ "${1:-}" == --finder ]]; then
+        launch_env="$(printf '%q ' env -i HOME="$V_HOME" USER="${USER:-}" SHELL="${SHELL:-/bin/zsh}" TMPDIR="${TMPDIR:-/tmp}" \
+          PATH=/usr/bin:/bin:/usr/sbin:/sbin GH_CONFIG_DIR="$V_GH_CONFIG_DIR")"
+      else
+        launch_env="$(desktop_env)"
+      fi
+      local port=$((18100 + $$ % 800)) i
+      while nc -z localhost "$port" 2>/dev/null; do port=$((port + 1)); done
+      tm -f /dev/null new-session -d -s desktop -x 200 -y 50
+      tm set-option -t desktop remain-on-exit on
+      tm respawn-pane -k -t desktop "$launch_env MOONLINK_DESKTOP_PORT=$port $(printf '%q' "$RUN_DIR/bin/moonlink-desktop-server") >>$(printf '%q' "$V_EVIDENCE/desktop-server.log") 2>&1"
+      for ((i = 0; i < 120; i++)); do
+        if curl -fs -o /dev/null "http://localhost:$port/" 2>/dev/null; then
+          echo "$port" >"$RUN_DIR/desktop-port"
+          echo "desktop server on http://localhost:$port/ (log: $V_EVIDENCE/desktop-server.log)"
+          return 0
+        fi
+        sleep 0.25
+      done
+      tail -20 "$V_EVIDENCE/desktop-server.log" >&2
+      die "the desktop server did not answer on port $port"
+      ;;
+    open) local port; port="$(desktop_port)" || exit 2; pw open "http://localhost:$port/" ;;
+    pw) pw "$@" ;;
+    window)
+      # The native window, with the same isolated environment.
+      [[ -x "$RUN_DIR/bin/moonlink-desktop" ]] || die "desktop build first"
+      tm has-session -t window 2>/dev/null && die "the desktop window is already running for this run"
+      tm -f /dev/null new-session -d -s window -x 200 -y 50
+      tm set-option -t window remain-on-exit on
+      tm respawn-pane -k -t window "exec $(desktop_env) $(printf '%q' "$RUN_DIR/bin/moonlink-desktop") >>$(printf '%q' "$V_EVIDENCE/desktop-window.log") 2>&1"
+      echo "desktop window started (pid $(tm display-message -p -t window '#{pane_pid}'))"
+      ;;
+    screenshot)
+      # A screenshot of the real window. macOS needs Screen Recording
+      # permission for the terminal that runs this.
+      local label="${1:?label}" pid id
+      pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
+      id="$(desktop_window_id "$pid")" || die "no on-screen window of pid $pid (macOS hides other apps' windows without Screen Recording permission)"
+      screencapture -x -o -l"$id" "$V_EVIDENCE/$label.png" 2>"$RUN_DIR/screencapture.err" && [[ -s "$V_EVIDENCE/$label.png" ]] \
+        || die "screencapture failed ($(cat "$RUN_DIR/screencapture.err")): grant Screen Recording to this terminal, or ask the user for the screenshot"
+      echo "[evidence $V_EVIDENCE/$label.png]"
+      ;;
+    stop)
+      (cd "$V_EVIDENCE" && playwright-cli -s="moonlink-verify-$MOONLINK_VERIFY_RUN_ID" close >/dev/null 2>&1) || true
+      tm kill-session -t desktop 2>/dev/null || true
+      tm kill-session -t window 2>/dev/null || true
+      rm -f "$RUN_DIR/desktop-port"
+      ;;
+    *) die "usage: desktop build|start|open|pw <playwright-cli args>|window|screenshot <label>|stop" ;;
+  esac
+}
+
+# desktop_window_id prints the CGWindowID of pid's first on-screen window.
+desktop_window_id() {
+  PID="$1" swift - <<'SWIFT' 2>/dev/null | head -1 | grep .
+import CoreGraphics
+import Foundation
+let pid = Int(ProcessInfo.processInfo.environment["PID"]!)!
+let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+for w in list where (w[kCGWindowOwnerPID as String] as? Int) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+  print(w[kCGWindowNumber as String] as! Int)
+}
+SWIFT
+}
+
 cmd_cleanup() {
   load_run
+  (cd "$V_EVIDENCE" && playwright-cli -s="moonlink-verify-$MOONLINK_VERIFY_RUN_ID" close >/dev/null 2>&1) || true
   tm kill-server 2>/dev/null || true
   local rc=0 f item want got
   if [[ -d "$RUN_DIR/original-status" ]]; then
@@ -617,6 +741,7 @@ case "${1:-}" in
   snapshot-links) cmd_snapshot_links ;;
   tui) shift; cmd_tui "$@" ;;
   packages) shift; cmd_packages "$@" ;;
+  desktop) shift; cmd_desktop "$@" ;;
   config) shift; cmd_config "$@" ;;
   cleanup) cmd_cleanup ;;
   -h | --help | help | "") usage ;;
