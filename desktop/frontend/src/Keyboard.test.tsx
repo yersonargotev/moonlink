@@ -183,4 +183,51 @@ describe("Keyboard", () => {
     await user.keyboard("{Shift>}{F6}{/Shift}");
     expect(detail).toHaveFocus();
   });
+
+  it("reaches any pinned project, item, and action from the ⌘K command palette", async () => {
+    const user = userEvent.setup();
+    const api = app();
+    render(<App api={api} />);
+    await screen.findByRole("tree", { name: "Issues" });
+
+    await user.keyboard("{Meta>}k{/Meta}");
+    const palette = screen.getByRole("dialog", { name: "Command palette" });
+    const input = within(palette).getByRole("combobox", { name: "Command" });
+    expect(input).toHaveFocus();
+    expect(await within(palette).findByRole("option", { name: /^Side project, Project/ })).toBeInTheDocument();
+    expect(await within(palette).findByRole("option", { name: /^#5 Rate limit search, Issue/ })).toBeInTheDocument();
+    expect(within(palette).getByRole("option", { name: "Refresh, Action, ⌘R" })).toBeInTheDocument();
+
+    // An item of another pinned project: its project is selected, its Tab shown, and it is opened.
+    await user.keyboard("readme");
+    expect(within(palette).getAllByRole("option")).toHaveLength(1);
+    expect(input).toHaveAttribute("aria-activedescendant", within(palette).getByRole("option").id);
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Side project");
+    await waitFor(() => expect(api.Conversation).toHaveBeenLastCalledWith("alice-labs/3", "alice-labs/a#1"));
+
+    // A pull request: the PRs Tab.
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard("rotate");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("tab", { name: "PRs", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Rotate session keys/, selected: true })).toBeInTheDocument();
+    expect(api.Conversation).toHaveBeenLastCalledWith("acme/12", "acme/web#50");
+
+    // An action on the open issue.
+    await user.keyboard("{Meta>}1{/Meta}");
+    await user.click(await screen.findByRole("treeitem", { name: /Dark mode/ }));
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard("status done");
+    await user.keyboard("{ArrowDown}{ArrowUp}{Enter}");
+    await waitFor(() => expect(api.SetStatus).toHaveBeenCalledWith("acme/12", "acme/web#30", "Done"));
+
+    // Escape closes it and gives the focus back.
+    const row = screen.getByRole("treeitem", { name: /Dark mode/ });
+    row.focus();
+    await user.keyboard("{Meta>}k{/Meta}{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(row).toHaveFocus();
+  });
 });

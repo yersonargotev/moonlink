@@ -8,6 +8,7 @@ import type {
   TodayList as TodayListData,
   UIState,
 } from "./api";
+import CommandPalette, { type Command } from "./CommandPalette";
 import Conversation from "./Conversation";
 import ItemActions, { Composer } from "./ItemActions";
 import RefreshState, { RefreshProblem } from "./RefreshState";
@@ -101,6 +102,9 @@ export default function App({ api }: { api: Api }) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const searchField = useRef<HTMLInputElement>(null);
+  // The ⌘K command palette, and the items of every pinned project it reaches, read when it opens.
+  const [palette, setPalette] = useState(false);
+  const [paletteItems, setPaletteItems] = useState<Command[]>([]);
   const inFlight = useRef(false);
   const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
 
@@ -197,6 +201,11 @@ export default function App({ api }: { api: Api }) {
       if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         cyclePanes(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (command && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openPalette();
         return;
       }
       if (command && e.key.toLowerCase() === "f") {
@@ -302,11 +311,49 @@ export default function App({ api }: { api: Api }) {
     const rows = rowsShown();
     (rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0])?.focus();
   }
+  /** Opens the command palette and reads the items of every pinned project, in both scopes, for it. */
+  function openPalette() {
+    setPalette(true);
+    setPaletteItems([]);
+    void Promise.all(
+      projects.flatMap((p) => [
+        api.Issues(p.ref, "", true).then(
+          (l) => (l.rows ?? []).map((r) => item(p.ref, p.title, "issues", r)),
+          () => [],
+        ),
+        api.PullRequests(p.ref, "", true).then(
+          (l) => (l.rows ?? []).map((r) => item(p.ref, p.title, "prs", r)),
+          () => [],
+        ),
+      ]),
+    ).then((lists) => setPaletteItems(lists.flat()));
+  }
+  /** A palette command that opens item row of project in Tab t. */
+  function item(project: string, title: string, t: Tab, row: { ref: string; number: number; title: string; repo: string }): Command {
+    return {
+      id: `${t} ${row.ref}`,
+      group: t === "issues" ? "Issue" : "Pull request",
+      label: `#${row.number} ${row.title}`,
+      hint: `${row.repo} · ${title || project}`,
+      run: () => goTo(project, t, row.ref),
+    };
+  }
+  /** Selects project whole, shows Tab t, and opens item ref there. */
+  function goTo(project: string, t: Tab, ref: string) {
+    setSelection({ project, repo: "" });
+    setExpanded((e) => toggled(e, project, true));
+    remember({ ...ui, project, tab: t });
+    setOpen((o) => ({ ...o, [t]: { project, ref } }));
+  }
+
   /** Focuses the next Pane (sidebar, list, detail) in direction by, wrapping around. */
   function cyclePanes(by: 1 | -1) {
     const panes = [sidebarPane.current, listPane.current, detailPane.current];
     const at = panes.findIndex((p) => p?.contains(document.activeElement));
-    const next = (at < 0 ? (by > 0 ? 0 : 2) : (at + by + 3) % 3) as 0 | 1 | 2;
+    focusPane((at < 0 ? (by > 0 ? 0 : 2) : (at + by + 3) % 3) as 0 | 1 | 2);
+  }
+  /** Focuses Pane at: the sidebar's selected tree item, the list's selected row (or the Tab), or the detail. */
+  function focusPane(next: 0 | 1 | 2) {
     if (next === 0) {
       const items = Array.from(sidebarPane.current?.querySelectorAll<HTMLElement>("[role=treeitem][tabindex]") ?? []);
       (items.find((i) => i.tabIndex === 0) ?? items[0])?.focus();
@@ -439,6 +486,40 @@ export default function App({ api }: { api: Api }) {
     setWritten((w) => w + 1);
     return created;
   };
+  // The palette's commands: the pinned projects, the Tabs and other actions, then the items.
+  const commands: Command[] = [
+    ...projects.map((p) => ({
+      id: `project ${p.ref}`, group: "Project", label: p.title || p.ref, hint: `${p.ref} · ${p.profile}`,
+      run: () => select({ project: p.ref, repo: "" }),
+    })),
+    ...(["issues", "prs", "today"] as const).map((t, i) => ({
+      id: `tab ${t}`, group: "Action", label: `Show ${{ issues: "Issues", prs: "PRs", today: "Today" }[t]}`, hint: `⌘${i + 1}`,
+      run: () => setTab(t),
+    })),
+    { id: "refresh", group: "Action", label: "Refresh", hint: "⌘R", run: refresh },
+    { id: "search", group: "Action", label: "Search the list", hint: "⌘F", run: () => setSearching(true) },
+    { id: "scope", group: "Action", label: all ? "Scope: show only mine" : "Scope: show all", run: () => setAll(!all) },
+    ...(current && list ? [{ id: "new", group: "Action", label: "New issue", run: () => { setTab("issues"); setCreating(true); } }] : []),
+    ...(current && opened && tab === "issues"
+      ? [
+          { id: "assign", group: "Action", label: `Assign me to ${opened}`, run: () => void write(() => api.Assign(current.ref, opened)) },
+          ...(list?.statuses ?? []).map((s) => ({
+            id: `status ${s}`, group: "Action", label: `Set Status: ${s}`, hint: opened,
+            run: () => setStatus(current.ref, opened, s),
+          })),
+          { id: "comment", group: "Action", label: `Comment on ${opened}`,
+            run: () => detailPane.current?.querySelector<HTMLElement>("textarea")?.focus() },
+        ]
+      : []),
+    ...(current && opened
+      ? [{ id: "browser", group: "Action", label: `Open ${opened} in the browser`,
+          run: () => { const url = (tab === "prs" ? pullsShownList : issuesShown)?.rows?.find((r) => r.ref === opened)?.url; if (url) void api.OpenURL(url); } }]
+      : []),
+    { id: "focus-sidebar", group: "Action", label: "Focus the sidebar", hint: "F6", run: () => focusPane(0) },
+    { id: "focus-list", group: "Action", label: "Focus the list", hint: "F6", run: () => focusPane(1) },
+    { id: "focus-detail", group: "Action", label: "Focus the detail", hint: "F6", run: () => focusPane(2) },
+    ...paletteItems,
+  ];
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
@@ -684,6 +765,7 @@ export default function App({ api }: { api: Api }) {
           </p>
         )}
       </aside>
+      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
     </div>
   );
 }
