@@ -96,9 +96,8 @@ func run() error {
 		}
 	}
 	wails := application.New(application.Options{
-		Name: "MoonLink",
-		// The About box shows it under the name, with the CLI's version.
-		Description: "GitHub Projects across your accounts\nVersion " + app.Version,
+		Name:        "MoonLink",
+		Description: "GitHub Projects across your accounts",
 		Services:    []application.Service{application.NewService(svc)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(desktop.Assets())},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
