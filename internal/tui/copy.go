@@ -99,7 +99,7 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 		return m, nil
 	}
 	ref := m.pins[m.cursor.pin].Ref()
-	b, ok := m.snap.Board(ref)
+	b, ok := m.replay.Snapshot().Board(ref)
 	if !ok || b.Project.URL == "" {
 		m.showOutcome("Project " + ref + " is not loaded yet")
 		return m, nil

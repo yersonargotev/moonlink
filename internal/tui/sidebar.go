@@ -51,7 +51,7 @@ func sameRepo(a, b string) bool { return strings.EqualFold(a, b) }
 // projectRepos are the children of pin i in the tree: its project
 // repositories, or none when it has at most one or no board yet.
 func (m Model) projectRepos(i int) []board.ProjectRepo {
-	b, ok := m.snap.Board(m.pins[i].Ref())
+	b, ok := m.replay.Snapshot().Board(m.pins[i].Ref())
 	if !ok {
 		return nil
 	}

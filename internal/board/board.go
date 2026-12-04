@@ -7,7 +7,8 @@
 // A Snapshot (snapshot.go) holds the boards of every pinned project. Refresh
 // rebuilds it, keeping stale boards for projects that fail, and
 // LoadCache/SaveCache keep it in <user cache dir>/moonlink/snapshot.json
-// through app.System.
+// through app.System. A Replay (replay.go) shows a user's local edits over
+// it until a refresh supersedes them, for every interface that edits.
 package board
 
 import (

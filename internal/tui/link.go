@@ -73,7 +73,7 @@ func (m Model) gotRepos(msg reposMsg) Model {
 // linkBoard is the picker's project as the views show it now, so the marks
 // include links still in flight.
 func (m Model) linkBoard() board.Board {
-	if b, ok := m.snap.Board(m.linking.board.Ref()); ok {
+	if b, ok := m.replay.Snapshot().Board(m.linking.board.Ref()); ok {
 		return b
 	}
 	return m.linking.board
