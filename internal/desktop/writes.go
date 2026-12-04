@@ -54,6 +54,16 @@ func (s *Service) SetStatus(ctx context.Context, project, ref, status string) (s
 	return "Set " + it.Key() + " to " + opt.Name, nil
 }
 
+// statuses are the names of b's Status options, in order; empty when it
+// has no Status field.
+func statuses(b board.Board) []string {
+	out := []string{}
+	for _, o := range b.Status.Options {
+		out = append(out, o.Name)
+	}
+	return out
+}
+
 // content finds ref among the items and related pull requests of pinned
 // project project: anything that can be assigned or commented on.
 func (s *Service) content(project, ref string) (app.Item, error) {

@@ -92,10 +92,7 @@ func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (I
 	for _, r := range tree {
 		list.Rows = append(list.Rows, issueRow(cfg, b, r))
 	}
-	list.Statuses, list.Repositories = []string{}, append([]string{}, b.Repos()...)
-	for _, o := range b.Status.Options {
-		list.Statuses = append(list.Statuses, o.Name)
-	}
+	list.Statuses, list.Repositories = statuses(b), append([]string{}, b.Repos()...)
 	return list, nil
 }
 
