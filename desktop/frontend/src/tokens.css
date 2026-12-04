@@ -1,0 +1,62 @@
+/* Generated from internal/theme by: go test ./internal/desktop -run TestFrontendTokens -update. Do not edit. */
+
+:root {
+  color-scheme: light dark;
+  --ml-background: #eff1f5;
+  --ml-sidebar: #e6e9ef;
+  --ml-surface: #ccd0da;
+  --ml-selected: #bcc0cc;
+  --ml-border: #acb0be;
+  --ml-text: #4c4f69;
+  --ml-muted: #6c6f85;
+  --ml-accent: #1e66f5;
+  --ml-author: #1e66f5;
+  --ml-review-thread: #8839ef;
+  --ml-state-open: #40a02b;
+  --ml-state-draft: #8c8fa1;
+  --ml-state-merged: #8839ef;
+  --ml-state-closed: #d20f39;
+  --ml-review-approved: #40a02b;
+  --ml-review-changes: #d20f39;
+  --ml-review-required: #df8e1d;
+  --ml-review-requested: #fe640b;
+  --ml-status-in-progress: #df8e1d;
+  --ml-status-up-next: #209fb5;
+  --ml-status-done: #8839ef;
+  --ml-verdict-approved: #40a02b;
+  --ml-verdict-changes: #d20f39;
+  --ml-diff-added: #40a02b;
+  --ml-diff-deleted: #d20f39;
+  --ml-diff-hunk: #04a5e5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ml-background: #1e1e2e;
+    --ml-sidebar: #181825;
+    --ml-surface: #313244;
+    --ml-selected: #45475a;
+    --ml-border: #585b70;
+    --ml-text: #cdd6f4;
+    --ml-muted: #a6adc8;
+    --ml-accent: #89b4fa;
+    --ml-author: #89b4fa;
+    --ml-review-thread: #cba6f7;
+    --ml-state-open: #a6e3a1;
+    --ml-state-draft: #7f849c;
+    --ml-state-merged: #cba6f7;
+    --ml-state-closed: #f38ba8;
+    --ml-review-approved: #a6e3a1;
+    --ml-review-changes: #f38ba8;
+    --ml-review-required: #f9e2af;
+    --ml-review-requested: #fab387;
+    --ml-status-in-progress: #f9e2af;
+    --ml-status-up-next: #74c7ec;
+    --ml-status-done: #cba6f7;
+    --ml-verdict-approved: #a6e3a1;
+    --ml-verdict-changes: #f38ba8;
+    --ml-diff-added: #a6e3a1;
+    --ml-diff-deleted: #f38ba8;
+    --ml-diff-hunk: #89dceb;
+  }
+}

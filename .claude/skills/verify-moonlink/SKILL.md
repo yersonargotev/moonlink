@@ -1,11 +1,11 @@
 ---
 name: verify-moonlink
-description: "Build MoonLink and drive the real binary against a real GitHub sandbox project: CLI --json commands, the TUI in a private tmux server, and a project Status round-trip, with an isolated HOME and captured evidence. Use to prove a MoonLink CLI or TUI change works end to end, not just in tests."
+description: "Build MoonLink and drive the real binary against a real GitHub sandbox project: CLI --json commands, the TUI in a private tmux server, the desktop app through playwright-cli and its native window, and a project Status round-trip, with an isolated HOME and captured evidence. Use to prove a MoonLink CLI, TUI, or desktop app change works end to end, not just in tests."
 ---
 
 # Verify MoonLink
 
-MoonLink is a Go CLI and Bubble Tea TUI (`moonlink`) over GitHub Projects (v2). The tests use fakes and never touch the network. This skill proves the real binary against a real GitHub sandbox: build it, give it a disposable HOME and config that pin one sandbox project, run CLI commands, drive the TUI in tmux, and capture evidence.
+MoonLink is a Go CLI and Bubble Tea TUI (`moonlink`), and a Wails desktop app (`moonlink-desktop`, macOS), over GitHub Projects (v2). The tests use fakes and never touch the network. This skill proves the real binary against a real GitHub sandbox: build it, give it a disposable HOME and config that pin one sandbox project, run CLI commands, drive the TUI in tmux, and capture evidence.
 
 Everything goes through one helper, `scripts/moonlink-verify` (paths below are relative to this skill directory). Run `scripts/moonlink-verify help` for its usage.
 
@@ -13,7 +13,7 @@ Everything goes through one helper, `scripts/moonlink-verify` (paths below are r
 
 The sandbox belongs to whoever runs the skill. Nothing here is tied to one user or organization. Before you start, check these four things:
 
-- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes.
+- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes. The [desktop app](features/desktop.md) recipes run on macOS only and also need `npm` (Node 24), `playwright-cli`, and the Xcode command line tools (cgo); `desktop screenshot` needs Screen Recording permission for the terminal that runs the helper.
 - `gh auth status` lists the sandbox login on the host. MoonLink needs the `repo`, `read:org`, and `project` scopes to read and change Projects. Do not run `gh auth switch`, `gh auth login`, or `gh auth refresh` for verification. MoonLink reads each profile's token with `gh auth token -u <user>`, so the active account does not matter.
 - A sandbox Project (v2) exists. It is owned by that login or one of its organizations, has a `Status` single-select field, and holds at least one issue you may change and then restore.
 - These environment variables are exported:
@@ -143,6 +143,19 @@ MoonLink picks a profile by the item's owner, so a read-only command about an it
 
 `scripts/moonlink-verify config twin` adds a second profile, `twin`, for the run's own user, so two profiles reach the sandbox project. It drives the per-profile copies of [issue list](features/issue-list.md) without `--project`; a command that names a project still runs as the first profile, `sandbox`.
 
+The desktop app (macOS only) is driven through its server-mode build: the same Go service and frontend, served over HTTP on a free local port in the run's tmux server, with the run's HOME and the gh shim (gh calls land in `desktop.gh`), and driven with `playwright-cli` in a browser session named after the run. The native window runs from the same build with the same environment; capturing it needs Screen Recording permission:
+
+```sh
+scripts/moonlink-verify desktop build                 # npm run build in desktop/frontend, then both binaries into the run
+scripts/moonlink-verify desktop start [--finder]      # server mode; --finder: Finder's empty environment and minimal PATH
+scripts/moonlink-verify desktop open                  # opens the page in the run's playwright-cli session
+scripts/moonlink-verify desktop pw snapshot           # any playwright-cli command, run from the evidence dir and logged
+scripts/moonlink-verify desktop pw screenshot --filename=<label>.png
+scripts/moonlink-verify desktop window                # the native window
+scripts/moonlink-verify desktop screenshot <label>    # the native window to <label>.png
+scripts/moonlink-verify desktop stop
+```
+
 The recipes live in [features/README.md](features/README.md). Start there.
 
 ## Evidence
@@ -171,7 +184,7 @@ scripts/moonlink-verify cleanup
 
 `cleanup` does the following, in order:
 
-1. Kills the run's own tmux server, and nothing else.
+1. Closes the run's playwright-cli session and kills the run's own tmux server (the TUI and the desktop app), and nothing else.
 2. Restores every snapshotted Status through `moonlink issue status`, or `moonlink pr status` for a pull request item.
 3. Verifies each restored Status through gh and prints `ok` or `FAIL` for each item.
 4. Restores the snapshotted linked repositories through `moonlink project link`/`unlink`, and verifies them through gh.
@@ -182,7 +195,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
 
 ## Maintenance
 
