@@ -28,6 +28,12 @@ type IssueList struct {
 	Shown int        `json:"shown"`
 	Total int        `json:"total"`
 	Rows  []IssueRow `json:"rows"`
+	// Statuses are the project's Status options, in order; empty when it
+	// has no Status field.
+	Statuses []string `json:"statuses"`
+	// Repositories are the repositories an issue can be created in: the
+	// linked repositories and those of the project's items.
+	Repositories []string `json:"repositories"`
 }
 
 // IssueRow is an issue in the tree: every parent comes before its
@@ -85,6 +91,10 @@ func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (I
 	list := IssueList{Project: project, Repo: repo, All: all, Shown: len(tree), Total: len(b.Select(whole)), Rows: []IssueRow{}}
 	for _, r := range tree {
 		list.Rows = append(list.Rows, issueRow(cfg, b, r))
+	}
+	list.Statuses, list.Repositories = []string{}, append([]string{}, b.Repos()...)
+	for _, o := range b.Status.Options {
+		list.Statuses = append(list.Statuses, o.Name)
 	}
 	return list, nil
 }
