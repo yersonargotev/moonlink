@@ -1,4 +1,4 @@
-import type { IssueRow, PullRow, TodayGroup } from "./api";
+import type { IssueList, IssueRow, PullList, PullRow, TodayGroup, TodayList } from "./api";
 
 /**
  * The list search (⌘F), as the TUI's filter (internal/board's matches): a
@@ -42,3 +42,24 @@ export const searchPulls = (rows: PullRow[], text: string) => rows.filter((r) =>
 /** The Today groups, each with only its rows that match text. */
 export const searchToday = (groups: TodayGroup[], text: string) =>
   groups.map((g) => ({ ...g, rows: (g.rows ?? []).filter((r) => matches(r, text)) }));
+
+/** The Issues tab's list as the search leaves it, shown counting the matches, not their context. */
+export function searchedIssues(list: IssueList, text: string): Omit<IssueList, "rows"> & { rows: SearchedIssue[] } {
+  if (!text.trim()) return { ...list, rows: list.rows ?? [] };
+  const rows = searchIssues(list.rows ?? [], text);
+  return { ...list, rows, shown: rows.filter((r) => !r.context).length };
+}
+
+/** The PRs tab's list as the search leaves it. */
+export function searchedPulls(list: PullList, text: string): PullList {
+  if (!text.trim()) return list;
+  const rows = searchPulls(list.rows ?? [], text);
+  return { ...list, rows, shown: rows.length };
+}
+
+/** Today as the search leaves it. */
+export function searchedToday(list: TodayList, text: string): TodayList {
+  if (!text.trim()) return list;
+  const groups = searchToday(list.groups ?? [], text);
+  return { ...list, groups, shown: groups.reduce((n, g) => n + g.rows.length, 0) };
+}

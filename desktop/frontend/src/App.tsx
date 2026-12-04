@@ -1,13 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  Api,
-  IssueList as IssueListData,
-  NewIssue,
-  PullList as PullListData,
-  Sidebar as SidebarData,
-  TodayList as TodayListData,
-  UIState,
-} from "./api";
+import { useEffect, useRef, useState } from "react";
+import type { Api, NewIssue, UIState } from "./api";
 import CommandPalette, { type Command } from "./CommandPalette";
 import Conversation from "./Conversation";
 import ItemActions, { Composer } from "./ItemActions";
@@ -16,33 +8,15 @@ import IssueList from "./IssueList";
 import LinkPicker from "./LinkPicker";
 import NewIssueForm from "./NewIssueForm";
 import { openLinksOutside } from "./links";
-import { searchIssues, searchPulls, searchToday } from "./search";
+import { searchedIssues, searchedPulls, searchedToday } from "./search";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
 import PullList from "./PullList";
 import Sidebar, { type Selection } from "./Sidebar";
 import TodayList from "./TodayList";
+import { useLists } from "./useLists";
+import { useRefresh } from "./useRefresh";
 import { isTab, tabs, type Tab } from "./tabs";
-
-type Load =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; sidebar: SidebarData };
-
-type Issues =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; list: IssueListData; at: Date };
-
-type Pulls =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; list: PullListData; at: Date };
-
-type Today =
-  | { state: "loading" }
-  | { state: "failed"; error: string }
-  | { state: "loaded"; list: TodayListData };
 
 /** The Tab each of ⌘1, ⌘2, and ⌘3 shows, as 1, 2, and 3 do in the TUI. */
 const tabKeys: Record<string, Tab> = Object.fromEntries(tabs.map((t, i) => [String(i + 1), t.tab]));
@@ -76,7 +50,6 @@ const listWidth = { initial: 520, min: 300, max: 900 };
  * remembered through the service (Application Support/MoonLink).
  */
 export default function App({ api }: { api: Api }) {
-  const [load, setLoad] = useState<Load>({ state: "loading" });
   const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
   // The Pane widths while a resize runs, before they are remembered.
   const [width, setWidth] = useState<number>();
@@ -86,11 +59,8 @@ export default function App({ api }: { api: Api }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   // Per pinned project, the issues collapsed over their sub-issues, for the session.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-  const [issues, setIssues] = useState<Issues>({ state: "loading" });
   // Per item Tab, the item whose conversation the detail Pane shows, and the project it was selected in.
   const [open, setOpen] = useState<Partial<Record<Tab, { project: string; ref: string }>>>({});
-  const [pulls, setPulls] = useState<Pulls>({ state: "loading" });
-  const [today, setToday] = useState<Today>({ state: "loading" });
   // The outcome of the last write, as the TUI's status line reports it.
   const [notice, setNotice] = useState<{ error: boolean; text: string }>();
   // Bumped after each write, to read the lists again with its local edit.
@@ -98,10 +68,6 @@ export default function App({ api }: { api: Api }) {
   // Bumped after each comment, to read the open conversation again.
   const [commented, setCommented] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState<string>();
-  // Bumped by every refresh that lands, so the list reads the new board.
-  const [refreshed, setRefreshed] = useState(0);
   // The list search (⌘F), shared by the Tabs as the TUI's filter is; open while its field shows.
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -113,61 +79,7 @@ export default function App({ api }: { api: Api }) {
   const [linking, setLinking] = useState(false);
   // The item whose copy menu (the TUI's y) is open: it closes when another item opens.
   const [copying, setCopying] = useState<string>();
-  const inFlight = useRef(false);
-  const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
-
-  // refresh reloads the sidebar, which refreshes every pinned board, and
-  // then the list, keeping what is shown meanwhile. A request while one
-  // runs is dropped: the running one is as fresh.
-  const refresh = useCallback(() => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setRefreshing(true);
-    api
-      .Sidebar()
-      .then(
-        (sidebar) => {
-          setLoad({ state: "loaded", sidebar });
-          setRefreshError(undefined);
-          if (!scoped.current && !sidebar.onboarding) {
-            scoped.current = true;
-            setAll(sidebar.all);
-          }
-          setRefreshed((n) => n + 1);
-        },
-        (err: unknown) => {
-          setLoad((l) => (l.state === "loaded" ? l : { state: "failed", error: message(err) }));
-          setRefreshError(message(err));
-        },
-      )
-      .finally(() => {
-        inFlight.current = false;
-        setRefreshing(false);
-      });
-  }, [api]);
-  useEffect(refresh, [refresh]);
-
-  // ⌘R and the menu's View → Refresh, the window regaining focus, and every
-  // refreshMinutes while the window is visible.
-  const minutes = (load.state === "loaded" && load.sidebar.refreshMinutes) || 5;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "r") {
-        e.preventDefault();
-        refresh();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("focus", refresh);
-    const off = api.onRefresh(refresh);
-    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), minutes * 60_000);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("focus", refresh);
-      off();
-      clearInterval(timer);
-    };
-  }, [api, refresh, minutes]);
+  const { load, refreshing, refreshError, refreshed, refresh } = useRefresh(api, setAll);
 
   useEffect(() => {
     api.UIState().then(
@@ -254,68 +166,7 @@ export default function App({ api }: { api: Api }) {
     if (currentRef) setExpanded((e) => (e.has(currentRef) ? e : toggled(e, currentRef, true)));
   }, [currentRef]);
 
-  const listed = useRef(""); // the project, narrowing, and scope the list shows
-  useEffect(() => {
-    if (!currentRef) return;
-    let stale = false;
-    const key = [currentRef, narrow, all].join("\n");
-    if (listed.current !== key) setIssues({ state: "loading" }); // a refresh keeps the list until it lands
-    listed.current = key;
-    api.Issues(currentRef, narrow, all).then(
-      (list) => {
-        if (stale) return;
-        setIssues({ state: "loaded", list, at: new Date() });
-        if (list.repo !== narrow) setSelection({ project: currentRef, repo: list.repo }); // the narrowing was dropped
-      },
-      (err: unknown) => !stale && setIssues({ state: "failed", error: message(err) }),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, currentRef, narrow, all, refreshed, written]);
-
-  const pullsShown = useRef(""); // the project, narrowing, and scope the PRs tab shows
-  useEffect(() => {
-    if (!currentRef || tab !== "prs") {
-      pullsShown.current = "";
-      return;
-    }
-    let stale = false;
-    const key = [currentRef, narrow, all].join("\n");
-    if (pullsShown.current !== key) setPulls({ state: "loading" }); // a refresh keeps the list until it lands
-    pullsShown.current = key;
-    api.PullRequests(currentRef, narrow, all).then(
-      (list) => {
-        if (stale) return;
-        setPulls({ state: "loaded", list, at: new Date() });
-        if (list.repo !== narrow) setSelection({ project: currentRef, repo: list.repo }); // the narrowing was dropped
-      },
-      (err: unknown) => !stale && setPulls({ state: "failed", error: message(err) }),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, currentRef, narrow, all, tab, refreshed, written]);
-
-  // Today spans every pinned project; the narrowing applies to the current one.
-  const todayShown = useRef(""); // the project, narrowing, and scope Today shows
-  useEffect(() => {
-    if (!currentRef || tab !== "today") {
-      todayShown.current = "";
-      return;
-    }
-    let stale = false;
-    const key = [currentRef, narrow, all].join("\n");
-    if (todayShown.current !== key) setToday({ state: "loading" }); // a refresh keeps Today until it lands
-    todayShown.current = key;
-    api.Today(currentRef, narrow, all).then(
-      (list) => !stale && setToday({ state: "loaded", list }),
-      (err: unknown) => !stale && setToday({ state: "failed", error: message(err) }),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, currentRef, narrow, all, tab, refreshed, written]);
+  const { issues, setIssues, pulls, setPulls, today } = useLists(api, currentRef, narrow, all, tab, refreshed, written, setSelection);
 
   /** The rows of the shown list, in order: those the folds and the search leave. */
   const rowsShown = () => Array.from(listPane.current?.querySelectorAll<HTMLElement>("[role=tabpanel] [data-row]") ?? []);
@@ -468,24 +319,9 @@ export default function App({ api }: { api: Api }) {
   }
 
   // What the search leaves of each list; the tags count the matches, as the TUI's do.
-  const issuesShown = issues.state === "loaded" && query.trim()
-    ? (() => {
-        const rows = searchIssues(issues.list.rows ?? [], query);
-        return { ...issues.list, rows, shown: rows.filter((r) => !r.context).length };
-      })()
-    : issues.state === "loaded" ? issues.list : undefined;
-  const pullsShownList = pulls.state === "loaded" && query.trim()
-    ? (() => {
-        const rows = searchPulls(pulls.list.rows ?? [], query);
-        return { ...pulls.list, rows, shown: rows.length };
-      })()
-    : pulls.state === "loaded" ? pulls.list : undefined;
-  const todayShownList = today.state === "loaded" && query.trim()
-    ? (() => {
-        const groups = searchToday(today.list.groups ?? [], query);
-        return { ...today.list, groups, shown: groups.reduce((n, g) => n + g.rows.length, 0) };
-      })()
-    : today.state === "loaded" ? today.list : undefined;
+  const issuesShown = issues.state === "loaded" ? searchedIssues(issues.list, query) : undefined;
+  const pullsShownList = pulls.state === "loaded" ? searchedPulls(pulls.list, query) : undefined;
+  const todayShownList = today.state === "loaded" ? searchedToday(today.list, query) : undefined;
   const closeSearch = () => {
     setQuery("");
     setSearching(false);
@@ -552,7 +388,11 @@ export default function App({ api }: { api: Api }) {
       : []),
     ...(current && opened
       ? [{ id: "browser", group: "Action", label: `Open ${opened} in the browser`,
-          run: () => { const url = (tab === "prs" ? pullsShownList : issuesShown)?.rows?.find((r) => r.ref === opened)?.url; if (url) void api.OpenURL(url); } }]
+          run: () => {
+            const rows: { ref: string; url: string }[] = (tab === "prs" ? pullsShownList?.rows : issuesShown?.rows) ?? [];
+            const url = rows.find((r) => r.ref === opened)?.url;
+            if (url) void api.OpenURL(url);
+          } }]
       : []),
     { id: "focus-sidebar", group: "Action", label: "Focus the sidebar", hint: "F6", run: () => focusPane(0) },
     { id: "focus-list", group: "Action", label: "Focus the list", hint: "F6", run: () => focusPane(1) },
