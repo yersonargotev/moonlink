@@ -23,8 +23,8 @@ type UIState struct {
 	Panes   map[string]int `json:"panes"`
 }
 
-// Frame is the window's position, relative to its screen's work area,
-// and size, in points.
+// Frame is the window's position, from the top-left corner of the
+// primary screen, and size, in points.
 type Frame struct {
 	X      int `json:"x"`
 	Y      int `json:"y"`

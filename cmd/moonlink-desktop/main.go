@@ -65,8 +65,8 @@ func run() error {
 		return fmt.Errorf("open the log: %w", err)
 	}
 	defer logFile.Close()
-	logger := slog.New(slog.NewTextHandler(io.MultiWriter(logFile, os.Stderr), nil))
-	slog.SetDefault(logger)
+	logs := io.MultiWriter(logFile, os.Stderr)
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
 	slog.Info("starting", "version", app.Version)
 
 	if gh := idesktop.ResolveGH(context.Background(), sys); gh != "" {
@@ -91,12 +91,12 @@ func run() error {
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(desktop.Assets())},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Server:      application.ServerOptions{Port: port},
-		Logger:      logger,
+		// Wails logs every asset request at Info; keep its warnings and errors.
+		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		PanicHandler: func(p *application.PanicDetails) {
 			slog.Error("panic", "err", p.Error, "stack", p.FullStackTrace)
 		},
 	})
-	wails.Menu.SetApplicationMenu(menu(wails, svc))
 
 	opts := application.WebviewWindowOptions{
 		Title:     "MoonLink",
@@ -115,15 +115,23 @@ func run() error {
 		URL: "/",
 	}
 	if f, ok := idesktop.WindowFrame(sys); ok {
-		opts.Width, opts.Height = f.Width, f.Height
+		// Wails v3.1.0 makes the window one point smaller than asked
+		// (windowNew sizes its content view width-1 x height-1), so ask
+		// for one more to get the saved frame back exactly.
+		opts.Width, opts.Height = f.Width+1, f.Height+1
+		// With no Screen, WindowXY places the window at the absolute
+		// position that Position reports.
 		opts.InitialPosition, opts.X, opts.Y = application.WindowXY, f.X, f.Y
 	}
-	rememberFrame(sys, wails.Window.NewWithOptions(opts))
+	win := wails.Window.NewWithOptions(opts)
+	rememberFrame(sys, win)
+	wails.Menu.SetApplicationMenu(menu(wails, win, svc))
 	return wails.Run()
 }
 
 // menu is the standard macOS menu bar with Help → Copy Diagnostics.
-func menu(wails *application.App, svc *idesktop.Service) *application.Menu {
+// Its confirmations are sheets on win.
+func menu(wails *application.App, win *application.WebviewWindow, svc *idesktop.Service) *application.Menu {
 	m := application.NewMenu()
 	m.AddRole(application.AppMenu)
 	m.AddRole(application.FileMenu)
@@ -134,12 +142,12 @@ func menu(wails *application.App, svc *idesktop.Service) *application.Menu {
 	help.Add("Copy Diagnostics").OnClick(func(*application.Context) {
 		if err := svc.CopyDiagnostics(context.Background()); err != nil {
 			slog.Error("copy diagnostics", "err", err)
-			wails.Dialog.Error().SetTitle("Could not copy diagnostics").SetMessage(err.Error()).Show()
+			wails.Dialog.Error().SetTitle("Could not copy diagnostics").SetMessage(err.Error()).AttachToWindow(win).Show()
 			return
 		}
 		slog.Info("diagnostics copied")
 		wails.Dialog.Info().SetTitle("Diagnostics copied").
-			SetMessage("The moonlink doctor report is on the clipboard. Paste it into your bug report; MoonLink sends nothing by itself.").Show()
+			SetMessage("The moonlink doctor report is on the clipboard. Paste it into your bug report; MoonLink sends nothing by itself.").AttachToWindow(win).Show()
 	})
 	return m
 }
@@ -150,7 +158,7 @@ func rememberFrame(sys *system.OS, w *application.WebviewWindow) {
 	var mu sync.Mutex
 	var pending *time.Timer
 	save := func() {
-		x, y := w.RelativePosition()
+		x, y := w.Position()
 		width, height := w.Size()
 		if width <= 0 || height <= 0 {
 			return
