@@ -67,6 +67,7 @@ Usage: moonlink-verify <command> [args]
   desktop menu <menu> <item>    click a menu item of the native window's menu bar (needs Accessibility)
   desktop sheet [<button>]      print the text of the native window's sheet; with a button name, click it
   desktop clipboard <label>     save the Mac clipboard (pbpaste) to evidence/<label>.txt and print it
+  desktop token expired|valid   make the desktop app's gh auth token answer a token GitHub refuses (401), or the real one
   desktop stop                  close the browser session and stop the desktop server and window
   cleanup                       restore snapshotted statuses, stop the TUI, delete the run (keeps evidence)
 
@@ -123,7 +124,12 @@ gh_shim() {
   if [[ ! -x "$dir/gh" ]]; then
     real="$(command -v gh)" || die "gh is not on PATH"
     mkdir -p "$dir"
-    printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$MOONLINK_VERIFY_GH_LOG"\nexec %q "$@"\n' "$real" >"$dir/gh"
+    # With the file MOONLINK_VERIFY_GH_EXPIRED names present (desktop token
+    # expired), `gh auth token` answers a token GitHub refuses with 401, as
+    # it does an expired one.
+    printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$MOONLINK_VERIFY_GH_LOG"\n' >"$dir/gh"
+    printf 'if [[ "$1 $2" == "auth token" && -n "$MOONLINK_VERIFY_GH_EXPIRED" && -e "$MOONLINK_VERIFY_GH_EXPIRED" ]]; then echo gho_moonlinkVerifyExpiredToken0000000000; exit 0; fi\n' >>"$dir/gh"
+    printf 'exec %q "$@"\n' "$real" >>"$dir/gh"
     chmod +x "$dir/gh"
   fi
   printf '%s' "$dir"
@@ -607,7 +613,10 @@ cmd_config() {
 desktop_env() {
   printf '%q ' env -u CLAUDE_CONFIG_DIR HOME="$V_HOME" XDG_CONFIG_HOME="$V_HOME/.config" XDG_CACHE_HOME="$V_HOME/.cache" \
     GH_CONFIG_DIR="$V_GH_CONFIG_DIR" MOONLINK_GH="${MOONLINK_VERIFY_DESKTOP_GH:-$(gh_shim)/gh}" \
-    MOONLINK_VERIFY_GH_LOG="$V_EVIDENCE/desktop.gh" "$@"
+    MOONLINK_VERIFY_GH_LOG="$V_EVIDENCE/desktop.gh" MOONLINK_VERIFY_GH_EXPIRED="$RUN_DIR/desktop-token-expired" "$@"
+  # MOONLINK_VERIFY_DESKTOP_OFFLINE=1: every GitHub request goes to a proxy
+  # on a closed local port, so the app is offline (gh itself still runs).
+  [[ -z "${MOONLINK_VERIFY_DESKTOP_OFFLINE:-}" ]] || printf '%q ' HTTPS_PROXY=http://127.0.0.1:9
 }
 
 desktop_port() { cat "$RUN_DIR/desktop-port" 2>/dev/null || die "the desktop server is not running; desktop start first"; }
@@ -735,7 +744,17 @@ cmd_desktop() {
       tm kill-session -t window 2>/dev/null || true
       rm -f "$RUN_DIR/desktop-port"
       ;;
-    *) die "usage: desktop build|start|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|menu|sheet|clipboard <label>|stop" ;;
+    token)
+      # expired: the app's next gh auth token gets a token GitHub refuses
+      # (401, as an expired one); valid: the real one again.
+      case "${1:-}" in
+        expired) : >"$RUN_DIR/desktop-token-expired" ;;
+        valid) rm -f "$RUN_DIR/desktop-token-expired" ;;
+          esac
+      echo "desktop token $1"
+      ;;
+    *) die "usage: desktop build|start [--finder]|open|pw <playwright-cli args>|window|screenshot <label>|token expired|valid|stop" ;;
+    *) die "usage: desktop build|start|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|menu|sheet|clipboard <label>|token expired|valid|stop" ;;
   esac
 }
 

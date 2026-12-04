@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api, IssueList as IssueListData, Sidebar as SidebarData, TodayList as TodayListData, UIState } from "./api";
 import Conversation from "./Conversation";
+import RefreshState, { RefreshProblem } from "./RefreshState";
 import IssueList from "./IssueList";
 import { openLinksOutside } from "./links";
 import Onboarding from "./Onboarding";
@@ -58,18 +59,65 @@ export default function App({ api }: { api: Api }) {
   // The item whose conversation the detail Pane shows, and the project it was selected in.
   const [open, setOpen] = useState<{ project: string; ref: string }>();
   const [today, setToday] = useState<Today>({ state: "loading" });
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string>();
+  // Bumped by every refresh that lands, so the list reads the new board.
+  const [refreshed, setRefreshed] = useState(0);
+  const inFlight = useRef(false);
+  const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
 
-  const reload = useCallback(() => {
-    setLoad({ state: "loading" });
-    api.Sidebar().then(
-      (sidebar) => {
-        setLoad({ state: "loaded", sidebar });
-        setAll(sidebar.all);
-      },
-      (err: unknown) => setLoad({ state: "failed", error: message(err) }),
-    );
+  // refresh reloads the sidebar, which refreshes every pinned board, and
+  // then the list, keeping what is shown meanwhile. A request while one
+  // runs is dropped: the running one is as fresh.
+  const refresh = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setRefreshing(true);
+    api
+      .Sidebar()
+      .then(
+        (sidebar) => {
+          setLoad({ state: "loaded", sidebar });
+          setRefreshError(undefined);
+          if (!scoped.current && !sidebar.onboarding) {
+            scoped.current = true;
+            setAll(sidebar.all);
+          }
+          setRefreshed((n) => n + 1);
+        },
+        (err: unknown) => {
+          setLoad((l) => (l.state === "loaded" ? l : { state: "failed", error: message(err) }));
+          setRefreshError(message(err));
+        },
+      )
+      .finally(() => {
+        inFlight.current = false;
+        setRefreshing(false);
+      });
   }, [api]);
-  useEffect(reload, [reload]);
+  useEffect(refresh, [refresh]);
+
+  // ⌘R and the menu's View → Refresh, the window regaining focus, and every
+  // refreshMinutes while the window is visible.
+  const minutes = (load.state === "loaded" && load.sidebar.refreshMinutes) || 5;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        refresh();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("focus", refresh);
+    const off = api.onRefresh(refresh);
+    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), minutes * 60_000);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focus", refresh);
+      off();
+      clearInterval(timer);
+    };
+  }, [api, refresh, minutes]);
 
   useEffect(() => {
     api.UIState().then(
@@ -96,10 +144,13 @@ export default function App({ api }: { api: Api }) {
     if (currentRef) setExpanded((e) => (e.has(currentRef) ? e : toggled(e, currentRef, true)));
   }, [currentRef]);
 
+  const listed = useRef(""); // the project, narrowing, and scope the list shows
   useEffect(() => {
     if (!currentRef) return;
     let stale = false;
-    setIssues({ state: "loading" });
+    const key = [currentRef, narrow, all].join("\n");
+    if (listed.current !== key) setIssues({ state: "loading" }); // a refresh keeps the list until it lands
+    listed.current = key;
     api.Issues(currentRef, narrow, all).then(
       (list) => {
         if (stale) return;
@@ -111,13 +162,19 @@ export default function App({ api }: { api: Api }) {
     return () => {
       stale = true;
     };
-  }, [api, currentRef, narrow, all]);
+  }, [api, currentRef, narrow, all, refreshed]);
 
   // Today spans every pinned project; the narrowing applies to the current one.
+  const todayShown = useRef(""); // the project, narrowing, and scope Today shows
   useEffect(() => {
-    if (!currentRef || tab !== "today") return;
+    if (!currentRef || tab !== "today") {
+      todayShown.current = "";
+      return;
+    }
     let stale = false;
-    setToday({ state: "loading" });
+    const key = [currentRef, narrow, all].join("\n");
+    if (todayShown.current !== key) setToday({ state: "loading" }); // a refresh keeps Today until it lands
+    todayShown.current = key;
     api.Today(currentRef, narrow, all).then(
       (list) => !stale && setToday({ state: "loaded", list }),
       (err: unknown) => !stale && setToday({ state: "failed", error: message(err) }),
@@ -125,10 +182,10 @@ export default function App({ api }: { api: Api }) {
     return () => {
       stale = true;
     };
-  }, [api, currentRef, narrow, all, tab]);
+  }, [api, currentRef, narrow, all, tab, refreshed]);
 
   if (load.state === "loaded" && load.sidebar.onboarding) {
-    return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
+    return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={refresh} />;
   }
 
   const opened = open && open.project === current?.ref ? open.ref : undefined;
@@ -164,12 +221,15 @@ export default function App({ api }: { api: Api }) {
         onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
       />
       <main className="list">
-        <div className="titlebar" />
+        <div className="titlebar">
+          <RefreshState refreshing={refreshing} updatedAt={load.state === "loaded" ? (load.sidebar.updatedAt ?? "") : ""} />
+        </div>
+        {load.state === "loaded" && <RefreshProblem error={refreshError} projects={projects} onRetry={refresh} />}
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}
         {load.state === "failed" && (
           <div role="alert" className="problem">
             <p>MoonLink could not load your pinned projects: {load.error}</p>
-            <button type="button" onClick={reload}>Try again</button>
+            <button type="button" onClick={refresh}>Try again</button>
           </div>
         )}
         {load.state === "loaded" && !current && (
