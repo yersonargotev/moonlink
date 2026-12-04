@@ -651,3 +651,82 @@ button:focus-visible,
 .markdown-body .issue-link {
   font-weight: 600;
 }
+
+/* Writes (#76): the open item's actions, the comment composer, the new issue form, the status line. */
+select,
+input,
+textarea {
+  font: inherit;
+  color: var(--ml-text);
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: 1px;
+}
+
+.item-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.composer textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.new-issue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.new-issue h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.new-issue label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ml-muted);
+}
+
+.new-issue textarea {
+  resize: vertical;
+}
+
+.form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.new-issue-button {
+  margin-left: auto;
+}
+
+.status-line {
+  margin: 8px 0 0;
+  color: var(--ml-muted);
+  overflow-wrap: anywhere;
+}
