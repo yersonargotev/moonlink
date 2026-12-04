@@ -1,13 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Api, Sidebar as SidebarData, UIState } from "./api";
+import type { Api, IssueList as IssueListData, Sidebar as SidebarData, UIState } from "./api";
+import IssueList from "./IssueList";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
-import Sidebar from "./Sidebar";
+import Sidebar, { type Selection } from "./Sidebar";
 
 type Load =
   | { state: "loading" }
   | { state: "failed"; error: string }
   | { state: "loaded"; sidebar: SidebarData };
+
+type Issues =
+  | { state: "loading" }
+  | { state: "failed"; error: string }
+  | { state: "loaded"; list: IssueListData; at: Date };
+
+const none: ReadonlySet<string> = new Set();
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** toggled is set with key added or removed. */
+function toggled(set: ReadonlySet<string>, key: string, add: boolean): Set<string> {
+  const next = new Set(set);
+  if (add) next.add(key);
+  else next.delete(key);
+  return next;
+}
 
 /** The sidebar Pane's width in pixels: by default, and its limits. */
 const sidebarWidth = { initial: 240, min: 180, max: 480 };
@@ -21,6 +39,24 @@ export default function App({ api }: { api: Api }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
   const [width, setWidth] = useState<number>();
+  const [selection, setSelection] = useState<Selection>();
+  const [all, setAll] = useState(false);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // Per pinned project, the issues collapsed over their sub-issues, for the session.
+  const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+  const [issues, setIssues] = useState<Issues>({ state: "loading" });
+
+  const reload = useCallback(() => {
+    setLoad({ state: "loading" });
+    api.Sidebar().then(
+      (sidebar) => {
+        setLoad({ state: "loaded", sidebar });
+        setAll(sidebar.all);
+      },
+      (err: unknown) => setLoad({ state: "failed", error: message(err) }),
+    );
+  }, [api]);
+  useEffect(reload, [reload]);
 
   useEffect(() => {
     api.UIState().then(
@@ -33,28 +69,58 @@ export default function App({ api }: { api: Api }) {
     api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
   };
 
-  const reload = useCallback(() => {
-    setLoad({ state: "loading" });
-    api.Sidebar().then(
-      (sidebar) => setLoad({ state: "loaded", sidebar }),
-      (err: unknown) => setLoad({ state: "failed", error: err instanceof Error ? err.message : String(err) }),
+  const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
+  const current = projects.find((p) => p.ref === (selection?.project ?? ui.project)) ?? projects[0];
+  const narrow = current && selection?.project === current.ref ? selection.repo : "";
+
+  // The current project starts unfolded over its project repositories.
+  const currentRef = current?.ref;
+  useEffect(() => {
+    if (currentRef) setExpanded((e) => (e.has(currentRef) ? e : toggled(e, currentRef, true)));
+  }, [currentRef]);
+
+  useEffect(() => {
+    if (!currentRef) return;
+    let stale = false;
+    setIssues({ state: "loading" });
+    api.Issues(currentRef, narrow, all).then(
+      (list) => {
+        if (stale) return;
+        setIssues({ state: "loaded", list, at: new Date() });
+        if (list.repo !== narrow) setSelection({ project: currentRef, repo: list.repo }); // the narrowing was dropped
+      },
+      (err: unknown) => !stale && setIssues({ state: "failed", error: message(err) }),
     );
-  }, [api]);
-  useEffect(reload, [reload]);
+    return () => {
+      stale = true;
+    };
+  }, [api, currentRef, narrow, all]);
 
   if (load.state === "loaded" && load.sidebar.onboarding) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
-  const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
-  const current = projects.find((p) => p.ref === ui.project) ?? projects[0];
+
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
+  const select = (s: Selection) => {
+    setSelection(s);
+    if (s.project !== ui.project) remember({ ...ui, project: s.project });
+    if (!s.repo) setExpanded((e) => toggled(e, s.project, true));
+  };
 
   return (
     <div className="window">
       <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }}>
         <div className="titlebar" />
         {load.state === "loaded" && (
-          <Sidebar projects={projects} selected={current?.ref} onSelect={(project) => remember({ ...ui, project })} />
+          <Sidebar
+            projects={projects}
+            selection={current && { project: current.ref, repo: narrow }}
+            onSelect={select}
+            expanded={expanded}
+            onFold={(ref, open) => setExpanded((e) => toggled(e, ref, open))}
+            all={all}
+            onScope={setAll}
+          />
         )}
       </nav>
       <PaneResizer
@@ -83,8 +149,42 @@ export default function App({ api }: { api: Api }) {
         )}
         {current && (
           <>
-            <h1>{current.title}</h1>
+            <header className="list-head">
+              <h1>
+                {current.title}
+                {narrow && <span className="narrowing"> › {narrow}</span>}
+              </h1>
+              {issues.state === "loaded" && (
+                <span className="tag muted">
+                  {issues.list.all ? "all" : "mine"} {issues.list.shown}/{issues.list.total}
+                </span>
+              )}
+            </header>
             <p className="muted">{current.ref} · read as {current.profile || "no profile"}</p>
+            <div role="tablist" aria-label="Tabs" className="tabs">
+              <button type="button" role="tab" id="tab-issues" aria-selected="true" aria-controls="panel-issues">
+                Issues
+              </button>
+            </div>
+            <section role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" className="tabpanel">
+              {issues.state === "loading" && <p className="muted" aria-live="polite">Loading issues…</p>}
+              {issues.state === "failed" && (
+                <div role="alert" className="problem">
+                  <p>MoonLink could not load the issues: {issues.error}</p>
+                </div>
+              )}
+              {issues.state === "loaded" && (
+                <IssueList
+                  list={issues.list}
+                  now={issues.at}
+                  collapsed={collapsed.get(current.ref) ?? none}
+                  onFold={(ref, fold) =>
+                    setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
+                  }
+                  onShowAll={() => setAll(true)}
+                />
+              )}
+            </section>
           </>
         )}
       </main>

@@ -61,60 +61,32 @@ func (m Model) collapsedRow(r listRow) bool {
 // filtered reports whether a text filter is in use.
 func (m Model) filtered() bool { return strings.TrimSpace(m.filter.Value()) != "" }
 
-// tree orders b's items that q selects as the Issues tab's tree. Without a
-// text filter it leaves out the descendants of collapsed parents. With one
-// it ignores what is collapsed and keeps each match with its ancestors,
-// marking the ancestors that do not match as context (see pruneToMatches).
-// An issue that no root reaches (a cycle of parents, which GitHub does not
-// allow) is shown as a root, so none disappears.
+// tree orders b's items that q selects as the Issues tab's tree
+// (board.IssueTree). Without a text filter it leaves out the descendants of
+// collapsed parents. With one it ignores what is collapsed and keeps each
+// match with its ancestors, marking the ancestors that do not match as
+// context (see pruneToMatches).
 func (m Model) tree(b board.Board, q board.Query) []listRow {
 	filtering := m.filtered()
 	all := q
 	all.Text = ""
-	items := b.Select(all)
-	rows := make([]today.Row, len(items))
-	for i, it := range items {
-		rows[i] = today.Row{Board: b, Item: it}
-	}
-	index := make(map[string]int, len(rows))
-	for i, r := range rows {
-		index[itemKey(r.Item)] = i
-	}
-	children := map[int][]int{}
-	var roots []int
-	for i, r := range rows {
-		if p := r.Item.Parent; p != nil {
-			if j, ok := index[itemKey(p)]; ok && j != i {
-				children[j] = append(children[j], i)
+	full := b.IssueTree(all)
+	out := make([]listRow, 0, len(full))
+	at := make([]int, len(full))      // index in out of each shown row
+	hidden := make([]bool, len(full)) // under a collapsed parent
+	for i, r := range full {
+		row := today.Row{Board: b, Item: r.Item}
+		up := -1
+		if r.Up >= 0 {
+			parent := today.Row{Board: b, Item: full[r.Up].Item}
+			if hidden[r.Up] || (!filtering && m.collapsed[foldKey(parent)]) {
+				hidden[i] = true
 				continue
 			}
+			up = at[r.Up]
 		}
-		roots = append(roots, i)
-	}
-	out := make([]listRow, 0, len(rows))
-	seen := make([]bool, len(rows))
-	var walk func(i, depth, up int, hidden bool)
-	walk = func(i, depth, up int, hidden bool) {
-		seen[i] = true
-		at := up
-		if !hidden {
-			at = len(out)
-			out = append(out, listRow{Row: rows[i], depth: depth, children: len(children[i]) > 0, up: up})
-		}
-		hidden = hidden || (!filtering && m.collapsed[foldKey(rows[i])])
-		for _, c := range children[i] {
-			if !seen[c] {
-				walk(c, depth+1, at, hidden)
-			}
-		}
-	}
-	for _, i := range roots {
-		walk(i, 0, -1, false)
-	}
-	for i := range rows {
-		if !seen[i] {
-			walk(i, 0, -1, false)
-		}
+		at[i] = len(out)
+		out = append(out, listRow{Row: row, depth: r.Depth, children: r.Children, up: up})
 	}
 	if filtering {
 		return pruneToMatches(out, func(it app.Item) bool { return b.Selects(q, it) })

@@ -1,22 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import App from "./App";
-import type { Api } from "./api";
+import { fakeApi as fake } from "./fakeApi";
 import type { PinnedProject, Sidebar, UIState } from "./api";
 
-// fakeApi is a typed fake of the generated bindings: each method resolves
-// what the test scripts, and records its calls (vi.fn). The remembered UI
-// state starts empty, as on a first launch.
-function fakeApi(...sidebars: Sidebar[]) {
-  const sidebar = vi.fn<Api["Sidebar"]>();
-  for (const s of sidebars) sidebar.mockResolvedValueOnce(s);
-  return {
-    Sidebar: sidebar,
-    UIState: vi.fn<Api["UIState"]>().mockResolvedValue({ project: "", tab: "", panes: {} }),
-    SaveUIState: vi.fn<Api["SaveUIState"]>().mockResolvedValue(),
-  } satisfies Api;
-}
+const fakeApi = (...sidebars: Sidebar[]) => fake(sidebars);
 
 function remembering(ui: UIState, ...sidebars: Sidebar[]) {
   const api = fakeApi(...sidebars);
@@ -26,16 +15,16 @@ function remembering(ui: UIState, ...sidebars: Sidebar[]) {
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap",
-  url: "https://github.com/orgs/acme/projects/12", profile: "work",
+  url: "https://github.com/orgs/acme/projects/12", profile: "work", repos: [],
 };
 const sideProject: PinnedProject = {
   ref: "alice-labs/3", owner: "alice-labs", number: 3, title: "Side project",
-  url: "https://github.com/orgs/alice-labs/projects/3", profile: "personal",
+  url: "https://github.com/orgs/alice-labs/projects/3", profile: "personal", repos: [],
 };
 
 describe("sidebar", () => {
   it("lists the pinned projects under their owners, with the profile that reads each", async () => {
-    render(<App api={fakeApi({ onboarding: null, projects: [roadmap, sideProject] })} />);
+    render(<App api={fakeApi({ onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
 
     const tree = await screen.findByRole("tree", { name: "Pinned projects" });
     const acme = within(tree).getByRole("treeitem", { name: "acme" });
@@ -46,7 +35,7 @@ describe("sidebar", () => {
 
   it("selects the first project, and another on click", async () => {
     const user = userEvent.setup();
-    render(<App api={fakeApi({ onboarding: null, projects: [roadmap, sideProject] })} />);
+    render(<App api={fakeApi({ onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
 
     const first = await screen.findByRole("treeitem", { name: /Roadmap/ });
     expect(first).toHaveAttribute("aria-selected", "true");
@@ -60,13 +49,13 @@ describe("sidebar", () => {
   });
 
   it("shows why a project could not be read", async () => {
-    render(<App api={fakeApi({ onboarding: null, projects: [{ ...roadmap, error: "rate limited" }] })} />);
+    render(<App api={fakeApi({ onboarding: null, all: false, projects: [{ ...roadmap, error: "rate limited" }] })} />);
 
     expect(await screen.findByRole("treeitem", { name: /Roadmap/ })).toHaveTextContent("rate limited");
   });
 
   it("says there are no pinned projects yet and how to pin one", async () => {
-    render(<App api={fakeApi({ onboarding: null, projects: null })} />);
+    render(<App api={fakeApi({ onboarding: null, all: false, projects: null })} />);
 
     expect(await screen.findByText(/No pinned projects/)).toBeInTheDocument();
     expect(screen.getByText("moonlink project pin <owner>/<number>")).toBeInTheDocument();
@@ -75,7 +64,7 @@ describe("sidebar", () => {
   it("reports a failed load and retries it", async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    api.Sidebar.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({ onboarding: null, projects: [roadmap] });
+    api.Sidebar.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({ onboarding: null, all: false, projects: [roadmap] });
     render(<App api={api} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
@@ -92,7 +81,7 @@ describe("onboarding", () => {
     ["gh-login", "Log in to GitHub"],
     ["no-profile", "Set up a profile"],
   ])("for %s, says what is missing and points to moonlink setup", async (reason, heading) => {
-    render(<App api={fakeApi({ onboarding: { reason, detail: "what MoonLink found" }, projects: [] })} />);
+    render(<App api={fakeApi({ onboarding: { reason, detail: "what MoonLink found" }, all: false, projects: [] })} />);
 
     expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
     expect(screen.getByText("moonlink setup")).toBeInTheDocument();
@@ -103,8 +92,8 @@ describe("onboarding", () => {
   it("checks again after the user ran setup", async () => {
     const user = userEvent.setup();
     const api = fakeApi(
-      { onboarding: { reason: "gh-login", detail: "" }, projects: [] },
-      { onboarding: null, projects: [roadmap] },
+      { onboarding: { reason: "gh-login", detail: "" }, all: false, projects: [] },
+      { onboarding: null, all: false, projects: [roadmap] },
     );
     render(<App api={api} />);
 
@@ -115,21 +104,21 @@ describe("onboarding", () => {
 });
 describe("remembered state", () => {
   it("opens on the project selected when the app last closed", async () => {
-    render(<App api={remembering({ project: "alice-labs/3", tab: "", panes: {} }, { onboarding: null, projects: [roadmap, sideProject] })} />);
+    render(<App api={remembering({ project: "alice-labs/3", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
 
     expect(await screen.findByRole("treeitem", { name: /Side project/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Side project");
   });
 
   it("selects the first project when the remembered one is no longer pinned", async () => {
-    render(<App api={remembering({ project: "gone/1", tab: "", panes: {} }, { onboarding: null, projects: [roadmap, sideProject] })} />);
+    render(<App api={remembering({ project: "gone/1", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
 
     expect(await screen.findByRole("treeitem", { name: /Roadmap/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("remembers a selected project, keeping the tab and pane sizes", async () => {
     const user = userEvent.setup();
-    const api = remembering({ project: "acme/12", tab: "prs", panes: { sidebar: 300 } }, { onboarding: null, projects: [roadmap, sideProject] });
+    const api = remembering({ project: "acme/12", tab: "prs", panes: { sidebar: 300 } }, { onboarding: null, all: false, projects: [roadmap, sideProject] });
     render(<App api={api} />);
 
     await user.click(await screen.findByRole("treeitem", { name: /Side project/ }));
@@ -138,7 +127,7 @@ describe("remembered state", () => {
   });
 
   it("opens with the sidebar width it had", async () => {
-    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 320 } }, { onboarding: null, projects: [roadmap] })} />);
+    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 320 } }, { onboarding: null, all: false, projects: [roadmap] })} />);
 
     expect(await screen.findByRole("separator", { name: "Resize the sidebar" })).toHaveAttribute("aria-valuenow", "320");
     expect(screen.getByRole("navigation", { name: "Sidebar" })).toHaveStyle({ width: "320px" });
@@ -146,7 +135,7 @@ describe("remembered state", () => {
 
   it("resizes the sidebar from the keyboard and remembers its width", async () => {
     const user = userEvent.setup();
-    const api = remembering({ project: "acme/12", tab: "", panes: {} }, { onboarding: null, projects: [roadmap] });
+    const api = remembering({ project: "acme/12", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap] });
     render(<App api={api} />);
     const handle = await screen.findByRole("separator", { name: "Resize the sidebar" });
     expect(handle).toHaveAttribute("aria-valuenow", "240");
@@ -161,7 +150,7 @@ describe("remembered state", () => {
 
   it("resizes the sidebar by dragging its edge", async () => {
     const user = userEvent.setup();
-    const api = remembering({ project: "acme/12", tab: "", panes: {} }, { onboarding: null, projects: [roadmap] });
+    const api = remembering({ project: "acme/12", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap] });
     render(<App api={api} />);
     const handle = await screen.findByRole("separator", { name: "Resize the sidebar" });
 
@@ -178,7 +167,7 @@ describe("remembered state", () => {
 
   it("keeps the sidebar between its minimum and maximum widths", async () => {
     const user = userEvent.setup();
-    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 5000 } }, { onboarding: null, projects: [roadmap] })} />);
+    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 5000 } }, { onboarding: null, all: false, projects: [roadmap] })} />);
     const handle = await screen.findByRole("separator", { name: "Resize the sidebar" });
     expect(handle).toHaveAttribute("aria-valuenow", "480");
 
@@ -189,7 +178,7 @@ describe("remembered state", () => {
   });
 
   it("opens with the defaults when the remembered state cannot be read", async () => {
-    const api = fakeApi({ onboarding: null, projects: [roadmap, sideProject] });
+    const api = fakeApi({ onboarding: null, all: false, projects: [roadmap, sideProject] });
     api.UIState.mockRejectedValue(new Error("unreadable"));
     render(<App api={api} />);
 

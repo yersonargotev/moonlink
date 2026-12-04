@@ -37,6 +37,9 @@ type Sidebar struct {
 	// there is no profile; Projects is then empty.
 	Onboarding *Onboarding     `json:"onboarding"`
 	Projects   []PinnedProject `json:"projects"`
+	// All is the scope the lists start in, the config's default_scope:
+	// the whole project, or only the profile user's items.
+	All bool `json:"all"`
 }
 
 // PinnedProject is a pinned project in sidebar order (grouped by owner),
@@ -51,6 +54,15 @@ type PinnedProject struct {
 	// Error is why the project could not be read; Title is then the one
 	// recorded at pin time, or the last one read.
 	Error string `json:"error,omitempty"`
+	// Repos are the project repositories the project folds over, by name;
+	// empty when it has at most one, so it does not fold.
+	Repos []ProjectRepo `json:"repos"`
+}
+
+// ProjectRepo is a project repository with its number of items.
+type ProjectRepo struct {
+	Repo  string `json:"repo"` // "<owner>/<name>"
+	Items int    `json:"items"`
 }
 
 // The reasons for onboarding. Each one is fixed by running `moonlink setup`.
@@ -77,12 +89,15 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 	snap, failed := s.refresh(ctx, cfg)
 	projects := []PinnedProject{}
 	for _, p := range cfg.PinsByOwner() {
-		pp := PinnedProject{Ref: p.Ref(), Owner: p.Owner, Number: p.Number, Title: p.Title}
+		pp := PinnedProject{Ref: p.Ref(), Owner: p.Owner, Number: p.Number, Title: p.Title, Repos: []ProjectRepo{}}
 		if prof, ok := cfg.ProfileFor(p.Owner); ok {
 			pp.Profile = prof.Name
 		}
 		if b, ok := snap.Board(p.Ref()); ok {
 			pp.Title, pp.URL, pp.Profile = b.Project.Title, b.Project.URL, b.Profile.Name
+			for _, r := range projectRepos(b) {
+				pp.Repos = append(pp.Repos, ProjectRepo{Repo: r.Repo, Items: r.Items})
+			}
 		}
 		if err := failed[p.Ref()]; err != nil {
 			pp.Error = err.Error()
@@ -90,7 +105,16 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		}
 		projects = append(projects, pp)
 	}
-	return Sidebar{Projects: projects}, nil
+	return Sidebar{Projects: projects, All: cfg.AllByDefault()}, nil
+}
+
+// projectRepos are the project repositories b folds over in the sidebar:
+// none when it has at most one, as in the TUI.
+func projectRepos(b board.Board) []board.ProjectRepo {
+	if repos := b.ProjectRepos(); len(repos) > 1 {
+		return repos
+	}
+	return nil
 }
 
 // check loads the config, or says why MoonLink cannot work yet.
@@ -112,13 +136,27 @@ func (s *Service) check(ctx context.Context) (config.Config, *Onboarding) {
 	return cfg, nil
 }
 
+// snapshot is what the lists show: the last refreshed snapshot with the
+// local edits on it, or the cached one before the first refresh.
+func (s *Service) snapshot() board.Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	return s.replay.Snapshot()
+}
+
+// load seeds the replay with the cached snapshot once; s.mu is held.
+func (s *Service) load() {
+	if !s.loaded {
+		s.replay, s.loaded = board.NewReplay(board.LoadCache(s.app.System)), true
+	}
+}
+
 // refresh loads every pinned board as its profile, starting from the
 // cached snapshot, and caches the result.
 func (s *Service) refresh(ctx context.Context, cfg config.Config) (board.Snapshot, map[string]error) {
 	s.mu.Lock()
-	if !s.loaded {
-		s.replay, s.loaded = board.NewReplay(board.LoadCache(s.app.System)), true
-	}
+	s.load()
 	gen, base := s.replay.StartRefresh(), s.replay.Base()
 	s.mu.Unlock()
 

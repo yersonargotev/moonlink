@@ -1,0 +1,112 @@
+import type { IssueList as IssueListData, IssueRow } from "./api";
+
+interface Props {
+  list: IssueListData;
+  /** Issue refs collapsed over their sub-issues. */
+  collapsed: ReadonlySet<string>;
+  onFold(ref: string, collapsed: boolean): void;
+  /** Switch the scope to the whole project. */
+  onShowAll(): void;
+  /** When the list was read, for each issue's age. */
+  now: Date;
+}
+
+/**
+ * The Issues tab's list: the project's issues as a tree, each sub-issue
+ * under its parent issue, which folds over it and shows its sub-issue
+ * progress, as in the TUI (internal/tui/tree.go). A root whose parent is
+ * not in the list names it ("↳ #<n>").
+ */
+export default function IssueList({ list, collapsed, onFold, onShowAll, now }: Props) {
+  const rows = list.rows ?? [];
+  if (rows.length === 0) {
+    if (!list.all && list.total > 0) {
+      return (
+        <div className="empty">
+          <p className="muted">
+            {list.total === 1 ? "The only issue is not yours." : `None of the ${list.total} issues are yours.`}
+          </p>
+          <button type="button" onClick={onShowAll}>Show all</button>
+        </div>
+      );
+    }
+    return <p className="muted">No issues</p>;
+  }
+  const severalRepos = rows.some((r) => r.repo.toLowerCase() !== rows[0].repo.toLowerCase());
+  const shown = visible(rows, collapsed);
+  return (
+    <ul role="tree" aria-label="Issues" className="issues">
+      {shown.map(({ row, index }) => {
+        const open = row.children && !collapsed.has(row.ref);
+        const parent = row.up < 0 && row.parent ? row.parent : "";
+        const progress = row.subIssues;
+        return (
+          <li
+            key={row.ref}
+            role="treeitem"
+            aria-label={`#${row.number} ${row.title}`}
+            aria-level={row.depth + 1}
+            aria-expanded={row.children ? open : undefined}
+            aria-selected="false"
+            className={`issue state-${row.state}`}
+            data-index={index}
+          >
+            {row.children ? (
+              <button
+                type="button"
+                className="fold"
+                aria-label={`${open ? "Collapse" : "Expand"} #${row.number}`}
+                onClick={() => onFold(row.ref, open)}
+              >
+                {open ? "▾" : "▸"}
+              </button>
+            ) : (
+              <span className="fold" />
+            )}
+            <span className="number">#{row.number}</span>
+            <span className={row.children ? "title parent" : "title"} style={{ paddingLeft: `${row.depth * 18}px` }}>
+              {parent && <span className="hint">↳ #{parent.split("#")[1]}</span>}
+              <span className="title-text">{row.title}</span>
+              {progress && (
+                <span className={progress.completed === progress.total ? "progress complete" : "progress"}>
+                  {progress.completed}/{progress.total}
+                </span>
+              )}
+            </span>
+            {severalRepos && <span className="repo-col">{row.repo}</span>}
+            <span className="assignees">{(row.assignees ?? []).join(", ")}</span>
+            <span className={row.statusGroup ? `status status-${row.statusGroup.replace("_", "-")}` : "status"}>
+              {row.status}
+            </span>
+            <span className="age">{age(now, row.updatedAt)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The rows not under a collapsed parent, with their index in rows. */
+function visible(rows: IssueRow[], collapsed: ReadonlySet<string>) {
+  const hidden: boolean[] = [];
+  const out: { row: IssueRow; index: number }[] = [];
+  rows.forEach((row, i) => {
+    const up = rows[row.up];
+    hidden[i] = !!up && (hidden[row.up] || collapsed.has(up.ref));
+    if (!hidden[i]) out.push({ row, index: i });
+  });
+  return out;
+}
+
+/** How long ago updated (RFC 3339) was, as the TUI shows it: now, 5m, 3h, 2d, 4w, 1y. */
+export function age(now: Date, updated: string): string {
+  if (!updated) return "";
+  const minute = 60_000, hour = 60 * minute, day = 24 * hour, week = 7 * day;
+  const d = now.getTime() - new Date(updated).getTime();
+  if (d < minute) return "now";
+  if (d < hour) return `${Math.floor(d / minute)}m`;
+  if (d < day) return `${Math.floor(d / hour)}h`;
+  if (d < week) return `${Math.floor(d / day)}d`;
+  if (d < 52 * week) return `${Math.floor(d / week)}w`;
+  return `${Math.max(Math.floor(d / (365 * day)), 1)}y`;
+}

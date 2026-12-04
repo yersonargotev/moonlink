@@ -7,8 +7,12 @@ export {
 };
 
 export type {
+    IssueList,
+    IssueRow,
     Onboarding,
     PinnedProject,
+    ProjectRepo,
     Sidebar,
+    SubIssueProgress,
     UIState
 } from "./models.js";
