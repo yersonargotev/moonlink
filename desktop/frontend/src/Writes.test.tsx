@@ -215,3 +215,29 @@ describe("creating an issue", () => {
     expect(api.CreateIssue).not.toHaveBeenCalled();
   });
 });
+
+describe("writing a sub-issue", () => {
+  it("offers the same writes as any issue", async () => {
+    const user = userEvent.setup();
+    const rows = [
+      row("acme/web#18", { title: "Login revamp", children: true, subIssues: { completed: 0, total: 1 } }),
+      row("acme/web#19", { title: "Login form", parent: "acme/web#18", depth: 1, up: 0, status: "Todo" }),
+    ];
+    const issues = (project: string, repo: string, all: boolean): IssueList => ({
+      project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"], repositories: [],
+    });
+    const api = fakeApi([{ ...sidebar, all: true }], issues);
+    render(<App api={api} />);
+    await user.click(await screen.findByRole("treeitem", { name: "#19 Login form" }));
+    const pane = screen.getByRole("complementary", { name: "Detail" });
+
+    await user.selectOptions(within(pane).getByRole("combobox", { name: "Status" }), "Done");
+    await user.click(within(pane).getByRole("button", { name: "Assign me" }));
+    await user.type(within(pane).getByRole("textbox", { name: "Comment" }), "Done");
+    await user.click(within(pane).getByRole("button", { name: "Comment" }));
+
+    expect(api.SetStatus).toHaveBeenCalledWith("acme/12", "acme/web#19", "Done");
+    expect(api.Assign).toHaveBeenCalledWith("acme/12", "acme/web#19");
+    expect(api.Comment).toHaveBeenCalledWith("acme/12", "acme/web#19", "Done");
+  });
+});
