@@ -637,7 +637,7 @@ export default function App({ api }: { api: Api }) {
         ) : current && opened ? (
           <div className="item-detail">
             <ItemActions
-              key={opened}
+              key={`actions:${opened}`}
               row={openRow}
               statuses={openStatuses}
               onStatus={(status) => setStatus(current.ref, opened, status)}

@@ -54,6 +54,18 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+describe("the item actions", () => {
+  it("show once, for the item open, after another item opens", async () => {
+    const { user } = await openFixLogin();
+
+    await user.click(screen.getByRole("treeitem", { name: "#5 Rate limit search" }));
+
+    const pane = screen.getByRole("complementary", { name: "Detail" });
+    expect(within(pane).getAllByRole("toolbar", { name: "Item actions" })).toHaveLength(1);
+    expect(within(pane).getByRole("combobox", { name: "Status" })).toHaveValue("Done");
+  });
+});
+
 describe("setting an item's Status", () => {
   it("shows the new Status at once, sets it as the owning profile, and reports it", async () => {
     const { user, api, board, pane } = await openFixLogin();
