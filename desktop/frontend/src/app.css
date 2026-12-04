@@ -351,3 +351,56 @@ button:focus-visible,
   white-space: pre-wrap;
   font-size: 11px;
 }
+
+/* The refresh state sits in the list Pane's title bar, at its right. */
+.list > .titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.refresh-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ml-muted);
+  font-size: 11px;
+}
+
+.spinner {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ml-border);
+  border-top-color: var(--ml-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ml-state-closed) 50%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ml-state-closed) 10%, var(--ml-background));
+}
+
+.refresh-problem p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.refresh-problem code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ml-surface);
+}

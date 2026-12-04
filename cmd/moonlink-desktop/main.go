@@ -68,6 +68,7 @@ func run() error {
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Server:      application.ServerOptions{Port: port},
 	})
+	wails.Menu.SetApplicationMenu(menu(wails))
 	wails.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "MoonLink",
 		Width:     1100,

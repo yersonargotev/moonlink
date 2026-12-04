@@ -51,10 +51,10 @@ type Sidebar struct {
 	// the whole project, or only the profile user's items.
 	All bool `json:"all"`
 	// UpdatedAt is when the last refresh landed (RFC 3339), "" if none has.
-	UpdatedAt string `json:"updatedAt"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
 	// RefreshMinutes is how often to refresh while the window is visible,
 	// the config's refresh_minutes, as in the TUI.
-	RefreshMinutes int `json:"refreshMinutes"`
+	RefreshMinutes int `json:"refreshMinutes,omitempty"`
 }
 
 // PinnedProject is a pinned project in sidebar order (grouped by owner),
@@ -70,7 +70,7 @@ type PinnedProject struct {
 	// recorded at pin time, or the last one read.
 	Error string `json:"error,omitempty"`
 	// Problem is Error sorted for the user: what happened, what to do.
-	Problem *Problem `json:"problem"`
+	Problem *Problem `json:"problem,omitempty"`
 	// Repos are the project repositories the project folds over, by name;
 	// empty when it has at most one, so it does not fold.
 	Repos []ProjectRepo `json:"repos"`

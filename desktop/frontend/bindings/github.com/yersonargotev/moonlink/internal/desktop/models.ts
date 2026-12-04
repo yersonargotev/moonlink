@@ -137,7 +137,7 @@ export interface PinnedProject {
     /**
      * Problem is Error sorted for the user: what happened, what to do.
      */
-    "problem": Problem | null;
+    "problem"?: Problem | null;
 
     /**
      * Repos are the project repositories the project folds over, by name;
@@ -200,13 +200,13 @@ export interface Sidebar {
     /**
      * UpdatedAt is when the last refresh landed (RFC 3339), "" if none has.
      */
-    "updatedAt": string;
+    "updatedAt"?: string;
 
     /**
      * RefreshMinutes is how often to refresh while the window is visible,
      * the config's refresh_minutes, as in the TUI.
      */
-    "refreshMinutes": number;
+    "refreshMinutes"?: number;
 }
 
 /**
