@@ -50,6 +50,22 @@ pre {
   overflow-y: auto;
 }
 
+/* The sidebar's right edge: a thin strip over its border that resizes it. */
+.resizer {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:focus-visible {
+  outline: none;
+  background: var(--ml-accent);
+}
+
 .list {
   flex: 1;
   display: flex;

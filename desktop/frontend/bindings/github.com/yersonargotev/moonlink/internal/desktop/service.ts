@@ -16,9 +16,33 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * CopyDiagnostics puts the `moonlink doctor` report on the clipboard, for
+ * Help → Copy Diagnostics, so the user can attach it to a bug report.
+ * Nothing leaves the machine. Without a config it copies the error
+ * `moonlink doctor` prints instead.
+ */
+export function CopyDiagnostics(): $CancellablePromise<void> {
+    return $Call.ByID(3548054677);
+}
+
+/**
+ * SaveUIState remembers u for the next launch.
+ */
+export function SaveUIState(u: $models.UIState): $CancellablePromise<void> {
+    return $Call.ByID(1584000870, u);
+}
+
+/**
  * Sidebar reads every pinned project, each as the profile that owns it,
  * unless MoonLink cannot work yet.
  */
 export function Sidebar(): $CancellablePromise<$models.Sidebar> {
     return $Call.ByID(4021329902);
+}
+
+/**
+ * UIState is what the frontend saved last, or the zero state.
+ */
+export function UIState(): $CancellablePromise<$models.UIState> {
+    return $Call.ByID(1793989817);
 }

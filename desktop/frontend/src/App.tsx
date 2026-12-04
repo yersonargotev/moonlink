@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Api, Sidebar as SidebarData } from "./api";
+import type { Api, Sidebar as SidebarData, UIState } from "./api";
 import Onboarding from "./Onboarding";
+import PaneResizer from "./PaneResizer";
 import Sidebar from "./Sidebar";
 
 type Load =
@@ -8,10 +9,29 @@ type Load =
   | { state: "failed"; error: string }
   | { state: "loaded"; sidebar: SidebarData };
 
-/** The window: onboarding until MoonLink can work, then the Panes. */
+/** The sidebar Pane's width in pixels: by default, and its limits. */
+const sidebarWidth = { initial: 240, min: 180, max: 480 };
+
+/**
+ * The window: onboarding until MoonLink can work, then the Panes. It opens
+ * where the user left it: the selected project, Tab, and Pane sizes are
+ * remembered through the service (Application Support/MoonLink).
+ */
 export default function App({ api }: { api: Api }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [selected, setSelected] = useState<string>();
+  const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
+  const [width, setWidth] = useState<number>();
+
+  useEffect(() => {
+    api.UIState().then(
+      (u) => setUi({ ...u, panes: u.panes ?? {} }),
+      () => {}, // an unreadable state opens with the defaults
+    );
+  }, [api]);
+  const remember = (next: UIState) => {
+    setUi(next);
+    api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
+  };
 
   const reload = useCallback(() => {
     setLoad({ state: "loading" });
@@ -26,14 +46,25 @@ export default function App({ api }: { api: Api }) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
-  const current = projects.find((p) => p.ref === selected) ?? projects[0];
+  const current = projects.find((p) => p.ref === ui.project) ?? projects[0];
+  const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
 
   return (
     <div className="window">
-      <nav className="sidebar" aria-label="Sidebar">
+      <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }}>
         <div className="titlebar" />
-        {load.state === "loaded" && <Sidebar projects={projects} selected={current?.ref} onSelect={setSelected} />}
+        {load.state === "loaded" && (
+          <Sidebar projects={projects} selected={current?.ref} onSelect={(project) => remember({ ...ui, project })} />
+        )}
       </nav>
+      <PaneResizer
+        label="Resize the sidebar"
+        width={sidebar}
+        min={sidebarWidth.min}
+        max={sidebarWidth.max}
+        onResize={setWidth}
+        onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
+      />
       <main className="list">
         <div className="titlebar" />
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}

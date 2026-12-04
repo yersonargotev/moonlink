@@ -9,5 +9,6 @@ export {
 export type {
     Onboarding,
     PinnedProject,
-    Sidebar
+    Sidebar,
+    UIState
 } from "./models.js";
