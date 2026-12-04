@@ -51,6 +51,16 @@ export function Sidebar(): $CancellablePromise<$models.Sidebar> {
 }
 
 /**
+ * Today is the Today tab in the scope (all, or only the profile user's
+ * items) as of the app's clock, with pinned project project narrowed to
+ * its project repository repo unless it is "". It reads the last
+ * refreshed snapshot (see Sidebar) and makes no GitHub call.
+ */
+export function Today(project: string, repo: string, all: boolean): $CancellablePromise<$models.TodayList> {
+    return $Call.ByID(10889091, project, repo, all);
+}
+
+/**
  * UIState is what the frontend saved last, or the zero state.
  */
 export function UIState(): $CancellablePromise<$models.UIState> {

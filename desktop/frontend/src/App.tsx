@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Api, IssueList as IssueListData, Sidebar as SidebarData, UIState } from "./api";
+import type { Api, IssueList as IssueListData, Sidebar as SidebarData, TodayList as TodayListData, UIState } from "./api";
 import IssueList from "./IssueList";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
 import Sidebar, { type Selection } from "./Sidebar";
+import TodayList from "./TodayList";
 
 type Load =
   | { state: "loading" }
@@ -14,6 +15,13 @@ type Issues =
   | { state: "loading" }
   | { state: "failed"; error: string }
   | { state: "loaded"; list: IssueListData; at: Date };
+
+type Today =
+  | { state: "loading" }
+  | { state: "failed"; error: string }
+  | { state: "loaded"; list: TodayListData };
+
+type Tab = "issues" | "today";
 
 const none: ReadonlySet<string> = new Set();
 
@@ -45,6 +53,7 @@ export default function App({ api }: { api: Api }) {
   // Per pinned project, the issues collapsed over their sub-issues, for the session.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const [issues, setIssues] = useState<Issues>({ state: "loading" });
+  const [today, setToday] = useState<Today>({ state: "loading" });
 
   const reload = useCallback(() => {
     setLoad({ state: "loading" });
@@ -67,6 +76,10 @@ export default function App({ api }: { api: Api }) {
   const remember = (next: UIState) => {
     setUi(next);
     api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
+  };
+  const tab: Tab = ui.tab === "today" ? "today" : "issues";
+  const setTab = (t: Tab) => {
+    if (t !== tab) remember({ ...ui, tab: t });
   };
 
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
@@ -95,6 +108,20 @@ export default function App({ api }: { api: Api }) {
       stale = true;
     };
   }, [api, currentRef, narrow, all]);
+
+  // Today spans every pinned project; the narrowing applies to the current one.
+  useEffect(() => {
+    if (!currentRef || tab !== "today") return;
+    let stale = false;
+    setToday({ state: "loading" });
+    api.Today(currentRef, narrow, all).then(
+      (list) => !stale && setToday({ state: "loaded", list }),
+      (err: unknown) => !stale && setToday({ state: "failed", error: message(err) }),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [api, currentRef, narrow, all, tab]);
 
   if (load.state === "loaded" && load.sidebar.onboarding) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
@@ -150,41 +177,86 @@ export default function App({ api }: { api: Api }) {
         {current && (
           <>
             <header className="list-head">
-              <h1>
-                {current.title}
-                {narrow && <span className="narrowing"> › {narrow}</span>}
-              </h1>
-              {issues.state === "loaded" && (
+              {tab === "today" ? (
+                <h1>{today.state === "loaded" ? `Today · since ${today.list.since}` : "Today"}</h1>
+              ) : (
+                <h1>
+                  {current.title}
+                  {narrow && <span className="narrowing"> › {narrow}</span>}
+                </h1>
+              )}
+              {tab === "issues" && issues.state === "loaded" && (
                 <span className="tag muted">
                   {issues.list.all ? "all" : "mine"} {issues.list.shown}/{issues.list.total}
                 </span>
               )}
+              {tab === "today" && today.state === "loaded" && (
+                <span className="tag muted">
+                  {today.list.all ? "all" : "mine"} {today.list.shown}/{today.list.total}
+                </span>
+              )}
             </header>
-            <p className="muted">{current.ref} · read as {current.profile || "no profile"}</p>
+            <p className="muted">
+              {tab === "today"
+                ? `Across pinned projects${narrow ? ` · ${current.title} › ${narrow}` : ""}`
+                : `${current.ref} · read as ${current.profile || "no profile"}`}
+            </p>
             <div role="tablist" aria-label="Tabs" className="tabs">
-              <button type="button" role="tab" id="tab-issues" aria-selected="true" aria-controls="panel-issues">
+              <button
+                type="button"
+                role="tab"
+                id="tab-issues"
+                aria-selected={tab === "issues"}
+                aria-controls="panel-issues"
+                onClick={() => setTab("issues")}
+              >
                 Issues
               </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-today"
+                aria-selected={tab === "today"}
+                aria-controls="panel-today"
+                onClick={() => setTab("today")}
+              >
+                Today
+              </button>
             </div>
-            <section role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" className="tabpanel">
-              {issues.state === "loading" && <p className="muted" aria-live="polite">Loading issues…</p>}
-              {issues.state === "failed" && (
-                <div role="alert" className="problem">
-                  <p>MoonLink could not load the issues: {issues.error}</p>
-                </div>
-              )}
-              {issues.state === "loaded" && (
-                <IssueList
-                  list={issues.list}
-                  now={issues.at}
-                  collapsed={collapsed.get(current.ref) ?? none}
-                  onFold={(ref, fold) =>
-                    setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
-                  }
-                  onShowAll={() => setAll(true)}
-                />
-              )}
-            </section>
+            {tab === "today" && (
+              <section role="tabpanel" id="panel-today" aria-labelledby="tab-today" className="tabpanel">
+                {today.state === "loading" && <p className="muted" aria-live="polite">Loading today's items…</p>}
+                {today.state === "failed" && (
+                  <div role="alert" className="problem">
+                    <p>MoonLink could not load today's items: {today.error}</p>
+                  </div>
+                )}
+                {today.state === "loaded" && (
+                  <TodayList list={today.list} projects={projects} onShowAll={() => setAll(true)} />
+                )}
+              </section>
+            )}
+            {tab === "issues" && (
+              <section role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" className="tabpanel">
+                {issues.state === "loading" && <p className="muted" aria-live="polite">Loading issues…</p>}
+                {issues.state === "failed" && (
+                  <div role="alert" className="problem">
+                    <p>MoonLink could not load the issues: {issues.error}</p>
+                  </div>
+                )}
+                {issues.state === "loaded" && (
+                  <IssueList
+                    list={issues.list}
+                    now={issues.at}
+                    collapsed={collapsed.get(current.ref) ?? none}
+                    onFold={(ref, fold) =>
+                      setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
+                    }
+                    onShowAll={() => setAll(true)}
+                  />
+                )}
+              </section>
+            )}
           </>
         )}
       </main>

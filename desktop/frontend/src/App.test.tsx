@@ -126,6 +126,19 @@ describe("remembered state", () => {
     expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "alice-labs/3", tab: "prs", panes: { sidebar: 300 } });
   });
 
+  it("opens on the Tab selected when the app last closed, and remembers a switch", async () => {
+    const user = userEvent.setup();
+    const api = remembering({ project: "acme/12", tab: "today", panes: {} }, { onboarding: null, all: false, projects: [roadmap] });
+    render(<App api={api} />);
+
+    expect(await screen.findByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
+
+    await user.click(screen.getByRole("tab", { name: "Issues" }));
+
+    expect(screen.getByRole("tab", { name: "Issues" })).toHaveAttribute("aria-selected", "true");
+    expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "acme/12", tab: "issues", panes: {} });
+  });
+
   it("opens with the sidebar width it had", async () => {
     render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 320 } }, { onboarding: null, all: false, projects: [roadmap] })} />);
 

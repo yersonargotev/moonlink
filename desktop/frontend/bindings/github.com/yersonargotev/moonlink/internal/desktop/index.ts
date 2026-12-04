@@ -14,5 +14,8 @@ export type {
     ProjectRepo,
     Sidebar,
     SubIssueProgress,
+    TodayGroup,
+    TodayList,
+    TodayRow,
     UIState
 } from "./models.js";
