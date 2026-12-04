@@ -1,0 +1,180 @@
+@import "./tokens.css";
+
+/* A native macOS feel: the system font and colors from the theme's
+   semantic tokens (tokens.css), Latte in the light appearance and Mocha,
+   the TUI's, in the dark one. The page is transparent so the window's
+   vibrancy shows through the sidebar; the other panes paint their own
+   background. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+body {
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--ml-text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+code,
+pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  user-select: text;
+}
+
+/* The top strip that drags the window (its traffic lights sit there). */
+.titlebar {
+  height: 52px;
+  flex: none;
+  --wails-draggable: drag;
+}
+
+.window {
+  display: flex;
+  height: 100%;
+}
+
+.sidebar {
+  width: 240px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--ml-sidebar) 55%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--ml-border) 60%, transparent);
+  overflow-y: auto;
+}
+
+.list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px;
+  background: var(--ml-background);
+  overflow-y: auto;
+}
+
+.list h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--ml-muted);
+}
+
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  padding: 0 10px 12px;
+}
+
+.owner-name {
+  display: block;
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ml-muted);
+}
+
+.project {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+
+.project[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.project-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.project-meta {
+  color: var(--ml-muted);
+  font-size: 11px;
+}
+
+.project-error {
+  grid-column: 1 / -1;
+  color: var(--ml-state-closed);
+  font-size: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.problem p {
+  color: var(--ml-state-closed);
+}
+
+.empty code,
+.command {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ml-surface);
+}
+
+button {
+  font: inherit;
+  padding: 4px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--ml-border);
+  background: var(--ml-surface);
+  color: var(--ml-text);
+}
+
+button:focus-visible,
+.project:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: 1px;
+}
+
+.onboarding {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ml-background);
+}
+
+.onboarding-card {
+  max-width: 460px;
+  margin: 40px auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.onboarding-card h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.onboarding-card details {
+  margin: 12px 0;
+  color: var(--ml-muted);
+}
+
+.onboarding-card pre {
+  white-space: pre-wrap;
+  font-size: 11px;
+}
