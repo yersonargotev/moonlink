@@ -661,7 +661,10 @@ cmd_desktop() {
         || { grep -v 'ld: warning' "$V_EVIDENCE/desktop-build.log" | tail -20; die "desktop build failed"; }
       rm -rf "$app" && mkdir -p "$app/Contents/MacOS"
       cp "$RUN_DIR/bin/moonlink-desktop" "$app/Contents/MacOS/moonlink-desktop"
-      "$app/Contents/MacOS/moonlink-desktop" -info-plist >"$app/Contents/Info.plist" || die "moonlink-desktop -info-plist failed"
+      # Run from outside the bundle: inside it, macOS reads the Info.plist the
+      # redirection has just emptied, and the binary prints nothing.
+      "$RUN_DIR/bin/moonlink-desktop" -info-plist >"$app/Contents/Info.plist" && plutil -lint -s "$app/Contents/Info.plist" \
+        || die "moonlink-desktop -info-plist failed"
       cp "$app/Contents/Info.plist" "$V_EVIDENCE/Info.plist"
       echo "built $RUN_DIR/bin/moonlink-desktop-server and $app (version $version)"
       ;;
@@ -708,14 +711,22 @@ cmd_desktop() {
       tm -f /dev/null new-session -d -s window -x 200 -y 50
       tm set-option -t window remain-on-exit on
       tm respawn-pane -k -t window "exec $(desktop_env) $(printf '%q' "$bin") >>$(printf '%q' "$V_EVIDENCE/desktop-window.log") 2>&1"
-      echo "desktop window started (pid $(tm display-message -p -t window '#{pane_pid}'))"
+      local wpid i
+      wpid="$(tm display-message -p -t window '#{pane_pid}')"
+      echo "desktop window started (pid $wpid)"
+      for ((i = 0; i < 40; i++)); do
+        sleep 0.5
+        desktop_front "$wpid" && return 0
+      done
+      echo "moonlink-verify: the window is not on screen yet; desktop screenshot brings it to the front" >&2
       ;;
     screenshot)
       # A screenshot of the real window. macOS needs Screen Recording
       # permission for the terminal that runs this.
       local label="${1:?label}" pid id
       pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
-      id="$(desktop_window_id "$pid")" || die "no on-screen window of pid $pid (macOS hides other apps' windows without Screen Recording permission)"
+      id="$(desktop_window_id "$pid")" || { desktop_front "$pid" && id="$(desktop_window_id "$pid")"; } \
+        || die "no on-screen window of pid $pid (macOS hides other apps' windows without Screen Recording permission)"
       screencapture -x -o -l"$id" "$V_EVIDENCE/$label.png" 2>"$RUN_DIR/screencapture.err" && [[ -s "$V_EVIDENCE/$label.png" ]] \
         || die "screencapture failed ($(cat "$RUN_DIR/screencapture.err")): grant Screen Recording to this terminal, or ask the user for the screenshot"
       echo "[evidence $V_EVIDENCE/$label.png]"
@@ -907,6 +918,16 @@ for t in [CGEventType.leftMouseDown, .leftMouseUp] {
 }
 print("posted")
 SWIFT
+}
+
+# desktop_front brings pid's window to the front and succeeds once it is on
+# screen. A bundle started from a shell, not by Launch Services, opens its
+# window off screen until it is activated, as Finder's launch would do
+# (System Events: needs Accessibility).
+desktop_front() {
+  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $1) to true" >/dev/null 2>&1 || return 1
+  sleep 1
+  desktop_window_id "$1" >/dev/null
 }
 
 # desktop_window_id prints the CGWindowID of pid's first on-screen window.
