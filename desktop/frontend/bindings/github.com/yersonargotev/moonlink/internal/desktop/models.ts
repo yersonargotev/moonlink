@@ -179,3 +179,101 @@ export interface SubIssueProgress {
     "completed": number;
     "total": number;
 }
+
+/**
+ * TodayGroup is one Today group.
+ */
+export interface TodayGroup {
+    /**
+     * "in_progress", "up_next", or "done"
+     */
+    "id": string;
+
+    /**
+     * e.g. "Done since Friday"
+     */
+    "title": string;
+    "rows": TodayRow[] | null;
+}
+
+/**
+ * TodayList is what the Today tab shows: the items across every pinned
+ * project grouped into In progress, Up next, and Done, as in the TUI and
+ * `moonlink today` (internal/today).
+ */
+export interface TodayList {
+    /**
+     * Since is the day Done starts at, the previous working day, as the
+     * TUI shows it ("Fri Jan 2").
+     */
+    "since": string;
+
+    /**
+     * Repo is the project repository the current project is narrowed to,
+     * or "": the narrowing applies to the current project only, and one to
+     * a repository that is not a project repository is dropped.
+     */
+    "repo": string;
+
+    /**
+     * the scope: everyone's items, or only the profile user's
+     */
+    "all": boolean;
+
+    /**
+     * Shown is how many rows the scope selects, and Total how many there
+     * are in either scope.
+     */
+    "shown": number;
+    "total": number;
+
+    /**
+     * the open items left out for an unmapped Status, or ""
+     */
+    "notice": string;
+
+    /**
+     * always In progress, Up next, Done, in that order
+     */
+    "groups": TodayGroup[] | null;
+}
+
+/**
+ * TodayRow is an item in a Today group.
+ */
+export interface TodayRow {
+    /**
+     * "<owner>/<repo>#<number>"
+     */
+    "ref": string;
+
+    /**
+     * "issue" or "pull_request"
+     */
+    "kind": string;
+    "repo": string;
+    "number": number;
+    "title": string;
+    "url": string;
+
+    /**
+     * "open", "closed", or "merged"
+     */
+    "state": string;
+
+    /**
+     * the pinned project's "<owner>/<number>"
+     */
+    "project": string;
+
+    /**
+     * Marker is "merged", "done" (a closed issue), "requested" (a review
+     * request for the profile user), or the item's Status name.
+     */
+    "marker": string;
+
+    /**
+     * the parent issue's reference, "" when none
+     */
+    "parent": string;
+}
