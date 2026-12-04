@@ -156,6 +156,15 @@ export interface Message {
      * "👍 3  🎉 1", or "" without any
      */
     "reactions": string;
+
+    /**
+     * Review is a review's verdict as shown to people ("approved",
+     * "changes requested", "commented", "dismissed"), "" on anything but a
+     * review; ReviewThreads are the review threads it opened, in order,
+     * and empty on anything but a review.
+     */
+    "review": string;
+    "reviewThreads": ReviewThread[] | null;
 }
 
 /**
@@ -217,6 +226,82 @@ export interface ProjectRepo {
 }
 
 /**
+ * PullList is what the PRs tab shows for a pinned project: its pull
+ * requests in the scope, narrowed to a project repository or not, then its
+ * related pull requests, as in the TUI. In the mine scope that includes the
+ * open pull requests with a review request for the profile's user.
+ */
+export interface PullList {
+    /**
+     * the pinned project's "<owner>/<number>"
+     */
+    "project": string;
+
+    /**
+     * Repo is the project repository the list is narrowed to, or "": a
+     * narrowing to a repository that is not a project repository is dropped.
+     */
+    "repo": string;
+
+    /**
+     * the scope: the whole project, or only the profile user's pull requests
+     */
+    "all": boolean;
+
+    /**
+     * Shown is how many pull requests the scope selects, and Total how many
+     * the (narrowed) project has in either scope.
+     */
+    "shown": number;
+    "total": number;
+    "rows": PullRow[] | null;
+}
+
+/**
+ * PullRow is a pull request in the PRs tab.
+ */
+export interface PullRow {
+    /**
+     * the item reference, "<owner>/<repo>#<number>"
+     */
+    "ref": string;
+    "repo": string;
+    "number": number;
+    "title": string;
+    "url": string;
+
+    /**
+     * "open", "draft", "merged", or "closed"
+     */
+    "state": string;
+
+    /**
+     * Review is the review label as shown to the profile's user:
+     * "requested" for a review request for them, else "approved",
+     * "changes", "review", or "".
+     */
+    "review": string;
+
+    /**
+     * Status is the project Status, "" when unset (always on a related
+     * pull request); StatusGroup is the Today group it maps to, or "".
+     */
+    "status": string;
+    "statusGroup": string;
+
+    /**
+     * InProject is false on a related pull request: one that is not an item
+     * of the project, so it has no project Status.
+     */
+    "inProject": boolean;
+
+    /**
+     * RFC 3339, "" when unknown
+     */
+    "updatedAt": string;
+}
+
+/**
  * RelatedPull is a pull request related to an issue.
  */
 export interface RelatedPull {
@@ -232,6 +317,38 @@ export interface RelatedPull {
      * "open", "draft", "merged", "closed", or "" when unknown
      */
     "state": string;
+}
+
+/**
+ * ReviewThread is a review thread: the comments anchored to one place in a
+ * pull request's diff, under the end of its diff hunk.
+ */
+export interface ReviewThread {
+    "id": string;
+
+    /**
+     * "path:line", "path:start-end", or "path"
+     */
+    "anchor": string;
+    "resolved": boolean;
+    "outdated": boolean;
+
+    /**
+     * Folded is whether it starts folded: resolved and outdated ones do,
+     * as in the TUI.
+     */
+    "folded": boolean;
+
+    /**
+     * Diff is the diff hunk's header, then its last lines up to the
+     * commented line, as the TUI shows it.
+     */
+    "diff": string[] | null;
+
+    /**
+     * the first opened it; the rest are its replies
+     */
+    "comments": Message[] | null;
 }
 
 /**

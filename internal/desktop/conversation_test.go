@@ -39,10 +39,11 @@ func TestConversationShowsTheRenderedDescriptionEntriesAndRelatedPullRequests(t 
 	want := desktop.Conversation{
 		Ref: "acme/web#18", Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
 		Description: desktop.Message{ID: "I_1", Author: "bob", Association: "member", CreatedAt: "2026-01-02T10:00:00Z", Edited: true,
-			BodyHTML: `<p dir="auto">Login <strong>fails</strong>.</p>`, URL: "https://github.com/acme/web/issues/18", Reactions: "👍 3"},
+			BodyHTML: `<p dir="auto">Login <strong>fails</strong>.</p>`, URL: "https://github.com/acme/web/issues/18", Reactions: "👍 3",
+			ReviewThreads: []desktop.ReviewThread{}},
 		Entries: []desktop.Message{{ID: "IC_1", Author: "eve", CreatedAt: "2026-01-02T11:00:00Z",
 			BodyHTML: `<p dir="auto">Buy now</p>`, URL: "https://github.com/acme/web/issues/18#issuecomment-1",
-			Hidden: true, HiddenLabel: "hidden: spam"}},
+			Hidden: true, HiddenLabel: "hidden: spam", ReviewThreads: []desktop.ReviewThread{}}},
 		PullRequests: []desktop.RelatedPull{{Ref: "acme/web#21", Title: "Fix login redirect", URL: "https://github.com/acme/web/pull/21", State: "open"}},
 	}
 	if !reflect.DeepEqual(got, want) {

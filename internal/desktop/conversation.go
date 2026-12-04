@@ -41,7 +41,33 @@ type Message struct {
 	Hidden      bool   `json:"hidden"`
 	HiddenLabel string `json:"hiddenLabel"`
 	Reactions   string `json:"reactions"` // "👍 3  🎉 1", or "" without any
+	// Review is a review's verdict as shown to people ("approved",
+	// "changes requested", "commented", "dismissed"), "" on anything but a
+	// review; ReviewThreads are the review threads it opened, in order,
+	// and empty on anything but a review.
+	Review        string         `json:"review"`
+	ReviewThreads []ReviewThread `json:"reviewThreads"`
 }
+
+// ReviewThread is a review thread: the comments anchored to one place in a
+// pull request's diff, under the end of its diff hunk.
+type ReviewThread struct {
+	ID       string `json:"id"`
+	Anchor   string `json:"anchor"` // "path:line", "path:start-end", or "path"
+	Resolved bool   `json:"resolved"`
+	Outdated bool   `json:"outdated"`
+	// Folded is whether it starts folded: resolved and outdated ones do,
+	// as in the TUI.
+	Folded bool `json:"folded"`
+	// Diff is the diff hunk's header, then its last lines up to the
+	// commented line, as the TUI shows it.
+	Diff     []string  `json:"diff"`
+	Comments []Message `json:"comments"` // the first opened it; the rest are its replies
+}
+
+// diffContext is how many of a diff hunk's last lines a review thread
+// shows under the hunk's header, as in the TUI (internal/tui/conversation.go).
+const diffContext = 4
 
 // RelatedPull is a pull request related to an issue.
 type RelatedPull struct {
@@ -71,7 +97,14 @@ func (s *Service) Conversation(ctx context.Context, project, ref string) (Conver
 	out := Conversation{Ref: ref, Title: c.Title, URL: c.URL, Description: message(c.Description),
 		Entries: []Message{}, PullRequests: []RelatedPull{}}
 	for _, e := range c.Entries {
-		out.Entries = append(out.Entries, message(e.Message))
+		m := message(e.Message)
+		if e.Review != nil {
+			m.Review = e.Review.State.Label()
+			for _, t := range e.Review.ReviewThreads {
+				m.ReviewThreads = append(m.ReviewThreads, reviewThread(t))
+			}
+		}
+		out.Entries = append(out.Entries, m)
 	}
 	if b, ok := s.snapshot().Board(project); ok {
 		if it, err := b.Item(ref); err == nil {
@@ -85,12 +118,28 @@ func (s *Service) Conversation(ctx context.Context, project, ref string) (Conver
 
 func message(m app.Message) Message {
 	out := Message{ID: m.ID, Author: m.Author, Association: m.Association.Label(), Edited: m.Edited,
-		BodyHTML: m.BodyHTML, URL: m.URL, Hidden: m.Hidden, Reactions: m.ReactionSummary()}
+		BodyHTML: m.BodyHTML, URL: m.URL, Hidden: m.Hidden, Reactions: m.ReactionSummary(), ReviewThreads: []ReviewThread{}}
 	if !m.CreatedAt.IsZero() {
 		out.CreatedAt = m.CreatedAt.UTC().Format(time.RFC3339)
 	}
 	if m.Hidden {
 		out.HiddenLabel = m.HiddenLabel()
+	}
+	return out
+}
+
+func reviewThread(t app.ReviewThread) ReviewThread {
+	out := ReviewThread{ID: t.ID, Anchor: t.Anchor(), Resolved: t.Resolved, Outdated: t.Outdated, Folded: t.FoldedByDefault(),
+		Diff: []string{}, Comments: []Message{}}
+	if hunk := strings.TrimRight(t.DiffHunk, "\n"); hunk != "" {
+		lines := strings.Split(hunk, "\n")
+		if len(lines) > diffContext+1 {
+			lines = append(lines[:1:1], lines[len(lines)-diffContext:]...)
+		}
+		out.Diff = lines
+	}
+	for _, c := range t.Comments {
+		out.Comments = append(out.Comments, message(c))
 	}
 	return out
 }
