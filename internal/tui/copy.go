@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"fmt"
-	"net/url"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,7 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/yersonargotev/moonlink/internal/app"
-	"github.com/yersonargotev/moonlink/internal/today"
+	"github.com/yersonargotev/moonlink/internal/board"
 )
 
 // Copying (`y`): on a list tab, `y` opens the copy menu for the highlighted
@@ -26,18 +24,10 @@ import (
 // delivery, so its status message says the value was sent, not copied.
 // Its success message is an outcome, which expires (status_line.go).
 
-// maxLinkedPRs is how many linked pull requests the copy menu offers.
-const maxLinkedPRs = 9
-
-// copyOption is one entry of the copy menu: the key that copies value.
-type copyOption struct {
-	key, label, value string
-}
-
 // copyMenu is the open copy menu for one item.
 type copyMenu struct {
 	item    app.Item
-	options []copyOption
+	options []board.CopyTarget
 }
 
 // copiedMsg reports a native clipboard copy of value.
@@ -46,48 +36,10 @@ type copiedMsg struct {
 	err   error
 }
 
-// copyOptions are the copy menu's entries for r's item.
-func copyOptions(r today.Row) []copyOption {
-	it := r.Item
-	opts := []copyOption{
-		{"y", "URL", it.URL},
-		{"#", "Reference", it.Key()},
-		{"r", "Repo", repoURL(it)},
-		{"p", "Project", r.Board.Project.URL},
-	}
-	for i, pr := range it.PullRequests {
-		if i == maxLinkedPRs {
-			break
-		}
-		opts = append(opts, copyOption{fmt.Sprint(i + 1), "PR " + pr.Key(), pr.URL})
-	}
-	kept := opts[:0]
-	for _, o := range opts {
-		if o.value != "" {
-			kept = append(kept, o)
-		}
-	}
-	return kept
-}
-
-// repoURL is the URL of it's repository, taken from its own URL so it is
-// right on any GitHub host, or "" when that URL does not name a repository.
-func repoURL(it app.Item) string {
-	u, err := url.Parse(it.URL)
-	if err != nil || u.Host == "" {
-		return ""
-	}
-	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
-		return ""
-	}
-	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/" + parts[0] + "/" + parts[1]}).String()
-}
-
 // openCopyMenu opens the copy menu for the highlighted item, if any.
 func (m Model) openCopyMenu() Model {
 	if r, ok := m.highlighted(); ok {
-		m.copying = &copyMenu{item: r.Item, options: copyOptions(r)}
+		m.copying = &copyMenu{item: r.Item, options: r.Board.CopyTargets(r.Item)}
 	}
 	return m
 }
@@ -106,7 +58,7 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 	}
 	if repo := m.cursor.repo; repo != "" {
 		for _, it := range b.Items {
-			if u := repoURL(it); u != "" && sameRepo(it.Repo, repo) {
+			if u := board.RepoURL(it); u != "" && sameRepo(it.Repo, repo) {
 				return m, m.copy(u)
 			}
 		}
@@ -126,9 +78,9 @@ func (m Model) updateCopyMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.copying = nil
 	default:
 		for _, o := range m.copying.options {
-			if o.key == k {
+			if o.Key == k {
 				m.copying = nil
-				return m, m.copy(o.value)
+				return m, m.copy(o.Value)
 			}
 		}
 	}
@@ -188,11 +140,11 @@ func (m Model) viewCopyMenu(width int) string {
 	lines := []string{headLine("Copy · "+item.Key()+" "+item.Title, "esc", width)}
 	var prs []string
 	for _, o := range c.options {
-		if strings.HasPrefix(o.label, "PR ") {
-			prs = append(prs, keyStyle.Render(o.key)+" "+strings.TrimPrefix(m.text(strings.TrimPrefix(o.label, "PR ")), item.Repo))
+		if strings.HasPrefix(o.Label, "PR ") {
+			prs = append(prs, keyStyle.Render(o.Key)+" "+strings.TrimPrefix(m.text(strings.TrimPrefix(o.Label, "PR ")), item.Repo))
 			continue
 		}
-		line := keyStyle.Render(o.key) + "  " + pad(o.label, 10) + muted.Render(m.text(o.value))
+		line := keyStyle.Render(o.Key) + "  " + pad(o.Label, 10) + muted.Render(m.text(o.Value))
 		lines = append(lines, ansi.Truncate(line, width, "…"))
 	}
 	if len(prs) > 0 {
