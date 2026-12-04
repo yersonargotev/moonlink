@@ -14,8 +14,12 @@ import type {
   PullList,
   Sidebar,
   TodayList,
-  UIState,
+  UIState as BoundUIState,
 } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
+import { isTab, type Tab } from "./tabs";
+
+/** What the app remembers between launches, its Tab typed as the frontend's Tab ("" before one was chosen). */
+export type UIState = Omit<BoundUIState, "tab"> & { tab: Tab | "" };
 
 export type {
   Conversation,
@@ -38,7 +42,6 @@ export type {
   TodayGroup,
   TodayList,
   TodayRow,
-  UIState,
 } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 
 /** The Service methods the frontend calls, and the default browser. */
@@ -75,8 +78,8 @@ export interface Api {
   Copy(value: string): Promise<string>;
   /** Calls listener on View → Refresh (⌘R) in the app's menu; returns the unsubscribe. */
   onRefresh(listener: () => void): () => void;
-  /** Calls listener with the Tab ("issues", "prs", "today") of View → Issues, PRs, Today (⌘1–⌘3); returns the unsubscribe. */
-  onTab(listener: (tab: string) => void): () => void;
+  /** Calls listener with the Tab of View → Issues, PRs, Today (⌘1–⌘3), if it names one; returns the unsubscribe. */
+  onTab(listener: (tab: Tab) => void): () => void;
 }
 
 /** The real bindings, the browser, and the menu's refresh event; tsc checks they still match Api. */
@@ -84,5 +87,9 @@ export const api: Api = {
   ...Service,
   OpenURL: (url) => Browser.OpenURL(url),
   onRefresh: (listener) => Events.On("refresh", () => listener()),
-  onTab: (listener) => Events.On("tab", (e) => listener(String(Array.isArray(e.data) ? e.data[0] : e.data))),
+  onTab: (listener) =>
+    Events.On("tab", (e) => {
+      const t = String(Array.isArray(e.data) ? e.data[0] : e.data);
+      if (isTab(t)) listener(t);
+    }),
 };

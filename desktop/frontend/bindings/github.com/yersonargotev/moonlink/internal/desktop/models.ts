@@ -520,6 +520,23 @@ export interface SubIssueProgress {
 }
 
 /**
+ * Tab is one of the views the list Pane shows (GLOSSARY.md).
+ */
+export enum Tab {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The Tabs, in the order of the tab list and of ⌘1, ⌘2, and ⌘3.
+     */
+    TabIssues = "issues",
+    TabPRs = "prs",
+    TabToday = "today",
+};
+
+/**
  * TodayGroup is one Today group.
  */
 export interface TodayGroup {
@@ -626,13 +643,14 @@ export interface TodayRow {
 
 /**
  * UIState is what the frontend remembers between launches: the selected
- * pinned project, the Tab, and the Pane sizes in pixels, by Pane name.
+ * pinned project, the Tab ("" before one was chosen), and the Pane sizes
+ * in pixels, by Pane name.
  */
 export interface UIState {
     /**
      * a pinned project's ref, "<owner>/<number>"
      */
     "project": string;
-    "tab": string;
+    "tab": Tab;
     "panes": { [_ in string]?: number } | null;
 }

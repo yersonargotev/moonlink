@@ -22,6 +22,7 @@ import PaneResizer from "./PaneResizer";
 import PullList from "./PullList";
 import Sidebar, { type Selection } from "./Sidebar";
 import TodayList from "./TodayList";
+import { isTab, tabs, type Tab } from "./tabs";
 
 type Load =
   | { state: "loading" }
@@ -43,10 +44,8 @@ type Today =
   | { state: "failed"; error: string }
   | { state: "loaded"; list: TodayListData };
 
-type Tab = "issues" | "prs" | "today";
-
 /** The Tab each of ⌘1, ⌘2, and ⌘3 shows, as 1, 2, and 3 do in the TUI. */
-const tabs: Record<string, Tab> = { "1": "issues", "2": "prs", "3": "today" };
+const tabKeys: Record<string, Tab> = Object.fromEntries(tabs.map((t, i) => [String(i + 1), t.tab]));
 
 const none: ReadonlySet<string> = new Set();
 
@@ -180,13 +179,13 @@ export default function App({ api }: { api: Api }) {
     setUi(next);
     api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
   };
-  const tab: Tab = ui.tab === "today" || ui.tab === "prs" ? ui.tab : "issues";
+  const tab: Tab = isTab(ui.tab) ? ui.tab : "issues"; // a state file may hold anything
   const setTab = (t: Tab) => {
     if (t !== tab) remember({ ...ui, tab: t });
   };
 
   // The window's keys and the View menu's Tabs, handled with this render's state.
-  const keys = useRef<{ down(e: KeyboardEvent): void; tab(t: string): void }>(null);
+  const keys = useRef<{ down(e: KeyboardEvent): void; tab(t: Tab): void }>(null);
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current?.down(e);
     window.addEventListener("keydown", down);
@@ -203,9 +202,9 @@ export default function App({ api }: { api: Api }) {
     down(e) {
       if (e.defaultPrevented) return; // a Pane's own keys took it
       const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-      if (command && tabs[e.key]) {
+      if (command && tabKeys[e.key]) {
         e.preventDefault();
-        setTab(tabs[e.key]);
+        setTab(tabKeys[e.key]);
         return;
       }
       if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -242,9 +241,7 @@ export default function App({ api }: { api: Api }) {
       }
       listKey(e);
     },
-    tab(t) {
-      if (t === "issues" || t === "prs" || t === "today") setTab(t);
-    },
+    tab: setTab,
   };
 
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
@@ -532,9 +529,9 @@ export default function App({ api }: { api: Api }) {
       id: `project ${p.ref}`, group: "Project", label: p.title || p.ref, hint: `${p.ref} · ${p.profile}`,
       run: () => select({ project: p.ref, repo: "" }),
     })),
-    ...(["issues", "prs", "today"] as const).map((t, i) => ({
-      id: `tab ${t}`, group: "Action", label: `Show ${{ issues: "Issues", prs: "PRs", today: "Today" }[t]}`, hint: `⌘${i + 1}`,
-      run: () => setTab(t),
+    ...tabs.map((t, i) => ({
+      id: `tab ${t.tab}`, group: "Action", label: `Show ${t.label}`, hint: `⌘${i + 1}`,
+      run: () => setTab(t.tab),
     })),
     { id: "refresh", group: "Action", label: "Refresh", hint: "⌘R", run: refresh },
     { id: "search", group: "Action", label: "Search the list", hint: "⌘F", run: () => setSearching(true) },
@@ -661,49 +658,30 @@ export default function App({ api }: { api: Api }) {
               className="tabs"
               onKeyDown={(e) => {
                 // The tablist's keys (WAI-ARIA tabs, automatic activation): ←/→ move and select, Home/End jump.
-                const order: Tab[] = ["issues", "prs", "today"];
+                const order = tabs.map((t) => t.tab);
                 const at = order.indexOf(tab);
-                const next = { ArrowRight: at + 1, ArrowLeft: at + 2, Home: 0, End: 2 }[e.key];
+                const next = { ArrowRight: at + 1, ArrowLeft: at + order.length - 1, Home: 0, End: order.length - 1 }[e.key];
                 if (next === undefined) return;
                 e.preventDefault();
-                const t = order[next % 3];
+                const t = order[next % order.length];
                 setTab(t);
                 e.currentTarget.querySelector<HTMLElement>(`#tab-${t}`)?.focus();
               }}
             >
-              <button
-                type="button"
-                role="tab"
-                id="tab-issues"
-                aria-selected={tab === "issues"}
-                tabIndex={tab === "issues" ? 0 : -1}
-                aria-controls="panel-issues"
-                onClick={() => setTab("issues")}
-              >
-                Issues
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-prs"
-                aria-selected={tab === "prs"}
-                tabIndex={tab === "prs" ? 0 : -1}
-                aria-controls="panel-prs"
-                onClick={() => setTab("prs")}
-              >
-                PRs
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-today"
-                aria-selected={tab === "today"}
-                tabIndex={tab === "today" ? 0 : -1}
-                aria-controls="panel-today"
-                onClick={() => setTab("today")}
-              >
-                Today
-              </button>
+              {tabs.map((t) => (
+                <button
+                  key={t.tab}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.tab}`}
+                  aria-selected={tab === t.tab}
+                  tabIndex={tab === t.tab ? 0 : -1}
+                  aria-controls={`panel-${t.tab}`}
+                  onClick={() => setTab(t.tab)}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
             {(searching || query) && (
               <input

@@ -145,7 +145,7 @@ func run() error {
 const refreshEvent = "refresh"
 
 // tabEvent is the event the View menu's Tab items (⌘1, ⌘2, ⌘3) send the
-// frontend, with the Tab to show: "issues", "prs", or "today".
+// frontend, with the idesktop.Tab to show.
 const tabEvent = "tab"
 
 // menu is the standard macOS menu bar with View → Refresh on ⌘R, which
@@ -162,9 +162,9 @@ func menu(wails *application.App, win *application.WebviewWindow, svc *idesktop.
 		wails.Event.Emit(refreshEvent)
 	})
 	view.AddSeparator()
-	for i, t := range []struct{ label, tab string }{{"Issues", "issues"}, {"PRs", "prs"}, {"Today", "today"}} {
-		view.Add(t.label).SetAccelerator(fmt.Sprintf("CmdOrCtrl+%d", i+1)).OnClick(func(*application.Context) {
-			wails.Event.Emit(tabEvent, t.tab)
+	for i, t := range idesktop.Tabs {
+		view.Add(t.Label()).SetAccelerator(fmt.Sprintf("CmdOrCtrl+%d", i+1)).OnClick(func(*application.Context) {
+			wails.Event.Emit(tabEvent, string(t))
 		})
 	}
 	view.AddSeparator()

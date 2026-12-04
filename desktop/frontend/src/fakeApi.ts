@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from "./api";
+import type { Tab } from "./tabs";
 
 /**
  * A typed fake of the generated bindings: Sidebar resolves the sidebars
@@ -42,7 +43,7 @@ export function fakeApi(
   if (sidebars.length > 0) sidebar.mockResolvedValue(sidebars[sidebars.length - 1]);
   for (const s of sidebars) sidebar.mockResolvedValueOnce(s);
   const listeners = new Set<() => void>();
-  const tabListeners = new Set<(tab: string) => void>();
+  const tabListeners = new Set<(tab: Tab) => void>();
   return {
     Sidebar: sidebar,
     Issues: vi.fn<Api["Issues"]>(async (project, repo, all) => issues(project, repo, all)),
@@ -72,6 +73,6 @@ export function fakeApi(
       tabListeners.add(listener);
       return () => tabListeners.delete(listener);
     }),
-    menuTab: (tab: string) => tabListeners.forEach((l) => l(tab)),
-  } satisfies Api & { menuRefresh(): void; menuTab(tab: string): void };
+    menuTab: (tab: Tab) => tabListeners.forEach((l) => l(tab)),
+  } satisfies Api & { menuRefresh(): void; menuTab(tab: Tab): void };
 }

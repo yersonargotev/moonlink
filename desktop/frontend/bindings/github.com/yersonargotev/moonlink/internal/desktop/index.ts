@@ -6,6 +6,10 @@ export {
     Service
 };
 
+export {
+    Tab
+} from "./models.js";
+
 export type {
     Conversation,
     CopyTarget,
