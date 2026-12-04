@@ -18,7 +18,7 @@ import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from 
 export function fakeApi(
   sidebars: Sidebar[] = [],
   issues: (project: string, repo: string, all: boolean) => IssueList = (project, repo, all) => ({
-    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], repositories: [],
+    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], statusGroups: {}, repositories: [],
   }),
   today: (project: string, repo: string, all: boolean) => TodayList = (_project, repo, all) => ({
     since: "Fri Jan 2", repo, all, shown: 0, total: 0, notice: "",
@@ -34,7 +34,7 @@ export function fakeApi(
       hiddenLabel: "", reactions: "", review: "", reviewThreads: [] },
   }),
   pulls: (project: string, repo: string, all: boolean) => PullList = (project, repo, all) => ({
-    project, repo, all, shown: 0, total: 0, rows: [], statuses: [],
+    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], statusGroups: {},
   }),
 ) {
   const sidebar = vi.fn<Api["Sidebar"]>();

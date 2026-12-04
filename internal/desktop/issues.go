@@ -31,6 +31,9 @@ type IssueList struct {
 	// Statuses are the project's Status options, in order; empty when it
 	// has no Status field.
 	Statuses []string `json:"statuses"`
+	// StatusGroups maps each Status option to the Today group it maps to
+	// (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+	StatusGroups map[string]string `json:"statusGroups"`
 	// Repositories are the repositories an issue can be created in: the
 	// linked repositories and those of the project's items.
 	Repositories []string `json:"repositories"`
@@ -92,7 +95,7 @@ func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (I
 	for _, r := range tree {
 		list.Rows = append(list.Rows, issueRow(cfg, b, r))
 	}
-	list.Statuses, list.Repositories = statuses(b), append([]string{}, b.Repos()...)
+	list.Statuses, list.StatusGroups, list.Repositories = statuses(b), statusGroups(cfg, b), append([]string{}, b.Repos()...)
 	return list, nil
 }
 

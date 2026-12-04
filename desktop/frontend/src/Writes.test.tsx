@@ -29,7 +29,7 @@ function roadmapBoard() {
   const issues = (project: string, repo: string, all: boolean): IssueList => {
     const shown = rows.filter((r) => (!repo || r.repo === repo) && (all || (r.assignees ?? []).includes("alice")));
     return { project, repo, all, shown: shown.length, total: rows.length, rows: shown.map((r) => ({ ...r })),
-      statuses: ["Todo", "In Progress", "Done"], repositories: ["acme/api", "acme/web"] };
+      statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" }, repositories: ["acme/api", "acme/web"] };
   };
   return { rows, issues };
 }
@@ -71,6 +71,15 @@ describe("setting an item's Status", () => {
 
     expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Set acme/web#18 to In Progress");
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "#18 Fix login" }).querySelector(".status-in-progress")).not.toBeNull());
+  });
+
+  it("colours the new Status at once, before GitHub answers", async () => {
+    const { user, api, pane } = await openFixLogin();
+    api.SetStatus.mockReturnValueOnce(new Promise(() => {})); // GitHub has not answered
+
+    await user.selectOptions(within(pane).getByRole("combobox", { name: "Status" }), "In Progress");
+
+    expect(screen.getByRole("treeitem", { name: "#18 Fix login" }).querySelector(".status-in-progress")).toHaveTextContent("In Progress");
   });
 
   it("reports a failed write and rolls the Status back", async () => {
@@ -224,7 +233,7 @@ describe("writing a sub-issue", () => {
       row("acme/web#19", { title: "Login form", parent: "acme/web#18", depth: 1, up: 0, status: "Todo" }),
     ];
     const issues = (project: string, repo: string, all: boolean): IssueList => ({
-      project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"], repositories: [],
+      project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" }, repositories: [],
     });
     const api = fakeApi([{ ...sidebar, all: true }], issues);
     render(<App api={api} />);

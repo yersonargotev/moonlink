@@ -489,10 +489,13 @@ export default function App({ api }: { api: Api }) {
   const openStatuses = (tab === "prs" ? (openPull?.inProject ? pullList?.statuses : []) : list?.statuses) ?? [];
   // The Status shows at once; the list read after the write confirms or reverts it.
   const setStatus = (project: string, ref: string, status: string) => {
-    const patch = <R extends { ref: string; status: string; statusGroup: string }>(rows: R[] | null) =>
-      (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: "" } : r));
-    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows) } } : i));
-    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows) } } : p));
+    // The new Status takes the color of the Today group it maps to.
+    const patch = <R extends { ref: string; status: string; statusGroup: string }>(
+      rows: R[] | null,
+      groups: { [status: string]: string | undefined } | null,
+    ) => (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: groups?.[status] ?? "" } : r));
+    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows, i.list.statusGroups) } } : i));
+    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows, p.list.statusGroups) } } : p));
     void write(() => api.SetStatus(project, ref, status));
   };
   const create = async (project: string, n: NewIssue) => {

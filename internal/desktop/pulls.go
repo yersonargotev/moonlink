@@ -29,6 +29,9 @@ type PullList struct {
 	// Statuses are the project's Status options, in order; empty when it
 	// has no Status field. A related pull request has no Status to set.
 	Statuses []string `json:"statuses"`
+	// StatusGroups maps each Status option to the Today group it maps to
+	// (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+	StatusGroups map[string]string `json:"statusGroups"`
 }
 
 // PullRow is a pull request in the PRs tab.
@@ -75,7 +78,7 @@ func (s *Service) PullRequests(ctx context.Context, project, repo string, all bo
 	whole := q
 	whole.All = true
 	list := PullList{Project: project, Repo: repo, All: all, Shown: len(items), Total: len(b.Select(whole)), Rows: []PullRow{},
-		Statuses: statuses(b)}
+		Statuses: statuses(b), StatusGroups: statusGroups(cfg, b)}
 	for _, it := range items {
 		row := PullRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: it.StateLabel(),
 			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...)}

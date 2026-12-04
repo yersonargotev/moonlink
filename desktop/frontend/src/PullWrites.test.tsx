@@ -30,7 +30,7 @@ function roadmapPulls() {
   ];
   const pulls = (project: string, repo: string, all: boolean): PullList => ({
     project, repo, all, shown: rows.length, total: rows.length, rows: rows.map((r) => ({ ...r })),
-    statuses: ["Todo", "In Progress", "Done"],
+    statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" },
   });
   return { rows, pulls };
 }

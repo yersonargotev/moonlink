@@ -27,7 +27,7 @@ const issues = (project: string, repo: string, all: boolean): IssueList => {
     issue("acme/web#19", "Login form", { depth: 1, up: 0, parent: "acme/web#18" }),
     issue("acme/api#5", "Rate limit search"),
   ];
-  return { project, repo, all, shown: 3, total: 3, rows, statuses: [], repositories: [] };
+  return { project, repo, all, shown: 3, total: 3, rows, statuses: [], statusGroups: {}, repositories: [] };
 };
 
 const today = (_project: string, repo: string, all: boolean): TodayList => ({

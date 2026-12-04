@@ -11,6 +11,7 @@ import (
 	"github.com/yersonargotev/moonlink/internal/board"
 	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/issue"
+	"github.com/yersonargotev/moonlink/internal/today"
 )
 
 // The writes: each is made as the profile that owns the item's
@@ -60,6 +61,18 @@ func statuses(b board.Board) []string {
 	out := []string{}
 	for _, o := range b.Status.Options {
 		out = append(out, o.Name)
+	}
+	return out
+}
+
+// statusGroups maps each of b's Status options to the Today group it maps
+// to, which picks its color, leaving out the ones that map to none.
+func statusGroups(cfg config.Config, b board.Board) map[string]string {
+	out := map[string]string{}
+	for _, o := range b.Status.Options {
+		if g := today.GroupOf(cfg, b.Ref(), o.Name); g != "" {
+			out[o.Name] = string(g)
+		}
 	}
 	return out
 }

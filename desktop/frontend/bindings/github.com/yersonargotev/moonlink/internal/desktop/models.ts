@@ -87,6 +87,12 @@ export interface IssueList {
     "statuses": string[] | null;
 
     /**
+     * StatusGroups maps each Status option to the Today group it maps to
+     * (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+     */
+    "statusGroups": { [_ in string]?: string } | null;
+
+    /**
      * Repositories are the repositories an issue can be created in: the
      * linked repositories and those of the project's items.
      */
@@ -337,6 +343,12 @@ export interface PullList {
      * has no Status field. A related pull request has no Status to set.
      */
     "statuses": string[] | null;
+
+    /**
+     * StatusGroups maps each Status option to the Today group it maps to
+     * (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+     */
+    "statusGroups": { [_ in string]?: string } | null;
 }
 
 /**
