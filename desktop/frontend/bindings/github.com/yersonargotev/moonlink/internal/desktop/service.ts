@@ -72,6 +72,15 @@ export function Issues(project: string, repo: string, all: boolean): $Cancellabl
 }
 
 /**
+ * Link links repo ("<owner>/<name>") to pinned project project as its
+ * owning profile, or unlinks it when link is false. The change shows at
+ * once; if GitHub refuses, it reverts.
+ */
+export function Link(project: string, repo: string, link: boolean): $CancellablePromise<string> {
+    return $Call.ByID(3677951306, project, repo, link);
+}
+
+/**
  * PullRequests is the PRs tab of pinned project project ("<owner>/<number>")
  * in the scope (all, or only the profile user's), narrowed to project
  * repository repo unless it is "". It reads the last refreshed snapshot
@@ -79,6 +88,16 @@ export function Issues(project: string, repo: string, all: boolean): $Cancellabl
  */
 export function PullRequests(project: string, repo: string, all: boolean): $CancellablePromise<$models.PullList> {
     return $Call.ByID(4137434151, project, repo, all);
+}
+
+/**
+ * Repositories is what the link picker of pinned project project lists,
+ * as in the TUI (L): the repositories linked to it, then the rest of its
+ * owner's, each group sorted. Links still in flight show as made. It reads
+ * the owner's repositories from GitHub as the owning profile.
+ */
+export function Repositories(project: string): $CancellablePromise<$models.LinkRepo[] | null> {
+    return $Call.ByID(1178367778, project);
 }
 
 /**

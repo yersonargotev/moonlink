@@ -160,6 +160,18 @@ export interface IssueRow {
 }
 
 /**
+ * LinkRepo is a repository the link picker lists for a pinned project: one
+ * of its owner's, linked to the project or not.
+ */
+export interface LinkRepo {
+    /**
+     * "<owner>/<name>"
+     */
+    "repo": string;
+    "linked": boolean;
+}
+
+/**
  * Message is the description or an entry of a conversation.
  */
 export interface Message {

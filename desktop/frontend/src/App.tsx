@@ -13,6 +13,7 @@ import Conversation from "./Conversation";
 import ItemActions, { Composer } from "./ItemActions";
 import RefreshState, { RefreshProblem } from "./RefreshState";
 import IssueList from "./IssueList";
+import LinkPicker from "./LinkPicker";
 import NewIssueForm from "./NewIssueForm";
 import { openLinksOutside } from "./links";
 import { searchIssues, searchPulls, searchToday } from "./search";
@@ -105,6 +106,8 @@ export default function App({ api }: { api: Api }) {
   // The ⌘K command palette, and the items of every pinned project it reaches, read when it opens.
   const [palette, setPalette] = useState(false);
   const [paletteItems, setPaletteItems] = useState<Command[]>([]);
+  // The link picker (the TUI's L), open over the current project.
+  const [linking, setLinking] = useState(false);
   const inFlight = useRef(false);
   const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
 
@@ -421,6 +424,10 @@ export default function App({ api }: { api: Api }) {
         if (fold === "true") foldIssue(row.dataset.row!, true);
         else moveTo(rows.find((r) => r.dataset.row === row?.dataset.parent));
         break;
+      case "L":
+        if (!current) return;
+        setLinking(true);
+        break;
       case "Enter":
         if (!row || tab === "today") return;
         detailPane.current?.focus();
@@ -523,6 +530,7 @@ export default function App({ api }: { api: Api }) {
     { id: "search", group: "Action", label: "Search the list", hint: "⌘F", run: () => setSearching(true) },
     { id: "scope", group: "Action", label: all ? "Scope: show only mine" : "Scope: show all", run: () => setAll(!all) },
     ...(current && list ? [{ id: "new", group: "Action", label: "New issue", run: () => { setTab("issues"); setCreating(true); } }] : []),
+    ...(current ? [{ id: "link", group: "Action", label: "Link repositories", hint: current.title, run: () => setLinking(true) }] : []),
     ...(current && opened
       ? [
           { id: "assign", group: "Action", label: `Assign me to ${opened}`, run: () => void write(() => api.Assign(current.ref, opened)) },
@@ -617,6 +625,11 @@ export default function App({ api }: { api: Api }) {
               {tab === "issues" && list && (
                 <button type="button" className="new-issue-button" onClick={() => setCreating(true)} disabled={creating}>
                   New issue
+                </button>
+              )}
+              {tab !== "today" && (
+                <button type="button" className="new-issue-button" onClick={() => setLinking(true)}>
+                  Link repositories
                 </button>
               )}
               {tab === "today" && todayShownList && (
@@ -808,6 +821,15 @@ export default function App({ api }: { api: Api }) {
           </p>
         )}
       </aside>
+      {linking && current && (
+        <LinkPicker
+          api={api}
+          project={current.ref}
+          title={current.title}
+          onLink={(repo, link) => void write(() => api.Link(current.ref, repo, link))}
+          onClose={() => setLinking(false)}
+        />
+      )}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
     </div>
   );

@@ -8,6 +8,7 @@ import type {
   Conversation,
   Created,
   IssueList,
+  LinkRepo,
   NewIssue,
   PullList,
   Sidebar,
@@ -20,6 +21,7 @@ export type {
   Created,
   IssueList,
   IssueRow,
+  LinkRepo,
   Message,
   NewIssue,
   Onboarding,
@@ -61,6 +63,10 @@ export interface Api {
   Comment(project: string, ref: string, body: string): Promise<string>;
   /** Creates an issue in the project as its owning profile, assigned to the profile user. */
   CreateIssue(project: string, n: NewIssue): Promise<Created>;
+  /** The link picker of a pinned project: its linked repositories, then its owner's others. */
+  Repositories(project: string): Promise<LinkRepo[] | null>;
+  /** Links repo to the project as its owning profile, or unlinks it; resolves the outcome to report. */
+  Link(project: string, repo: string, link: boolean): Promise<string>;
   /** Calls listener on View → Refresh (⌘R) in the app's menu; returns the unsubscribe. */
   onRefresh(listener: () => void): () => void;
   /** Calls listener with the Tab ("issues", "prs", "today") of View → Issues, PRs, Today (⌘1–⌘3); returns the unsubscribe. */

@@ -1030,3 +1030,16 @@ textarea:focus-visible {
   margin: 0;
   padding: 10px 14px;
 }
+
+/* The link picker's question before it unlinks a repository. */
+.link-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.link-confirm p {
+  flex-basis: 100%;
+  margin: 0 0 4px;
+}

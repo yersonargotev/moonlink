@@ -9,6 +9,7 @@ package desktop
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -182,6 +183,16 @@ func (s *Service) snapshot() board.Snapshot {
 	defer s.mu.Unlock()
 	s.load()
 	return s.replay.Snapshot()
+}
+
+// board is pinned project project's board as the lists show it, or an
+// error before the project has been read.
+func (s *Service) board(project string) (board.Board, error) {
+	b, ok := s.snapshot().Board(project)
+	if !ok {
+		return board.Board{}, fmt.Errorf("project %s has not been read yet", project)
+	}
+	return b, nil
 }
 
 // load seeds the replay with the cached snapshot once; s.mu is held.
