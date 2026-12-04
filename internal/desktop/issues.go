@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -76,16 +75,9 @@ type SubIssueProgress struct {
 // project repository repo unless it is "". It reads the last refreshed
 // snapshot (see Sidebar) and makes no GitHub call.
 func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (IssueList, error) {
-	cfg, err := config.Load(s.app.System)
+	cfg, b, repo, err := s.list(project, repo)
 	if err != nil {
 		return IssueList{}, err
-	}
-	b, ok := s.snapshot().Board(project)
-	if !ok {
-		return IssueList{}, fmt.Errorf("project %s has not been read yet", project)
-	}
-	if !isProjectRepo(b, repo) {
-		repo = ""
 	}
 	q := board.Query{Kind: app.KindIssue, All: all, Repo: repo}
 	tree := b.IssueTree(q)
@@ -97,6 +89,25 @@ func (s *Service) Issues(ctx context.Context, project, repo string, all bool) (I
 	}
 	list.Statuses, list.StatusGroups, list.Repositories = statuses(b), statusGroups(cfg, b), append([]string{}, b.Repos()...)
 	return list, nil
+}
+
+// list is what a list of pinned project project narrowed to repo reads:
+// the config, the project's board, and the narrowing it keeps. A
+// narrowing to a repository that is not one of its project repositories
+// (any more) is dropped, as in the TUI.
+func (s *Service) list(project, repo string) (config.Config, board.Board, string, error) {
+	cfg, err := config.Load(s.app.System)
+	if err != nil {
+		return config.Config{}, board.Board{}, "", err
+	}
+	b, err := s.board(project)
+	if err != nil {
+		return config.Config{}, board.Board{}, "", err
+	}
+	if !isProjectRepo(b, repo) {
+		repo = ""
+	}
+	return cfg, b, repo, nil
 }
 
 // isProjectRepo reports whether repo is one of the project repositories b

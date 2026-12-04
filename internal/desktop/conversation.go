@@ -2,11 +2,11 @@ package desktop
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/board"
 	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/issue"
 )
@@ -109,7 +109,7 @@ func (s *Service) Conversation(ctx context.Context, project, ref string) (Conver
 	if b, ok := s.snapshot().Board(project); ok {
 		if it, err := b.Item(ref); err == nil {
 			for _, p := range it.PullRequests {
-				out.PullRequests = append(out.PullRequests, relatedPull(slices.Concat(b.Items, b.Related), p))
+				out.PullRequests = append(out.PullRequests, relatedPull(b, p))
 			}
 		}
 	}
@@ -144,14 +144,11 @@ func reviewThread(t app.ReviewThread) ReviewThread {
 	return out
 }
 
-// relatedPull is p with its title and state when items holds it.
-func relatedPull(items []app.Item, p app.PullRef) RelatedPull {
+// relatedPull is p with its title and state when b holds it.
+func relatedPull(b board.Board, p app.PullRef) RelatedPull {
 	out := RelatedPull{Ref: p.Key(), URL: p.URL}
-	for _, it := range items {
-		if it.Number == p.Number && strings.EqualFold(it.Repo, p.Repo) {
-			out.Title, out.State = it.Title, it.StateLabel()
-			break
-		}
+	if it, ok := b.Find(p.Key()); ok {
+		out.Title, out.State = it.Title, it.StateLabel()
 	}
 	return out
 }

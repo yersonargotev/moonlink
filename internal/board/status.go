@@ -59,6 +59,31 @@ func (b Board) Find(ref string) (app.Item, bool) {
 	return app.Item{}, false
 }
 
+// WithContent returns b with set applied to the item or related pull
+// request whose content ID is id, for showing a write that already
+// succeeded (an assignment, a comment) before a refresh lists it. set
+// changes only the written fields, so it composes with other edits.
+func (b Board) WithContent(id string, set func(*app.Item)) Board {
+	b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
+	for _, items := range [][]app.Item{b.Items, b.Related} {
+		for i := range items {
+			if items[i].ContentID == id {
+				set(&items[i])
+			}
+		}
+	}
+	return b
+}
+
+// WithItem returns b with it among its items, unless it already is, for
+// showing an issue just created and added to the project.
+func (b Board) WithItem(it app.Item) Board {
+	if !slices.ContainsFunc(b.Items, func(x app.Item) bool { return x.ID == it.ID }) {
+		b.Items = append(slices.Clone(b.Items), it)
+	}
+	return b
+}
+
 // StatusOption finds the project's Status option called name
 // (case-insensitive).
 func (b Board) StatusOption(name string) (app.StatusOption, error) {

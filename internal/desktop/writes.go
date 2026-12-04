@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/yersonargotev/moonlink/internal/app"
@@ -20,22 +19,15 @@ import (
 // still shows it. Each returns the outcome to report, as the TUI's status
 // line says it; a failed write returns an error and leaves nothing behind.
 
-// item finds ref ("<owner>/<repo>#<number>") among the items of pinned
-// project project in the snapshot the lists show.
-func (s *Service) item(project, ref string) (board.Board, app.Item, error) {
-	b, ok := s.snapshot().Board(project)
-	if !ok {
-		return board.Board{}, app.Item{}, fmt.Errorf("project %s has not been read yet", project)
-	}
-	it, err := b.Item(ref)
-	return b, it, err
-}
-
 // SetStatus sets the project Status of item ref of pinned project project
 // to the option called status. The list shows it while GitHub is asked;
 // if GitHub refuses, it reverts.
 func (s *Service) SetStatus(ctx context.Context, project, ref, status string) (string, error) {
-	b, it, err := s.item(project, ref)
+	b, err := s.board(project)
+	if err != nil {
+		return "", err
+	}
+	it, err := b.Item(ref)
 	if err != nil {
 		return "", err
 	}
@@ -84,81 +76,61 @@ func owning(cfg config.Config, it app.Item) config.Profile {
 	return prof
 }
 
-// content finds ref among the items and related pull requests of pinned
-// project project: anything that can be assigned or commented on.
-func (s *Service) content(project, ref string) (app.Item, error) {
-	b, it, err := s.item(project, ref)
-	if err == nil {
-		return it, nil
+// contentWrite makes write, which does what to item or related pull
+// request ref of pinned project project as its owning profile, and shows
+// the fields its returned set changes through the replay (none when set is
+// nil: nothing changed). A failure is "could not <what> <ref>: <error>".
+func (s *Service) contentWrite(ctx context.Context, project, ref, what string,
+	write func(config.Config, app.Item) (set func(*app.Item), outcome string, err error)) (string, error) {
+	cfg, err := config.Load(s.app.System)
+	if err != nil {
+		return "", err
 	}
-	repo, n, perr := app.ParseItemRef(ref)
-	if perr != nil {
-		return app.Item{}, perr
+	b, err := s.board(project)
+	if err != nil {
+		return "", err
 	}
-	if i := slices.IndexFunc(b.Related, func(it app.Item) bool { return it.Number == n && strings.EqualFold(it.Repo, repo) }); i >= 0 {
-		return b.Related[i], nil
+	it, err := b.Content(ref)
+	if err != nil {
+		return "", err
 	}
-	return app.Item{}, err
-}
-
-// edited shows a write that already succeeded on the item or related pull
-// request with content ID id of project: set changes only the written
-// fields, so it composes with other edits of the same item.
-func (s *Service) edited(project, id string, set func(*app.Item)) {
-	s.edit(project, func(b board.Board) board.Board {
-		b.Items, b.Related = slices.Clone(b.Items), slices.Clone(b.Related)
-		for _, items := range [][]app.Item{b.Items, b.Related} {
-			for i := range items {
-				if items[i].ContentID == id {
-					set(&items[i])
-				}
-			}
-		}
-		return b
-	})(true)
+	set, outcome, err := write(cfg, it)
+	if err != nil {
+		return "", hinted(fmt.Errorf("could not %s %s: %w", what, it.Key(), err), owning(cfg, it))
+	}
+	if set != nil {
+		s.edit(project, func(b board.Board) board.Board { return b.WithContent(it.ContentID, set) })(true)
+	}
+	return outcome, nil
 }
 
 // Assign assigns the owning profile's user to item ref of pinned project
 // project. Someone already assigned is left alone.
 func (s *Service) Assign(ctx context.Context, project, ref string) (string, error) {
-	cfg, err := config.Load(s.app.System)
-	if err != nil {
-		return "", err
-	}
-	it, err := s.content(project, ref)
-	if err != nil {
-		return "", err
-	}
-	res, err := issue.Assign(ctx, s.app, cfg, it, "")
-	if err != nil {
-		return "", hinted(fmt.Errorf("could not assign %s: %w", it.Key(), err), owning(cfg, it))
-	}
-	if !res.Changed {
-		return fmt.Sprintf("%s is already assigned to %s", it.Key(), res.User), nil
-	}
-	assignees := res.Item.Assignees
-	s.edited(project, it.ContentID, func(it *app.Item) { it.Assignees = assignees })
-	return fmt.Sprintf("Assigned %s to %s", res.User, it.Key()), nil
+	return s.contentWrite(ctx, project, ref, "assign", func(cfg config.Config, it app.Item) (func(*app.Item), string, error) {
+		res, err := issue.Assign(ctx, s.app, cfg, it, "")
+		if err != nil {
+			return nil, "", err
+		}
+		if !res.Changed {
+			return nil, fmt.Sprintf("%s is already assigned to %s", it.Key(), res.User), nil
+		}
+		assignees := res.Item.Assignees
+		return func(it *app.Item) { it.Assignees = assignees }, fmt.Sprintf("Assigned %s to %s", res.User, it.Key()), nil
+	})
 }
 
 // Comment posts body on item ref of pinned project project as the owning
 // profile's user. A blank body is refused.
 func (s *Service) Comment(ctx context.Context, project, ref, body string) (string, error) {
-	cfg, err := config.Load(s.app.System)
-	if err != nil {
-		return "", err
-	}
-	it, err := s.content(project, ref)
-	if err != nil {
-		return "", err
-	}
-	updated, c, err := issue.Comment(ctx, s.app, cfg, it, body)
-	if err != nil {
-		return "", hinted(fmt.Errorf("could not comment on %s: %w", it.Key(), err), owning(cfg, it))
-	}
-	comments := updated.Comments
-	s.edited(project, it.ContentID, func(it *app.Item) { it.Comments = comments })
-	return fmt.Sprintf("Commented on %s: %s", it.Key(), c.URL), nil
+	return s.contentWrite(ctx, project, ref, "comment on", func(cfg config.Config, it app.Item) (func(*app.Item), string, error) {
+		updated, c, err := issue.Comment(ctx, s.app, cfg, it, body)
+		if err != nil {
+			return nil, "", err
+		}
+		comments := updated.Comments
+		return func(it *app.Item) { it.Comments = comments }, fmt.Sprintf("Commented on %s: %s", it.Key(), c.URL), nil
+	})
 }
 
 // NewIssue is what the new issue form submits: a repository the project
@@ -189,9 +161,9 @@ type Created struct {
 // its Status, and lists it at once. Invalid input is an error and creates
 // nothing.
 func (s *Service) CreateIssue(ctx context.Context, project string, n NewIssue) (Created, error) {
-	b, ok := s.snapshot().Board(project)
-	if !ok {
-		return Created{}, fmt.Errorf("project %s has not been read yet", project)
+	b, err := s.board(project)
+	if err != nil {
+		return Created{}, err
 	}
 	it, err := board.Create(ctx, s.app, b, board.IssueDraft{Repo: n.Repo, Title: n.Title, Body: n.Body, Status: n.Status})
 	var partial *board.PartialError
@@ -203,12 +175,7 @@ func (s *Service) CreateIssue(ctx context.Context, project string, n NewIssue) (
 		out.Message, out.Problem = err.Error(), err.Error()
 	}
 	if it.ID != "" { // in the project
-		s.edit(project, func(b board.Board) board.Board {
-			if !slices.ContainsFunc(b.Items, func(x app.Item) bool { return x.ID == it.ID }) {
-				b.Items = append(slices.Clone(b.Items), it)
-			}
-			return b
-		})(true)
+		s.edit(project, func(b board.Board) board.Board { return b.WithItem(it) })(true)
 	}
 	return out, nil
 }
