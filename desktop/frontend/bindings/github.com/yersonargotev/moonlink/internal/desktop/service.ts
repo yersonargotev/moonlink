@@ -16,6 +16,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Conversation reads the conversation of item ref ("<owner>/<repo>#<number>")
+ * of pinned project project from GitHub, as the profile that owns its
+ * repository, with the related pull requests from the last refreshed
+ * snapshot.
+ */
+export function Conversation(project: string, ref: string): $CancellablePromise<$models.Conversation> {
+    return $Call.ByID(3693847873, project, ref);
+}
+
+/**
  * CopyDiagnostics puts the `moonlink doctor` report on the clipboard, for
  * Help → Copy Diagnostics, so the user can attach it to a bug report.
  * Nothing leaves the machine. Without a config it copies the error

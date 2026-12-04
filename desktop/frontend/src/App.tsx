@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Api, IssueList as IssueListData, Sidebar as SidebarData, TodayList as TodayListData, UIState } from "./api";
+import Conversation from "./Conversation";
 import IssueList from "./IssueList";
+import { openLinksOutside } from "./links";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
 import Sidebar, { type Selection } from "./Sidebar";
@@ -53,6 +55,8 @@ export default function App({ api }: { api: Api }) {
   // Per pinned project, the issues collapsed over their sub-issues, for the session.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const [issues, setIssues] = useState<Issues>({ state: "loading" });
+  // The item whose conversation the detail Pane shows, and the project it was selected in.
+  const [open, setOpen] = useState<{ project: string; ref: string }>();
   const [today, setToday] = useState<Today>({ state: "loading" });
 
   const reload = useCallback(() => {
@@ -127,6 +131,7 @@ export default function App({ api }: { api: Api }) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
 
+  const opened = open && open.project === current?.ref ? open.ref : undefined;
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
@@ -135,7 +140,7 @@ export default function App({ api }: { api: Api }) {
   };
 
   return (
-    <div className="window">
+    <div className="window" onClickCapture={openLinksOutside(api)} onAuxClickCapture={openLinksOutside(api)}>
       <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }}>
         <div className="titlebar" />
         {load.state === "loaded" && (
@@ -253,6 +258,8 @@ export default function App({ api }: { api: Api }) {
                       setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
                     }
                     onShowAll={() => setAll(true)}
+                    selected={opened}
+                    onSelect={(ref) => setOpen({ project: current.ref, ref })}
                   />
                 )}
               </section>
@@ -260,6 +267,14 @@ export default function App({ api }: { api: Api }) {
           </>
         )}
       </main>
+      <aside className="detail" aria-label="Detail">
+        <div className="titlebar" />
+        {current && opened && tab === "issues" ? (
+          <Conversation key={opened} api={api} project={current.ref} item={opened} />
+        ) : (
+          <p className="muted placeholder">Select an issue to read its conversation.</p>
+        )}
+      </aside>
     </div>
   );
 }

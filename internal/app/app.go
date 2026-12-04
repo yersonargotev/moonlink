@@ -196,7 +196,10 @@ type Message struct {
 	CreatedAt   time.Time
 	Edited      bool
 	Body        string // raw Markdown
-	URL         string
+	// BodyHTML is Body as GitHub renders it (bodyHTML): unsanitized HTML,
+	// which only the desktop app shows, after sanitizing it.
+	BodyHTML string
+	URL      string
 
 	// Hidden is set on a comment GitHub hid (minimized), HiddenReason
 	// then as GitHub reports it: "off-topic", "spam", "outdated", ...

@@ -75,6 +75,48 @@ pre {
   overflow-y: auto;
 }
 
+.detail {
+  flex: 1;
+  min-width: 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px 24px;
+  background: var(--ml-background);
+  border-left: 1px solid var(--ml-border);
+  overflow-y: auto;
+}
+
+/* The list shares the window with the detail Pane: like the TUI's
+   responsive layout, it drops its repository column, then its assignees,
+   rather than squeezing the titles. */
+.list {
+  min-width: 360px;
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .issue .repo-col {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue .assignees {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 96px 2.5em;
+  }
+}
+
 .list h1 {
   margin: 0 0 4px;
   font-size: 20px;
@@ -431,4 +473,181 @@ button:focus-visible,
 .onboarding-card pre {
   white-space: pre-wrap;
   font-size: 11px;
+}
+
+.issue[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.detail .placeholder {
+  margin: auto;
+}
+
+/* The conversation: GitHub's rendered HTML (sanitized), in the app's
+   tokens. Its text can be selected and copied. */
+.conversation {
+  user-select: text;
+  cursor: auto;
+}
+
+.conversation h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.conversation header p {
+  margin: 0 0 12px;
+}
+
+.conversation a {
+  color: var(--ml-accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.conversation a:hover {
+  text-decoration: underline;
+}
+
+.related h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ml-muted);
+}
+
+.related ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.related li {
+  padding: 2px 0;
+}
+
+.pr-state {
+  margin-left: 6px;
+  font-size: 11px;
+}
+
+.pr-state.open {
+  color: var(--ml-state-open);
+}
+
+.pr-state.draft {
+  color: var(--ml-state-draft);
+}
+
+.pr-state.merged {
+  color: var(--ml-state-merged);
+}
+
+.pr-state.closed {
+  color: var(--ml-state-closed);
+}
+
+.entry {
+  margin: 0 0 12px;
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.entry-head {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  background: var(--ml-surface);
+  border: none;
+  border-radius: 0;
+  text-align: left;
+}
+
+.entry.hidden .entry-head {
+  color: var(--ml-muted);
+}
+
+.entry .author {
+  font-weight: 600;
+}
+
+.entry > .markdown-body,
+.entry > p {
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.entry > .reactions {
+  padding-top: 0;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.reactions {
+  margin: 0 0 8px;
+}
+
+.markdown-body {
+  overflow-wrap: anywhere;
+}
+
+.markdown-body img {
+  max-width: 100%;
+}
+
+.markdown-body pre {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ml-surface);
+  overflow-x: auto;
+}
+
+.markdown-body code {
+  font-size: 12px;
+}
+
+.markdown-body :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--ml-surface);
+}
+
+.markdown-body blockquote {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  border-left: 3px solid var(--ml-border);
+  color: var(--ml-muted);
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 4px 10px;
+  border: 1px solid var(--ml-border);
+}
+
+.markdown-body .contains-task-list {
+  list-style: none;
+  padding-left: 1.2em;
+}
+
+.markdown-body .task-list-item-checkbox {
+  margin: 0 0.3em 0 -1.2em;
+}
+
+.markdown-body .user-mention,
+.markdown-body .issue-link {
+  font-weight: 600;
 }
