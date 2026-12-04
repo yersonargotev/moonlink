@@ -67,7 +67,8 @@ pre {
 }
 
 .list {
-  flex: 1;
+  /* Its width is the remembered one; it gives way when the window narrows. */
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   padding: 0 24px;
@@ -77,8 +78,7 @@ pre {
 
 .detail {
   flex: 1;
-  min-width: 360px;
-  min-width: 0;
+  min-width: 240px;
   display: flex;
   flex-direction: column;
   padding: 0 24px 24px;
@@ -91,7 +91,7 @@ pre {
    responsive layout, it drops its repository column, then its assignees,
    rather than squeezing the titles. */
 .list {
-  min-width: 360px;
+  min-width: 300px;
   container-type: inline-size;
 }
 

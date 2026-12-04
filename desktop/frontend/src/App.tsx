@@ -68,6 +68,8 @@ function toggled(set: ReadonlySet<string>, key: string, add: boolean): Set<strin
 
 /** The sidebar Pane's width in pixels: by default, and its limits. */
 const sidebarWidth = { initial: 240, min: 180, max: 480 };
+/** The list Pane's width in pixels: by default, and its limits; the detail Pane takes the rest. */
+const listWidth = { initial: 520, min: 300, max: 900 };
 
 /**
  * The window: onboarding until MoonLink can work, then the Panes. It opens
@@ -77,7 +79,9 @@ const sidebarWidth = { initial: 240, min: 180, max: 480 };
 export default function App({ api }: { api: Api }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
+  // The Pane widths while a resize runs, before they are remembered.
   const [width, setWidth] = useState<number>();
+  const [listResize, setListResize] = useState<number>();
   const [selection, setSelection] = useState<Selection>();
   const [all, setAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -559,6 +563,7 @@ export default function App({ api }: { api: Api }) {
     ...paletteItems,
   ];
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
+  const listPx = Math.min(listWidth.max, Math.max(listWidth.min, listResize ?? ui.panes?.list ?? listWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
     if (s.project !== ui.project) remember({ ...ui, project: s.project });
@@ -589,7 +594,7 @@ export default function App({ api }: { api: Api }) {
         onResize={setWidth}
         onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
       />
-      <main className="list" aria-label="List" ref={listPane}>
+      <main className="list" aria-label="List" ref={listPane} style={{ width: listPx }}>
         <div className="titlebar">
           <RefreshState refreshing={refreshing} updatedAt={load.state === "loaded" ? (load.sidebar.updatedAt ?? "") : ""} />
         </div>
@@ -791,6 +796,14 @@ export default function App({ api }: { api: Api }) {
           </p>
         )}
       </main>
+      <PaneResizer
+        label="Resize the list"
+        width={listPx}
+        min={listWidth.min}
+        max={listWidth.max}
+        onResize={setListResize}
+        onResized={(w) => remember({ ...ui, panes: { ...ui.panes, list: w } })}
+      />
       <aside className="detail" aria-label="Detail" tabIndex={-1} ref={detailPane}>
         <div className="titlebar" />
         {current && creating && list ? (
