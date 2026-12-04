@@ -24,6 +24,49 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop/frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # The desktop app: its committed bindings match internal/desktop, and its
+  # production build (cgo, macOS only) embeds the built frontend.
+  desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+      - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+      - run: npm ci
+        working-directory: desktop/frontend
+      - run: npm run bindings
+        working-directory: desktop/frontend
+      - name: Bindings are up to date
+        run: git diff --exit-code -- desktop/frontend/bindings
+      - run: npm run build
+        working-directory: desktop/frontend
+      - run: go build -tags production -o moonlink-desktop ./cmd/moonlink-desktop
+      - run: go build -tags production,server -o moonlink-desktop-server ./cmd/moonlink-desktop
+
   goreleaser-check:
     runs-on: ubuntu-latest
     steps:
