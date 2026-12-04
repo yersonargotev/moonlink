@@ -11,6 +11,7 @@ export type {
     IssueRow,
     Onboarding,
     PinnedProject,
+    Problem,
     ProjectRepo,
     Sidebar,
     SubIssueProgress
