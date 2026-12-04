@@ -111,7 +111,7 @@ pre {
   border: none;
   background: none;
   color: var(--ml-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: inherit;
 }
 
@@ -189,7 +189,9 @@ pre {
 
 .issue {
   display: grid;
-  grid-template-columns: 14px auto minmax(0, 1fr) auto auto minmax(0, 120px) 3em;
+  /* fold, number, title, repository, assignees, Status, age: fixed widths
+     so the columns line up from row to row */
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 120px 96px 2.5em;
   align-items: baseline;
   gap: 0 8px;
   padding: 4px 8px;
@@ -201,7 +203,33 @@ pre {
 }
 
 .issue:not(:has(.repo-col)) {
-  grid-template-columns: 14px auto minmax(0, 1fr) auto minmax(0, 120px) 3em;
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+}
+
+/* The title truncates; the parent hint and sub-issue progress around it
+   stay whole, as in the TUI. */
+.issue .title {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.issue .title-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+}
+
+.issue .hint,
+.issue .progress {
+  flex: none;
+}
+
+.issue .repo-col {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .issue .number,
@@ -213,7 +241,6 @@ pre {
   color: var(--ml-muted);
 }
 
-.issue .title,
 .issue .assignees,
 .issue .status {
   overflow: hidden;
@@ -221,7 +248,7 @@ pre {
   text-overflow: ellipsis;
 }
 
-.issue .title.parent {
+.issue .title.parent .title-text {
   font-weight: 600;
 }
 

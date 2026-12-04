@@ -49,7 +49,6 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now }: P
             aria-expanded={row.children ? open : undefined}
             aria-selected="false"
             className={`issue state-${row.state}`}
-            style={{ paddingLeft: `${8 + row.depth * 18}px` }}
             data-index={index}
           >
             {row.children ? (
@@ -65,12 +64,12 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now }: P
               <span className="fold" />
             )}
             <span className="number">#{row.number}</span>
-            <span className={row.children ? "title parent" : "title"}>
-              {parent && <span className="hint">↳ #{parent.split("#")[1]} </span>}
-              {row.title}
+            <span className={row.children ? "title parent" : "title"} style={{ paddingLeft: `${row.depth * 18}px` }}>
+              {parent && <span className="hint">↳ #{parent.split("#")[1]}</span>}
+              <span className="title-text">{row.title}</span>
               {progress && (
                 <span className={progress.completed === progress.total ? "progress complete" : "progress"}>
-                  {" "}{progress.completed}/{progress.total}
+                  {progress.completed}/{progress.total}
                 </span>
               )}
             </span>
