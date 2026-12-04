@@ -3,7 +3,13 @@
 // browser. Components take an Api so tests pass a typed fake instead.
 import { Browser } from "@wailsio/runtime";
 import { Service } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
-import type { Conversation, IssueList, Sidebar } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
+import type {
+  Conversation,
+  IssueList,
+  Sidebar,
+  TodayList,
+  UIState,
+} from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 
 export type {
   Conversation,
@@ -15,6 +21,10 @@ export type {
   ProjectRepo,
   RelatedPull,
   Sidebar,
+  TodayGroup,
+  TodayList,
+  TodayRow,
+  UIState,
 } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 
 /** The Service methods the frontend calls, and the default browser. */
@@ -26,6 +36,11 @@ export interface Api {
   Conversation(project: string, ref: string): Promise<Conversation>;
   /** Opens url in the default browser, outside the app. */
   OpenURL(url: string): Promise<void>;
+  /** The Today tab across pinned projects, the current project narrowed to repo unless "", in the scope. */
+  Today(project: string, repo: string, all: boolean): Promise<TodayList>;
+  /** What the app remembers between launches: project, Tab, Pane sizes. */
+  UIState(): Promise<UIState>;
+  SaveUIState(u: UIState): Promise<void>;
 }
 
 /** The real bindings; tsc checks they still match Api. */

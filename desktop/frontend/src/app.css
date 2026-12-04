@@ -50,6 +50,22 @@ pre {
   overflow-y: auto;
 }
 
+/* The sidebar's right edge: a thin strip over its border that resizes it. */
+.resizer {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:focus-visible {
+  outline: none;
+  background: var(--ml-accent);
+}
+
 .list {
   flex: 1;
   display: flex;
@@ -300,6 +316,71 @@ pre {
 
 .issue .age {
   text-align: right;
+}
+
+.today-group h2 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.today-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.today-row {
+  display: grid;
+  /* key, title, project, marker: fixed widths so the columns line up
+     across groups, as in the TUI */
+  grid-template-columns: 15em minmax(0, 1fr) 9em 8em;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.today-row.one-project {
+  grid-template-columns: 15em minmax(0, 1fr) 8em;
+}
+
+.today-row:hover {
+  background: color-mix(in srgb, var(--ml-surface) 60%, transparent);
+}
+
+.today-row .title {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.today-row .title-text,
+.today-row .key,
+.today-row .project-col,
+.today-row .marker {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.today-row .title-text {
+  unicode-bidi: isolate;
+}
+
+.today-row .hint {
+  flex: none;
+}
+
+.today-row .key,
+.today-row .hint,
+.today-row .project-col {
+  color: var(--ml-muted);
+}
+
+.problem-line {
+  margin: 4px 0;
+  color: var(--ml-state-closed);
 }
 
 .status-in-progress {

@@ -66,7 +66,7 @@ re-running changes nothing. Ends with doctor.`,
 
 			s.Printf("\nDoctor\n\n")
 			r := doctor.Run(ctx, a, config.Config{Profiles: profiles})
-			if err := printReport(cmd.OutOrStdout(), r); err != nil {
+			if err := r.WriteText(cmd.OutOrStdout()); err != nil {
 				return err
 			}
 			if !r.OK {

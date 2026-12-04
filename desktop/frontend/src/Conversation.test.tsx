@@ -44,7 +44,7 @@ const fixLogin: Conversation = {
 
 async function openFixLogin(conversation: (project: string, ref: string) => Conversation = () => fixLogin) {
   const user = userEvent.setup();
-  const api = fakeApi([sidebar], issues, async (project, ref) => conversation(project, ref));
+  const api = fakeApi([sidebar], issues, undefined, async (project, ref) => conversation(project, ref));
   render(<App api={api} />);
   await user.click(await screen.findByRole("treeitem", { name: "#18 Fix login" }));
   const pane = screen.getByRole("complementary", { name: "Detail" });
@@ -144,7 +144,7 @@ describe("Conversation in the detail Pane", () => {
 
   it("says why a conversation could not be read", async () => {
     const user = userEvent.setup();
-    const api = fakeApi([sidebar], issues, async () => {
+    const api = fakeApi([sidebar], issues, undefined, async () => {
       throw new Error("read the conversation of acme/web#18 (profile work): rate limited");
     });
     render(<App api={api} />);

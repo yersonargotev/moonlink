@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Api, IssueList as IssueListData, Sidebar as SidebarData } from "./api";
+import type { Api, IssueList as IssueListData, Sidebar as SidebarData, TodayList as TodayListData, UIState } from "./api";
 import Conversation from "./Conversation";
 import IssueList from "./IssueList";
 import { openLinksOutside } from "./links";
 import Onboarding from "./Onboarding";
+import PaneResizer from "./PaneResizer";
 import Sidebar, { type Selection } from "./Sidebar";
+import TodayList from "./TodayList";
 
 type Load =
   | { state: "loading" }
@@ -15,6 +17,13 @@ type Issues =
   | { state: "loading" }
   | { state: "failed"; error: string }
   | { state: "loaded"; list: IssueListData; at: Date };
+
+type Today =
+  | { state: "loading" }
+  | { state: "failed"; error: string }
+  | { state: "loaded"; list: TodayListData };
+
+type Tab = "issues" | "today";
 
 const none: ReadonlySet<string> = new Set();
 
@@ -28,9 +37,18 @@ function toggled(set: ReadonlySet<string>, key: string, add: boolean): Set<strin
   return next;
 }
 
-/** The window: onboarding until MoonLink can work, then the Panes. */
+/** The sidebar Pane's width in pixels: by default, and its limits. */
+const sidebarWidth = { initial: 240, min: 180, max: 480 };
+
+/**
+ * The window: onboarding until MoonLink can work, then the Panes. It opens
+ * where the user left it: the selected project, Tab, and Pane sizes are
+ * remembered through the service (Application Support/MoonLink).
+ */
 export default function App({ api }: { api: Api }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
+  const [width, setWidth] = useState<number>();
   const [selection, setSelection] = useState<Selection>();
   const [all, setAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -39,6 +57,7 @@ export default function App({ api }: { api: Api }) {
   const [issues, setIssues] = useState<Issues>({ state: "loading" });
   // The item whose conversation the detail Pane shows, and the project it was selected in.
   const [open, setOpen] = useState<{ project: string; ref: string }>();
+  const [today, setToday] = useState<Today>({ state: "loading" });
 
   const reload = useCallback(() => {
     setLoad({ state: "loading" });
@@ -52,8 +71,23 @@ export default function App({ api }: { api: Api }) {
   }, [api]);
   useEffect(reload, [reload]);
 
+  useEffect(() => {
+    api.UIState().then(
+      (u) => setUi({ ...u, panes: u.panes ?? {} }),
+      () => {}, // an unreadable state opens with the defaults
+    );
+  }, [api]);
+  const remember = (next: UIState) => {
+    setUi(next);
+    api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
+  };
+  const tab: Tab = ui.tab === "today" ? "today" : "issues";
+  const setTab = (t: Tab) => {
+    if (t !== tab) remember({ ...ui, tab: t });
+  };
+
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
-  const current = projects.find((p) => p.ref === selection?.project) ?? projects[0];
+  const current = projects.find((p) => p.ref === (selection?.project ?? ui.project)) ?? projects[0];
   const narrow = current && selection?.project === current.ref ? selection.repo : "";
 
   // The current project starts unfolded over its project repositories.
@@ -79,20 +113,35 @@ export default function App({ api }: { api: Api }) {
     };
   }, [api, currentRef, narrow, all]);
 
+  // Today spans every pinned project; the narrowing applies to the current one.
+  useEffect(() => {
+    if (!currentRef || tab !== "today") return;
+    let stale = false;
+    setToday({ state: "loading" });
+    api.Today(currentRef, narrow, all).then(
+      (list) => !stale && setToday({ state: "loaded", list }),
+      (err: unknown) => !stale && setToday({ state: "failed", error: message(err) }),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [api, currentRef, narrow, all, tab]);
+
   if (load.state === "loaded" && load.sidebar.onboarding) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
 
   const opened = open && open.project === current?.ref ? open.ref : undefined;
-
+  const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
+    if (s.project !== ui.project) remember({ ...ui, project: s.project });
     if (!s.repo) setExpanded((e) => toggled(e, s.project, true));
   };
 
   return (
     <div className="window" onClickCapture={openLinksOutside(api)} onAuxClickCapture={openLinksOutside(api)}>
-      <nav className="sidebar" aria-label="Sidebar">
+      <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }}>
         <div className="titlebar" />
         {load.state === "loaded" && (
           <Sidebar
@@ -106,6 +155,14 @@ export default function App({ api }: { api: Api }) {
           />
         )}
       </nav>
+      <PaneResizer
+        label="Resize the sidebar"
+        width={sidebar}
+        min={sidebarWidth.min}
+        max={sidebarWidth.max}
+        onResize={setWidth}
+        onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
+      />
       <main className="list">
         <div className="titlebar" />
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}
@@ -125,49 +182,94 @@ export default function App({ api }: { api: Api }) {
         {current && (
           <>
             <header className="list-head">
-              <h1>
-                {current.title}
-                {narrow && <span className="narrowing"> › {narrow}</span>}
-              </h1>
-              {issues.state === "loaded" && (
+              {tab === "today" ? (
+                <h1>{today.state === "loaded" ? `Today · since ${today.list.since}` : "Today"}</h1>
+              ) : (
+                <h1>
+                  {current.title}
+                  {narrow && <span className="narrowing"> › {narrow}</span>}
+                </h1>
+              )}
+              {tab === "issues" && issues.state === "loaded" && (
                 <span className="tag muted">
                   {issues.list.all ? "all" : "mine"} {issues.list.shown}/{issues.list.total}
                 </span>
               )}
+              {tab === "today" && today.state === "loaded" && (
+                <span className="tag muted">
+                  {today.list.all ? "all" : "mine"} {today.list.shown}/{today.list.total}
+                </span>
+              )}
             </header>
-            <p className="muted">{current.ref} · read as {current.profile || "no profile"}</p>
+            <p className="muted">
+              {tab === "today"
+                ? `Across pinned projects${narrow ? ` · ${current.title} › ${narrow}` : ""}`
+                : `${current.ref} · read as ${current.profile || "no profile"}`}
+            </p>
             <div role="tablist" aria-label="Tabs" className="tabs">
-              <button type="button" role="tab" id="tab-issues" aria-selected="true" aria-controls="panel-issues">
+              <button
+                type="button"
+                role="tab"
+                id="tab-issues"
+                aria-selected={tab === "issues"}
+                aria-controls="panel-issues"
+                onClick={() => setTab("issues")}
+              >
                 Issues
               </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-today"
+                aria-selected={tab === "today"}
+                aria-controls="panel-today"
+                onClick={() => setTab("today")}
+              >
+                Today
+              </button>
             </div>
-            <section role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" className="tabpanel">
-              {issues.state === "loading" && <p className="muted" aria-live="polite">Loading issues…</p>}
-              {issues.state === "failed" && (
-                <div role="alert" className="problem">
-                  <p>MoonLink could not load the issues: {issues.error}</p>
-                </div>
-              )}
-              {issues.state === "loaded" && (
-                <IssueList
-                  list={issues.list}
-                  now={issues.at}
-                  collapsed={collapsed.get(current.ref) ?? none}
-                  onFold={(ref, fold) =>
-                    setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
-                  }
-                  onShowAll={() => setAll(true)}
-                  selected={opened}
-                  onSelect={(ref) => setOpen({ project: current.ref, ref })}
-                />
-              )}
-            </section>
+            {tab === "today" && (
+              <section role="tabpanel" id="panel-today" aria-labelledby="tab-today" className="tabpanel">
+                {today.state === "loading" && <p className="muted" aria-live="polite">Loading today's items…</p>}
+                {today.state === "failed" && (
+                  <div role="alert" className="problem">
+                    <p>MoonLink could not load today's items: {today.error}</p>
+                  </div>
+                )}
+                {today.state === "loaded" && (
+                  <TodayList list={today.list} projects={projects} onShowAll={() => setAll(true)} />
+                )}
+              </section>
+            )}
+            {tab === "issues" && (
+              <section role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" className="tabpanel">
+                {issues.state === "loading" && <p className="muted" aria-live="polite">Loading issues…</p>}
+                {issues.state === "failed" && (
+                  <div role="alert" className="problem">
+                    <p>MoonLink could not load the issues: {issues.error}</p>
+                  </div>
+                )}
+                {issues.state === "loaded" && (
+                  <IssueList
+                    list={issues.list}
+                    now={issues.at}
+                    collapsed={collapsed.get(current.ref) ?? none}
+                    onFold={(ref, fold) =>
+                      setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
+                    }
+                    onShowAll={() => setAll(true)}
+                    selected={opened}
+                    onSelect={(ref) => setOpen({ project: current.ref, ref })}
+                  />
+                )}
+              </section>
+            )}
           </>
         )}
       </main>
       <aside className="detail" aria-label="Detail">
         <div className="titlebar" />
-        {current && opened ? (
+        {current && opened && tab === "issues" ? (
           <Conversation key={opened} api={api} project={current.ref} item={opened} />
         ) : (
           <p className="muted placeholder">Select an issue to read its conversation.</p>
