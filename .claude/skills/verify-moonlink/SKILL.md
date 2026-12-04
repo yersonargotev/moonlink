@@ -143,7 +143,7 @@ MoonLink picks a profile by the item's owner, so a read-only command about an it
 
 `scripts/moonlink-verify config twin` adds a second profile, `twin`, for the run's own user, so two profiles reach the sandbox project. It drives the per-profile copies of [issue list](features/issue-list.md) without `--project`; a command that names a project still runs as the first profile, `sandbox`.
 
-The desktop app (macOS only) is driven through its server-mode build: the same Go service and frontend, served over HTTP on a free local port in the run's tmux server, with the run's HOME and the gh shim (gh calls land in `desktop.gh`), and driven with `playwright-cli` in a browser session named after the run. The native window runs from the same build with the same environment; capturing it needs Screen Recording permission:
+The desktop app (macOS only) is driven through its server-mode build: the same Go service and frontend, served over HTTP on a free local port in the run's tmux server, with the run's HOME and the gh shim (gh calls land in `desktop.gh`), and driven with `playwright-cli` in a browser session named after the run. The native window runs from the same build with the same environment; capturing it needs Screen Recording permission. `MOONLINK_VERIFY_DESKTOP_OFFLINE=1` on `desktop start` or `desktop window` sends the app's GitHub requests to a closed local port, so it is offline:
 
 ```sh
 scripts/moonlink-verify desktop build                 # npm run build in desktop/frontend, then both binaries into the run
@@ -153,6 +153,7 @@ scripts/moonlink-verify desktop pw snapshot           # any playwright-cli comma
 scripts/moonlink-verify desktop pw screenshot --filename=<label>.png
 scripts/moonlink-verify desktop window                # the native window
 scripts/moonlink-verify desktop screenshot <label>    # the native window to <label>.png
+scripts/moonlink-verify desktop token expired|valid   # gh auth token answers a token GitHub refuses (401), or the real one
 scripts/moonlink-verify desktop stop
 ```
 
@@ -195,7 +196,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|token expired|valid|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
 
 ## Maintenance
 
