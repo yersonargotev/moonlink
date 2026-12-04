@@ -345,12 +345,22 @@ export default function App({ api }: { api: Api }) {
       run: () => goTo(project, t, row.ref),
     };
   }
-  /** Selects project whole, shows Tab t, and opens item ref there. */
+  /**
+   * Selects project whole, shows Tab t, and opens item ref there, in a
+   * list that shows it: the search is cleared, and the scope becomes All
+   * when the mine scope hides it, as after creating an issue.
+   */
   function goTo(project: string, t: Tab, ref: string) {
     setSelection({ project, repo: "" });
     setExpanded((e) => toggled(e, project, true));
     remember({ ...ui, project, tab: t });
     setOpen((o) => ({ ...o, [t]: { project, ref } }));
+    setQuery("");
+    setSearching(false);
+    if (!all) {
+      const mine = t === "issues" ? api.Issues(project, "", false) : api.PullRequests(project, "", false);
+      mine.then((l) => !(l.rows ?? []).some((r) => r.ref === ref) && setAll(true), () => setAll(true));
+    }
   }
 
   /** Focuses the next Pane (sidebar, list, detail) in direction by, wrapping around. */

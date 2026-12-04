@@ -43,7 +43,8 @@ function issues(project: string, repo: string, all: boolean): IssueList {
         issue("acme/web#30", "Dark mode"),
       ]
     : [issue("alice-labs/a#1", "Write the README")];
-  return { project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"],
+  const shown = all ? rows : rows.filter((r) => !r.assignees?.includes("carol")); // carol's are not mine
+  return { project, repo, all, shown: shown.length, total: rows.length, rows: shown, statuses: ["Todo", "In Progress", "Done"],
     repositories: ["acme/web"] };
 }
 
@@ -222,6 +223,13 @@ describe("Keyboard", () => {
     await user.keyboard("status done");
     await user.keyboard("{ArrowDown}{ArrowUp}{Enter}");
     await waitFor(() => expect(api.SetStatus).toHaveBeenCalledWith("acme/12", "acme/web#30", "Done"));
+
+    // An item the mine scope hides: the scope becomes All, so the list shows it selected.
+    await user.click(screen.getByRole("radio", { name: "Mine" }));
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard("login form{Enter}");
+    expect(await screen.findByRole("treeitem", { name: /Login form/, selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
 
     // Escape closes it and gives the focus back.
     const row = screen.getByRole("treeitem", { name: /Dark mode/ });
