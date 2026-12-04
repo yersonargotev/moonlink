@@ -2,6 +2,7 @@ package desktop_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -176,5 +177,40 @@ func TestAFailedLocalEditIsUndoneAtOnce(t *testing.T) {
 
 	if got := issueStatus(t, s); got != "In Progress" {
 		t.Errorf("Status = %q, want In Progress back", got)
+	}
+}
+
+func TestARequestThatJoinsARefreshStopsWaitingWhenItIsCancelled(t *testing.T) {
+	a, _, gh := healthyMachine(t)
+	s := desktop.New(a)
+	release := gh.HoldBoards()
+	defer release()
+	first := make(chan error, 1)
+	go func() {
+		_, err := s.Sidebar(context.Background())
+		first <- err
+	}()
+	waitFor(t, "the first board read", func() bool { return gh.BoardCalls() == 1 })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	joined := make(chan error, 1)
+	go func() {
+		_, err := s.Sidebar(ctx)
+		joined <- err
+	}()
+	time.Sleep(10 * time.Millisecond) // let it join the running refresh
+	cancel()
+
+	select {
+	case err := <-joined:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("joined Sidebar err = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cancelled request still waits for the stalled refresh")
+	}
+	release()
+	if err := <-first; err != nil {
+		t.Errorf("the refresh itself: %v", err)
 	}
 }

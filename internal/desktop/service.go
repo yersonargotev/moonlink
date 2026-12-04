@@ -33,10 +33,16 @@ type Service struct {
 
 // flight is a running refresh; done closes once it has landed.
 type flight struct {
-	done   chan struct{}
-	snap   board.Snapshot
-	failed map[string]error
+	done    chan struct{}
+	snap    board.Snapshot
+	failed  map[string]error
+	saveErr error // why the cache could not be saved
+	updated time.Time
 }
+
+// refreshTimeout bounds a refresh, so a stalled gh or GitHub cannot hold
+// every later refresh, which joins it, forever.
+const refreshTimeout = 2 * time.Minute
 
 // New returns the service over a.
 func New(a *app.App) *Service { return &Service{app: a} }
@@ -56,6 +62,10 @@ type Sidebar struct {
 	// RefreshMinutes is how often to refresh while the window is visible,
 	// the config's refresh_minutes, as in the TUI.
 	RefreshMinutes int `json:"refreshMinutes,omitempty"`
+	// SaveError is why the last refresh could not save the cache ("save
+	// cache: ...", as the TUI says it), "" when it did. The boards it read
+	// are still shown; only the next launch's wait is lost.
+	SaveError string `json:"saveError,omitempty"`
 }
 
 // PinnedProject is a pinned project in sidebar order (grouped by owner),
@@ -104,7 +114,11 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		slog.Info("onboarding", "reason", ob.Reason, "detail", ob.Detail)
 		return Sidebar{Onboarding: ob, Projects: []PinnedProject{}}, nil
 	}
-	snap, failed, updated := s.refresh(ctx, cfg)
+	f, err := s.refresh(ctx, cfg)
+	if err != nil {
+		return Sidebar{}, err
+	}
+	snap, failed := f.snap, f.failed
 	projects := []PinnedProject{}
 	for _, p := range cfg.PinsByOwner() {
 		pp := PinnedProject{Ref: p.Ref(), Owner: p.Owner, Number: p.Number, Title: p.Title, Repos: []ProjectRepo{}}
@@ -123,10 +137,14 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		}
 		projects = append(projects, pp)
 	}
-	return Sidebar{
+	out := Sidebar{
 		Projects: projects, All: cfg.AllByDefault(),
-		UpdatedAt: updated.Format(time.RFC3339), RefreshMinutes: int(cfg.RefreshInterval() / time.Minute),
-	}, nil
+		UpdatedAt: f.updated.Format(time.RFC3339), RefreshMinutes: int(cfg.RefreshInterval() / time.Minute),
+	}
+	if f.saveErr != nil {
+		out.SaveError = "save cache: " + f.saveErr.Error()
+	}
+	return out, nil
 }
 
 // projectRepos are the project repositories b folds over in the sidebar:
@@ -176,34 +194,44 @@ func (s *Service) load() {
 // refresh loads every pinned board as its profile, starting from the
 // cached snapshot, and caches the result. A request while a refresh runs
 // joins it, as in the TUI, so refreshes land in the order they started
-// and the edit replay's generations hold. The refresh outlives ctx: the
-// requests that joined it still wait for it.
-func (s *Service) refresh(ctx context.Context, cfg config.Config) (board.Snapshot, map[string]error, time.Time) {
+// and the edit replay's generations hold. The refresh outlives ctx, up to
+// refreshTimeout, for the requests that joined it; a request whose ctx
+// ends stops waiting with ctx's error.
+func (s *Service) refresh(ctx context.Context, cfg config.Config) (*flight, error) {
 	s.mu.Lock()
-	if f := s.running; f != nil {
-		s.mu.Unlock()
-		<-f.done
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return f.snap, f.failed, s.updated
+	f := s.running
+	if f == nil {
+		s.load()
+		f = &flight{done: make(chan struct{})}
+		s.running = f
+		go s.run(ctx, cfg, f, s.replay.StartRefresh(), s.replay.Base())
 	}
-	s.load()
-	f := &flight{done: make(chan struct{})}
-	s.running = f
-	gen, base := s.replay.StartRefresh(), s.replay.Base()
 	s.mu.Unlock()
+	select {
+	case <-f.done:
+		return f, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
-	snap, failed := board.Refresh(context.WithoutCancel(ctx), s.app, cfg, base)
+// run is refresh f, generation gen of the replay, from base.
+func (s *Service) run(ctx context.Context, cfg config.Config, f *flight, gen int, base board.Snapshot) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+	defer cancel()
+	snap, failed := board.Refresh(ctx, s.app, cfg, base)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.replay.Refreshed(gen, snap)
-	_ = board.SaveCache(s.app.System, snap) // the cache only saves a wait
+	if err := board.SaveCache(s.app.System, snap); err != nil { // the cache only saves the next launch a wait
+		slog.Warn("save cache", "err", err)
+		f.saveErr = err
+	}
 	s.updated = s.app.Clock.Now()
-	f.snap, f.failed = s.replay.Snapshot(), failed
+	f.snap, f.failed, f.updated = s.replay.Snapshot(), failed, s.updated
 	s.running = nil
 	close(f.done)
-	return f.snap, f.failed, s.updated
 }
 
 // edit shows apply on project ref's board at once, as a local edit, and

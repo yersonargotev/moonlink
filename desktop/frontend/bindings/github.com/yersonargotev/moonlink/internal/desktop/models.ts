@@ -466,6 +466,13 @@ export interface Sidebar {
      * the config's refresh_minutes, as in the TUI.
      */
     "refreshMinutes"?: number;
+
+    /**
+     * SaveError is why the last refresh could not save the cache ("save
+     * cache: ...", as the TUI says it), "" when it did. The boards it read
+     * are still shown; only the next launch's wait is lost.
+     */
+    "saveError"?: string;
 }
 
 /**

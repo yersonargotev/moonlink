@@ -575,7 +575,7 @@ export default function App({ api }: { api: Api }) {
         <div className="titlebar">
           <RefreshState refreshing={refreshing} updatedAt={load.state === "loaded" ? (load.sidebar.updatedAt ?? "") : ""} />
         </div>
-        {load.state === "loaded" && <RefreshProblem error={refreshError} projects={projects} onRetry={refresh} />}
+        {load.state === "loaded" && <RefreshProblem error={refreshError ?? load.sidebar.saveError} projects={projects} onRetry={refresh} />}
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}
         {load.state === "failed" && (
           <div role="alert" className="problem">
