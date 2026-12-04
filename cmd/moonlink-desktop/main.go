@@ -11,15 +11,25 @@
 // after building the frontend; with the server tag too it runs headless,
 // serving the same app over HTTP on MOONLINK_DESKTOP_PORT (default 8080)
 // for a browser to drive.
+//
+// It logs to ~/Library/Logs/MoonLink (and stderr), remembers the window
+// frame in Application Support/MoonLink, and its Help menu copies the
+// `moonlink doctor` report. Nothing is sent anywhere: no telemetry, no
+// crash reporting.
 package main
 
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/yersonargotev/moonlink/desktop"
 	"github.com/yersonargotev/moonlink/internal/app"
@@ -49,10 +59,24 @@ func run() error {
 		return err
 	}
 	sys := system.NewOS(home, configDir, cacheDir)
+
+	logFile, err := idesktop.OpenLog(idesktop.LogDir(sys))
+	if err != nil {
+		return fmt.Errorf("open the log: %w", err)
+	}
+	defer logFile.Close()
+	logger := slog.New(slog.NewTextHandler(io.MultiWriter(logFile, os.Stderr), nil))
+	slog.SetDefault(logger)
+	slog.Info("starting", "version", app.Version)
+
 	if gh := idesktop.ResolveGH(context.Background(), sys); gh != "" {
 		sys.UseGH(gh)
+		slog.Info("gh resolved", "path", gh)
+	} else {
+		slog.Warn("gh not found")
 	}
 	a := &app.App{GitHub: github.New(), System: sys, Clock: system.Clock{}}
+	svc := idesktop.New(a)
 
 	port := 0 // Wails' default
 	if p := os.Getenv("MOONLINK_DESKTOP_PORT"); p != "" {
@@ -63,12 +87,18 @@ func run() error {
 	wails := application.New(application.Options{
 		Name:        "MoonLink",
 		Description: "GitHub Projects across your accounts",
-		Services:    []application.Service{application.NewService(idesktop.New(a))},
+		Services:    []application.Service{application.NewService(svc)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(desktop.Assets())},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Server:      application.ServerOptions{Port: port},
+		Logger:      logger,
+		PanicHandler: func(p *application.PanicDetails) {
+			slog.Error("panic", "err", p.Error, "stack", p.FullStackTrace)
+		},
 	})
-	wails.Window.NewWithOptions(application.WebviewWindowOptions{
+	wails.Menu.SetApplicationMenu(menu(wails, svc))
+
+	opts := application.WebviewWindowOptions{
 		Title:     "MoonLink",
 		Width:     1100,
 		Height:    720,
@@ -83,6 +113,61 @@ func run() error {
 			InvisibleTitleBarHeight: 52,
 		},
 		URL: "/",
-	})
+	}
+	if f, ok := idesktop.WindowFrame(sys); ok {
+		opts.Width, opts.Height = f.Width, f.Height
+		opts.InitialPosition, opts.X, opts.Y = application.WindowXY, f.X, f.Y
+	}
+	rememberFrame(sys, wails.Window.NewWithOptions(opts))
 	return wails.Run()
+}
+
+// menu is the standard macOS menu bar with Help → Copy Diagnostics.
+func menu(wails *application.App, svc *idesktop.Service) *application.Menu {
+	m := application.NewMenu()
+	m.AddRole(application.AppMenu)
+	m.AddRole(application.FileMenu)
+	m.AddRole(application.EditMenu)
+	m.AddRole(application.ViewMenu)
+	m.AddRole(application.WindowMenu)
+	help := m.AddSubmenu("Help")
+	help.Add("Copy Diagnostics").OnClick(func(*application.Context) {
+		if err := svc.CopyDiagnostics(context.Background()); err != nil {
+			slog.Error("copy diagnostics", "err", err)
+			wails.Dialog.Error().SetTitle("Could not copy diagnostics").SetMessage(err.Error()).Show()
+			return
+		}
+		slog.Info("diagnostics copied")
+		wails.Dialog.Info().SetTitle("Diagnostics copied").
+			SetMessage("The moonlink doctor report is on the clipboard. Paste it into your bug report; MoonLink sends nothing by itself.").Show()
+	})
+	return m
+}
+
+// rememberFrame saves w's frame shortly after it stops moving or
+// resizing, and when it closes, so the next launch opens it there.
+func rememberFrame(sys *system.OS, w *application.WebviewWindow) {
+	var mu sync.Mutex
+	var pending *time.Timer
+	save := func() {
+		x, y := w.RelativePosition()
+		width, height := w.Size()
+		if width <= 0 || height <= 0 {
+			return
+		}
+		if err := idesktop.SaveWindowFrame(sys, idesktop.Frame{X: x, Y: y, Width: width, Height: height}); err != nil {
+			slog.Warn("save the window frame", "err", err)
+		}
+	}
+	later := func(*application.WindowEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		if pending != nil {
+			pending.Stop()
+		}
+		pending = time.AfterFunc(300*time.Millisecond, save)
+	}
+	w.OnWindowEvent(events.Common.WindowDidMove, later)
+	w.OnWindowEvent(events.Common.WindowDidResize, later)
+	w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { save() })
 }
