@@ -9,6 +9,9 @@ interface Props {
   onShowAll(): void;
   /** When the list was read, for each issue's age. */
   now: Date;
+  /** The selected issue's ref, whose conversation the detail Pane shows. */
+  selected?: string;
+  onSelect(ref: string): void;
 }
 
 /**
@@ -17,7 +20,7 @@ interface Props {
  * progress, as in the TUI (internal/tui/tree.go). A root whose parent is
  * not in the list names it ("↳ #<n>").
  */
-export default function IssueList({ list, collapsed, onFold, onShowAll, now }: Props) {
+export default function IssueList({ list, collapsed, onFold, onShowAll, now, selected, onSelect }: Props) {
   const rows = list.rows ?? [];
   if (rows.length === 0) {
     if (!list.all && list.total > 0) {
@@ -47,9 +50,12 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now }: P
             aria-label={`#${row.number} ${row.title}`}
             aria-level={row.depth + 1}
             aria-expanded={row.children ? open : undefined}
-            aria-selected="false"
+            aria-selected={row.ref === selected}
             className={`issue state-${row.state}`}
             data-index={index}
+            onClick={(e) => {
+              if (!(e.target as Element).closest("button")) onSelect(row.ref);
+            }}
           >
             {row.children ? (
               <button
