@@ -52,7 +52,7 @@ function pulls(project: string, repo: string, all: boolean): PullList {
   const rows = project === "acme/12"
     ? [pull("acme/web#50", "Rotate session keys", { review: "requested" }), pull("acme/api#19", "Cache search results")]
     : [];
-  return { project, repo, all, shown: rows.length, total: rows.length, rows };
+  return { project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"] };
 }
 
 const app = () => fakeApi([sidebar], issues, undefined, undefined, pulls);
@@ -215,6 +215,11 @@ describe("Keyboard", () => {
     expect(await screen.findByRole("tab", { name: "PRs", selected: true })).toBeInTheDocument();
     expect(await screen.findByRole("option", { name: /Rotate session keys/, selected: true })).toBeInTheDocument();
     expect(api.Conversation).toHaveBeenLastCalledWith("acme/12", "acme/web#50");
+
+    // An action on the open pull request, as on an issue.
+    await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard("status todo{Enter}");
+    await waitFor(() => expect(api.SetStatus).toHaveBeenCalledWith("acme/12", "acme/web#50", "Todo"));
 
     // An action on the open issue.
     await user.keyboard("{Meta>}1{/Meta}");

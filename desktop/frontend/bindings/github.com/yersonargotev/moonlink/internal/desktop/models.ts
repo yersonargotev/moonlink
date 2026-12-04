@@ -331,6 +331,12 @@ export interface PullList {
     "shown": number;
     "total": number;
     "rows": PullRow[] | null;
+
+    /**
+     * Statuses are the project's Status options, in order; empty when it
+     * has no Status field. A related pull request has no Status to set.
+     */
+    "statuses": string[] | null;
 }
 
 /**

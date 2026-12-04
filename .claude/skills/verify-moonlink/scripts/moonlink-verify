@@ -64,6 +64,8 @@ Usage: moonlink-verify <command> [args]
   desktop frame                 print the native window's on-screen frame: x y width height (CGWindowList)
   desktop set-frame <x> <y> <w> <h>
                                 move and resize the native window with System Events (needs Accessibility)
+  desktop click <x> <y>         left-click the native window at x y points from its top-left corner (a CGEvent
+                                at the window's frame: needs Accessibility); half a Retina screenshot's pixels
   desktop menu <menu> <item>    click a menu item of the native window's menu bar (needs Accessibility)
   desktop key <key> [cmd|shift|ctrl|opt]...
                                 type one key into the native window, frontmost first: a character, or
@@ -726,6 +728,15 @@ cmd_desktop() {
       desktop_osa "tell window 1 to set {position, size} to {{$1, $2}, {$3, $4}}" >/dev/null
       printf 'set-frame %s\n' "$*" >>"$V_EVIDENCE/desktop-actions.log"
       ;;
+    click)
+      [[ $# -eq 2 ]] || die "usage: desktop click <x> <y>"
+      local pid frame
+      pid="$(tm display-message -p -t window '#{pane_pid}' 2>/dev/null)" || die "desktop window first"
+      frame="$(desktop_window_frame "$pid")" || die "no on-screen window of pid $pid"
+      set -- "$(( ${frame%% *} + $1 ))" "$(( $(echo "$frame" | cut -d' ' -f2) + $2 ))"
+      desktop_click "$1" "$2" || die "the click was not posted: grant Accessibility to this terminal, or ask the user"
+      printf 'click %s %s (screen)\n' "$1" "$2" >>"$V_EVIDENCE/desktop-actions.log"
+      ;;
     menu)
       [[ $# -eq 2 ]] || die "usage: desktop menu <menu> <item>"
       desktop_osa "click menu item \"$2\" of menu \"$1\" of menu bar item \"$1\" of menu bar 1" >/dev/null
@@ -800,7 +811,7 @@ cmd_desktop() {
           esac
       echo "desktop token $1"
       ;;
-    *) die "usage: desktop build|start [--finder]|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|menu|key|type|ax <label>|sheet|clipboard <label>|token expired|valid|stop" ;;
+    *) die "usage: desktop build|start [--finder]|open|pw <playwright-cli args>|window|screenshot <label>|state|log|frame|set-frame|click|menu|key|type|ax <label>|sheet|clipboard <label>|token expired|valid|stop" ;;
   esac
 }
 
@@ -863,6 +874,23 @@ for w in list where (w[kCGWindowOwnerPID as String] as? Int) == pid && (w[kCGWin
   let b = w[kCGWindowBounds as String] as! [String: Any]
   print("\(b["X"]!) \(b["Y"]!) \(b["Width"]!) \(b["Height"]!)")
 }
+SWIFT
+}
+
+# desktop_click posts a left click at x y screen points; it fails when this
+# terminal lacks Accessibility, which macOS needs to post events.
+desktop_click() {
+  X="$1" Y="$2" swift - <<'SWIFT' 2>/dev/null | grep -q '^posted$'
+import ApplicationServices
+import Foundation
+guard AXIsProcessTrusted() else { exit(1) }
+let env = ProcessInfo.processInfo.environment
+let p = CGPoint(x: Double(env["X"]!)!, y: Double(env["Y"]!)!)
+for t in [CGEventType.leftMouseDown, .leftMouseUp] {
+  CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+  usleep(50000)
+}
+print("posted")
 SWIFT
 }
 

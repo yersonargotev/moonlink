@@ -289,7 +289,7 @@ export default function App({ api }: { api: Api }) {
     return () => {
       stale = true;
     };
-  }, [api, currentRef, narrow, all, tab, refreshed]);
+  }, [api, currentRef, narrow, all, tab, refreshed, written]);
 
   // Today spans every pinned project; the narrowing applies to the current one.
   const todayShown = useRef(""); // the project, narrowing, and scope Today shows
@@ -482,14 +482,17 @@ export default function App({ api }: { api: Api }) {
   const opened = shownItem && shownItem.project === current?.ref ? shownItem.ref : undefined;
   const openItem = (ref: string) => current && setOpen((o) => ({ ...o, [tab]: { project: current.ref, ref } }));
   const list = issues.state === "loaded" ? issues.list : undefined;
-  const openRow = list?.rows?.find((r) => r.ref === opened);
+  const pullList = pulls.state === "loaded" ? pulls.list : undefined;
+  // The open item's row and the Status options it can take; a related pull request has none.
+  const openPull = tab === "prs" ? pullList?.rows?.find((r) => r.ref === opened) : undefined;
+  const openRow = tab === "prs" ? openPull : list?.rows?.find((r) => r.ref === opened);
+  const openStatuses = (tab === "prs" ? (openPull?.inProject ? pullList?.statuses : []) : list?.statuses) ?? [];
   // The Status shows at once; the list read after the write confirms or reverts it.
   const setStatus = (project: string, ref: string, status: string) => {
-    setIssues((i) =>
-      i.state === "loaded"
-        ? { ...i, list: { ...i.list, rows: (i.list.rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: "" } : r)) } }
-        : i,
-    );
+    const patch = <R extends { ref: string; status: string; statusGroup: string }>(rows: R[] | null) =>
+      (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: "" } : r));
+    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows) } } : i));
+    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows) } } : p));
     void write(() => api.SetStatus(project, ref, status));
   };
   const create = async (project: string, n: NewIssue) => {
@@ -517,10 +520,10 @@ export default function App({ api }: { api: Api }) {
     { id: "search", group: "Action", label: "Search the list", hint: "⌘F", run: () => setSearching(true) },
     { id: "scope", group: "Action", label: all ? "Scope: show only mine" : "Scope: show all", run: () => setAll(!all) },
     ...(current && list ? [{ id: "new", group: "Action", label: "New issue", run: () => { setTab("issues"); setCreating(true); } }] : []),
-    ...(current && opened && tab === "issues"
+    ...(current && opened
       ? [
           { id: "assign", group: "Action", label: `Assign me to ${opened}`, run: () => void write(() => api.Assign(current.ref, opened)) },
-          ...(list?.statuses ?? []).map((s) => ({
+          ...openStatuses.map((s) => ({
             id: `status ${s}`, group: "Action", label: `Set Status: ${s}`, hint: opened,
             run: () => setStatus(current.ref, opened, s),
           })),
@@ -777,11 +780,11 @@ export default function App({ api }: { api: Api }) {
             onCreate={(n) => create(current.ref, n)}
             onCancel={() => setCreating(false)}
           />
-        ) : current && opened && tab === "issues" ? (
+        ) : current && opened ? (
           <div className="item-detail">
             <ItemActions
               row={openRow}
-              statuses={list?.statuses ?? []}
+              statuses={openStatuses}
               onStatus={(status) => setStatus(current.ref, opened, status)}
               onAssign={() => void write(() => api.Assign(current.ref, opened))}
             />
@@ -796,8 +799,6 @@ export default function App({ api }: { api: Api }) {
               }}
             />
           </div>
-        ) : current && opened ? (
-          <Conversation key={opened} api={api} project={current.ref} item={opened} />
         ) : (
           <p className="muted placeholder">
             {tab === "prs" ? "Select a pull request to read its conversation." : "Select an issue to read its conversation."}

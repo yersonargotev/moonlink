@@ -26,6 +26,9 @@ type PullList struct {
 	Shown int       `json:"shown"`
 	Total int       `json:"total"`
 	Rows  []PullRow `json:"rows"`
+	// Statuses are the project's Status options, in order; empty when it
+	// has no Status field. A related pull request has no Status to set.
+	Statuses []string `json:"statuses"`
 }
 
 // PullRow is a pull request in the PRs tab.
@@ -71,7 +74,8 @@ func (s *Service) PullRequests(ctx context.Context, project, repo string, all bo
 	items := b.Select(q)
 	whole := q
 	whole.All = true
-	list := PullList{Project: project, Repo: repo, All: all, Shown: len(items), Total: len(b.Select(whole)), Rows: []PullRow{}}
+	list := PullList{Project: project, Repo: repo, All: all, Shown: len(items), Total: len(b.Select(whole)), Rows: []PullRow{},
+		Statuses: statuses(b)}
 	for _, it := range items {
 		row := PullRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: it.StateLabel(),
 			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...)}

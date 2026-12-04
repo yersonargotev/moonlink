@@ -34,7 +34,7 @@ export function fakeApi(
       hiddenLabel: "", reactions: "", review: "", reviewThreads: [] },
   }),
   pulls: (project: string, repo: string, all: boolean) => PullList = (project, repo, all) => ({
-    project, repo, all, shown: 0, total: 0, rows: [],
+    project, repo, all, shown: 0, total: 0, rows: [], statuses: [],
   }),
 ) {
   const sidebar = vi.fn<Api["Sidebar"]>();
