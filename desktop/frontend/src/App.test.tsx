@@ -27,9 +27,9 @@ describe("sidebar", () => {
     render(<App api={fakeApi({ onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
 
     const tree = await screen.findByRole("tree", { name: "Pinned projects" });
-    const acme = within(tree).getByRole("group", { name: "acme" });
+    const acme = within(tree).getByRole("treeitem", { name: "acme" });
     expect(within(acme).getByRole("treeitem", { name: /Roadmap/ })).toHaveTextContent("work");
-    const labs = within(tree).getByRole("group", { name: "alice-labs" });
+    const labs = within(tree).getByRole("treeitem", { name: "alice-labs" });
     expect(within(labs).getByRole("treeitem", { name: /Side project/ })).toHaveTextContent("personal");
   });
 

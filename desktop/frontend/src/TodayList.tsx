@@ -52,7 +52,7 @@ export default function TodayList({ list, searching, projects, onShowAll }: Prop
             <h2 id={id}>
               {g.title} ({groupRows.length})
             </h2>
-            <ul aria-labelledby={id} className="today-rows">
+            <ul role="list" aria-labelledby={id} className="today-rows">
               {groupRows.map((r) => (
                 <li
                   key={r.ref}

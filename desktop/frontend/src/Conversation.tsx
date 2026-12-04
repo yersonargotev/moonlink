@@ -62,7 +62,7 @@ export default function Conversation({ api, project, item }: Props) {
       {prs.length > 0 && (
         <section className="related">
           <h3 id="related-prs">Pull requests</h3>
-          <ul aria-labelledby="related-prs">
+          <ul role="list" aria-labelledby="related-prs">
             {prs.map((p) => (
               <li key={p.ref}>
                 <a href={p.url}>#{p.ref.split("#")[1]}</a> {p.title}

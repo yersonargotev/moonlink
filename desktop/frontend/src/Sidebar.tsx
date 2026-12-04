@@ -39,7 +39,10 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
   /**
    * The tree's keys (WAI-ARIA tree view, and j/k/h/l as in the TUI): ↓/↑
    * move, Home/End jump, → unfolds a project or enters it, ← folds it or
-   * goes out to the project, and enter or space selects.
+   * goes out to the project or owner, and enter or space selects a
+   * project or project repository. Owners are tree items that always
+   * stay unfolded (WebKit only exposes the tree as an outline to VoiceOver
+   * when every level is made of tree items).
    */
   const keyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -47,7 +50,7 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
     const at = items.findIndex((i) => i === document.activeElement);
     const item = items[at];
     if (!item) return;
-    const project = item.dataset.project!;
+    const project = item.dataset.project;
     const repo = item.dataset.repo;
     const fold = item.getAttribute("aria-expanded");
     const go = (i: number) => items[Math.max(0, Math.min(i, items.length - 1))]?.focus();
@@ -68,17 +71,18 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
         break;
       case "ArrowRight":
       case "l":
-        if (fold === "false") onFold(project, true);
+        if (fold === "false" && project) onFold(project, true);
         else if (fold === "true") go(at + 1);
         break;
       case "ArrowLeft":
       case "h":
         if (repo) items.find((i) => i.dataset.project === project && !i.dataset.repo)?.focus();
-        else if (fold === "true") onFold(project, false);
+        else if (fold === "true" && project) onFold(project, false);
+        else if (project) (item.parentElement?.closest<HTMLElement>("[data-owner]"))?.focus();
         break;
       case "Enter":
       case " ":
-        onSelect({ project, repo: repo ?? "" });
+        if (project) onSelect({ project, repo: repo ?? "" });
         break;
       default:
         return;
@@ -90,9 +94,9 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
     <>
       <ul role="tree" aria-label="Pinned projects" className="tree" onKeyDown={keyDown}>
         {owners.map((o) => (
-          <li key={o.owner} role="none" className="owner">
+          <li key={o.owner} role="treeitem" aria-label={o.owner} aria-expanded="true" aria-selected="false" tabIndex={-1} data-owner={o.owner} className="owner">
             <span className="owner-name" aria-hidden="true">{o.owner}</span>
-            <ul role="group" aria-label={o.owner}>
+            <ul role="group">
               {o.projects.map((p) => {
                 const repos = p.repos ?? [];
                 const folds = repos.length > 0;

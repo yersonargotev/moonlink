@@ -70,13 +70,14 @@ describe("Accessibility", () => {
     expect(screen.getByRole("complementary", { name: "Detail" })).toBeInTheDocument();
   });
 
-  it("makes the sidebar a tree of projects grouped by owner, one Tab stop, moved with the arrows", async () => {
+  it("makes the sidebar a tree of owners over their projects, one Tab stop, moved with the arrows", async () => {
     const user = userEvent.setup();
     const api = app();
     render(<App api={api} />);
     const tree = await screen.findByRole("tree", { name: "Pinned projects" });
 
-    const acme = within(tree).getByRole("group", { name: "acme" });
+    const acme = within(tree).getByRole("treeitem", { name: "acme" });
+    expect(acme).toHaveAttribute("aria-expanded", "true");
     expect(within(acme).getAllByRole("treeitem", { name: /^(Roadmap|Platform)$/ })).toHaveLength(2);
     const roadmapItem = within(tree).getByRole("treeitem", { name: "Roadmap" });
     await waitFor(() => expect(roadmapItem).toHaveAttribute("aria-expanded", "true"));
@@ -98,7 +99,13 @@ describe("Accessibility", () => {
     await user.keyboard("{Enter}");
     expect(sideItem).toHaveAttribute("aria-selected", "true");
     expect(api.Issues).toHaveBeenLastCalledWith("alice-labs/3", "", true);
-    await user.keyboard("{Home}{ArrowDown}{ArrowDown}{ArrowDown} ");
+    await user.keyboard("{ArrowLeft}"); // out to its owner
+    expect(within(tree).getByRole("treeitem", { name: "alice-labs" })).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(acme).toHaveFocus();
+    await user.keyboard("{Enter}"); // an owner is not selectable
+    expect(sideItem).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("jjjj "); // Roadmap, api, web, Platform
     expect(within(tree).getByRole("treeitem", { name: "Platform" })).toHaveAttribute("aria-selected", "true");
   });
 
