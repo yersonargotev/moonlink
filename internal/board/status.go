@@ -28,6 +28,37 @@ func (b Board) Item(ref string) (app.Item, error) {
 	return app.Item{}, fmt.Errorf("%s is not in project %s", ref, b.Ref())
 }
 
+// Content finds ref ("<owner>/<repo>#<number>") among b's items and then
+// its related pull requests: anything that can be assigned, commented on,
+// or copied.
+func (b Board) Content(ref string) (app.Item, error) {
+	it, err := b.Item(ref)
+	if err == nil {
+		return it, nil
+	}
+	if r, ok := b.Find(ref); ok {
+		return r, nil
+	}
+	return app.Item{}, err
+}
+
+// Find finds the item or related pull request with item reference ref, by
+// repository (case-insensitively) and number.
+func (b Board) Find(ref string) (app.Item, bool) {
+	repo, n, err := app.ParseItemRef(ref)
+	if err != nil {
+		return app.Item{}, false
+	}
+	for _, items := range [][]app.Item{b.Items, b.Related} {
+		for _, it := range items {
+			if it.Number == n && strings.EqualFold(it.Repo, repo) {
+				return it, true
+			}
+		}
+	}
+	return app.Item{}, false
+}
+
 // StatusOption finds the project's Status option called name
 // (case-insensitive).
 func (b Board) StatusOption(name string) (app.StatusOption, error) {

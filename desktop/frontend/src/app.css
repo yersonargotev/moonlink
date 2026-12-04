@@ -1043,3 +1043,44 @@ textarea:focus-visible {
   flex-basis: 100%;
   margin: 0 0 4px;
 }
+
+/* The copy menu drops from its button over the conversation. */
+.copy {
+  position: relative;
+}
+
+.copy-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 280px;
+  max-width: 420px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.copy-menu button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+}
+
+.copy-menu button:focus-visible,
+.copy-menu button:hover {
+  background: var(--ml-selected);
+}
+
+.copy-label {
+  font-weight: 600;
+}

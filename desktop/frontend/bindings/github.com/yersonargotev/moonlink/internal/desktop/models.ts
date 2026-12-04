@@ -24,6 +24,17 @@ export interface Conversation {
 }
 
 /**
+ * CopyTarget is a value about an item that the copy menu offers.
+ */
+export interface CopyTarget {
+    /**
+     * "URL", "Reference", "Repo", "Project", or "PR <item reference>"
+     */
+    "label": string;
+    "value": string;
+}
+
+/**
  * Created is a created issue.
  */
 export interface Created {

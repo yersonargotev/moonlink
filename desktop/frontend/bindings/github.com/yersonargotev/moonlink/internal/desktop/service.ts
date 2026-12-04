@@ -42,6 +42,13 @@ export function Conversation(project: string, ref: string): $CancellablePromise<
 }
 
 /**
+ * Copy puts value on the clipboard and returns the outcome to report.
+ */
+export function Copy(value: string): $CancellablePromise<string> {
+    return $Call.ByID(155587103, value);
+}
+
+/**
  * CopyDiagnostics puts the `moonlink doctor` report on the clipboard, for
  * Help → Copy Diagnostics, so the user can attach it to a bug report.
  * Nothing leaves the machine. Without a config it copies the error
@@ -49,6 +56,15 @@ export function Conversation(project: string, ref: string): $CancellablePromise<
  */
 export function CopyDiagnostics(): $CancellablePromise<void> {
     return $Call.ByID(3548054677);
+}
+
+/**
+ * CopyTargets is the copy menu of item ref of pinned project project, as
+ * the TUI's (y): its URL, item reference, repository, project, and up to
+ * nine linked pull requests, leaving out the values it does not have.
+ */
+export function CopyTargets(project: string, ref: string): $CancellablePromise<$models.CopyTarget[] | null> {
+    return $Call.ByID(2257511683, project, ref);
 }
 
 /**

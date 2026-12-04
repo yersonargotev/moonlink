@@ -8,6 +8,7 @@ export {
 
 export type {
     Conversation,
+    CopyTarget,
     Created,
     IssueList,
     IssueRow,

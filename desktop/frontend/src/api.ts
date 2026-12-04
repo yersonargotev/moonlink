@@ -6,6 +6,7 @@ import { Browser, Events } from "@wailsio/runtime";
 import { Service } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 import type {
   Conversation,
+  CopyTarget,
   Created,
   IssueList,
   LinkRepo,
@@ -18,6 +19,7 @@ import type {
 
 export type {
   Conversation,
+  CopyTarget,
   Created,
   IssueList,
   IssueRow,
@@ -67,6 +69,10 @@ export interface Api {
   Repositories(project: string): Promise<LinkRepo[] | null>;
   /** Links repo to the project as its owning profile, or unlinks it; resolves the outcome to report. */
   Link(project: string, repo: string, link: boolean): Promise<string>;
+  /** The copy menu of item ref, as the TUI's y: its URL, reference, repo, project, and linked pull requests. */
+  CopyTargets(project: string, ref: string): Promise<CopyTarget[] | null>;
+  /** Puts value on the clipboard; resolves the outcome to report. */
+  Copy(value: string): Promise<string>;
   /** Calls listener on View → Refresh (⌘R) in the app's menu; returns the unsubscribe. */
   onRefresh(listener: () => void): () => void;
   /** Calls listener with the Tab ("issues", "prs", "today") of View → Issues, PRs, Today (⌘1–⌘3); returns the unsubscribe. */

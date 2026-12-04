@@ -108,6 +108,8 @@ export default function App({ api }: { api: Api }) {
   const [paletteItems, setPaletteItems] = useState<Command[]>([]);
   // The link picker (the TUI's L), open over the current project.
   const [linking, setLinking] = useState(false);
+  // The item whose copy menu (the TUI's y) is open: it closes when another item opens.
+  const [copying, setCopying] = useState<string>();
   const inFlight = useRef(false);
   const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
 
@@ -428,6 +430,10 @@ export default function App({ api }: { api: Api }) {
         if (!current) return;
         setLinking(true);
         break;
+      case "y":
+        if (!opened) return;
+        setCopying(opened);
+        break;
       case "Enter":
         if (!row || tab === "today") return;
         detailPane.current?.focus();
@@ -538,6 +544,7 @@ export default function App({ api }: { api: Api }) {
             id: `status ${s}`, group: "Action", label: `Set Status: ${s}`, hint: opened,
             run: () => setStatus(current.ref, opened, s),
           })),
+          { id: "copy", group: "Action", label: `Copy ${opened}…`, hint: "y", run: () => setCopying(opened) },
           { id: "comment", group: "Action", label: `Comment on ${opened}`,
             run: () => detailPane.current?.querySelector<HTMLElement>("textarea")?.focus() },
         ]
@@ -799,10 +806,15 @@ export default function App({ api }: { api: Api }) {
         ) : current && opened ? (
           <div className="item-detail">
             <ItemActions
+              key={opened}
               row={openRow}
               statuses={openStatuses}
               onStatus={(status) => setStatus(current.ref, opened, status)}
               onAssign={() => void write(() => api.Assign(current.ref, opened))}
+              copying={copying === opened}
+              onCopying={(o) => setCopying(o ? opened : undefined)}
+              copyTargets={() => api.CopyTargets(current.ref, opened)}
+              onCopy={(value) => void write(() => api.Copy(value))}
             />
             <Conversation key={`${opened}:${commented}`} api={api} project={current.ref} item={opened} />
             <Composer

@@ -10,8 +10,8 @@ import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from 
  * resolves conversation(project, ref), by default an empty one;
  * PullRequests resolves pulls(project, repo, all), by default an empty
  * list; OpenURL does nothing; the writes succeed with the outcome the
- * service reports (CreateIssue makes <repo>#100); Repositories resolves
- * none. Each method records its
+ * service reports (CreateIssue makes <repo>#100); Repositories and CopyTargets
+ * resolve none; Copy reports the value copied. Each method records its
  * calls (vi.fn). menuRefresh() acts
  * as View → Refresh in the app's menu, and menuTab(tab) as View → Issues,
  * PRs, or Today.
@@ -61,6 +61,8 @@ export function fakeApi(
     }),
     Repositories: vi.fn<Api["Repositories"]>(async () => []),
     Link: vi.fn<Api["Link"]>(async (project, repo, link) => (link ? `Linked ${repo} to ${project}` : `Unlinked ${repo} from ${project}`)),
+    CopyTargets: vi.fn<Api["CopyTargets"]>(async () => []),
+    Copy: vi.fn<Api["Copy"]>(async (value) => `Copied ${value}`),
     onRefresh: vi.fn<Api["onRefresh"]>((listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
