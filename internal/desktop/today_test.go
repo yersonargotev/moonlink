@@ -139,11 +139,11 @@ func TestTodayGroupsMyItemsAcrossPinnedProjectsAsTheTUIDoes(t *testing.T) {
 	}
 	wantRows := []desktop.TodayRow{
 		{Ref: "alice/notes#7", Kind: "issue", Repo: "alice/notes", Number: 7, Title: "Read DDIA", URL: "https://github.com/alice/notes/issues/7",
-			State: "open", Project: "alice/4", Marker: "Cooking"},
+			State: "open", Project: "alice/4", Marker: "Cooking", Status: "Cooking", Assignees: []string{"alice"}},
 		{Ref: "acme/api#5", Kind: "issue", Repo: "acme/api", Number: 5, Title: "Rate limit search", URL: "https://github.com/acme/api/issues/5",
-			State: "open", Project: "acme/12", Marker: "Todo", Parent: "acme/api#1"},
+			State: "open", Project: "acme/12", Marker: "Todo", Parent: "acme/api#1", Status: "Todo", Assignees: []string{"alice"}},
 		{Ref: "acme/api#19", Kind: "pull_request", Repo: "acme/api", Number: 19, Title: "Cache search results", URL: "https://github.com/acme/api/pull/19",
-			State: "merged", Project: "acme/12", Marker: "merged"},
+			State: "merged", Project: "acme/12", Marker: "merged", Status: "Done", Assignees: []string{}},
 	}
 	for _, w := range wantRows {
 		if !reflect.DeepEqual(rows[w.Ref], w) {

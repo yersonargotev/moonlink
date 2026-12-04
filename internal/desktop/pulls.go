@@ -46,8 +46,9 @@ type PullRow struct {
 	StatusGroup string `json:"statusGroup"`
 	// InProject is false on a related pull request: one that is not an item
 	// of the project, so it has no project Status.
-	InProject bool   `json:"inProject"`
-	UpdatedAt string `json:"updatedAt"` // RFC 3339, "" when unknown
+	InProject bool     `json:"inProject"`
+	Assignees []string `json:"assignees"` // what the list search matches, with the reference, title, and Status
+	UpdatedAt string   `json:"updatedAt"` // RFC 3339, "" when unknown
 }
 
 // PullRequests is the PRs tab of pinned project project ("<owner>/<number>")
@@ -73,7 +74,7 @@ func (s *Service) PullRequests(ctx context.Context, project, repo string, all bo
 	list := PullList{Project: project, Repo: repo, All: all, Shown: len(items), Total: len(b.Select(whole)), Rows: []PullRow{}}
 	for _, it := range items {
 		row := PullRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: it.StateLabel(),
-			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject()}
+			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...)}
 		if it.Status != "" {
 			row.StatusGroup = string(today.GroupOf(cfg, b.Ref(), it.Status))
 		}

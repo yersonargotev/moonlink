@@ -372,6 +372,11 @@ export interface PullRow {
     "inProject": boolean;
 
     /**
+     * what the list search matches, with the reference, title, and Status
+     */
+    "assignees": string[] | null;
+
+    /**
      * RFC 3339, "" when unknown
      */
     "updatedAt": string;
@@ -562,6 +567,13 @@ export interface TodayRow {
      * the parent issue's reference, "" when none
      */
     "parent": string;
+
+    /**
+     * Status and Assignees are what the list search matches, with the
+     * reference and title (as the TUI's filter does).
+     */
+    "status": string;
+    "assignees": string[] | null;
 }
 
 /**
