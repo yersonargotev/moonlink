@@ -60,7 +60,8 @@ pre {
 }
 
 .detail {
-  flex: 1.2;
+  flex: 1;
+  min-width: 360px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -70,8 +71,34 @@ pre {
   overflow-y: auto;
 }
 
+/* The list shares the window with the detail Pane: like the TUI's
+   responsive layout, it drops its repository column, then its assignees,
+   rather than squeezing the titles. */
 .list {
-  min-width: 380px;
+  min-width: 360px;
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .issue .repo-col {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue .assignees {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 96px 2.5em;
+  }
 }
 
 .list h1 {
@@ -419,24 +446,24 @@ button:focus-visible,
   padding: 2px 0;
 }
 
-.state {
+.pr-state {
   margin-left: 6px;
   font-size: 11px;
 }
 
-.state-open {
+.pr-state.open {
   color: var(--ml-state-open);
 }
 
-.state-draft {
+.pr-state.draft {
   color: var(--ml-state-draft);
 }
 
-.state-merged {
+.pr-state.merged {
   color: var(--ml-state-merged);
 }
 
-.state-closed {
+.pr-state.closed {
   color: var(--ml-state-closed);
 }
 
@@ -467,7 +494,20 @@ button:focus-visible,
 
 .entry > .markdown-body,
 .entry > p {
-  padding: 0 12px;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.entry > .reactions {
+  padding-top: 0;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
 }
 
 .reactions {

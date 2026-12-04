@@ -64,7 +64,7 @@ export default function Conversation({ api, project, item }: Props) {
             {prs.map((p) => (
               <li key={p.ref}>
                 <a href={p.url}>#{p.ref.split("#")[1]}</a> {p.title}
-                {p.state && <span className={`state state-${p.state}`}>{p.state}</span>}
+                {p.state && <span className={`pr-state ${p.state}`}> {p.state}</span>}
                 {p.ref.split("#")[0] !== c.ref.split("#")[0] && <span className="muted"> {p.ref.split("#")[0]}</span>}
               </li>
             ))}
