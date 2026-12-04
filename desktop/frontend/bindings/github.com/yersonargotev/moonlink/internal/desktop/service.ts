@@ -16,6 +16,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Issues is the Issues tab of pinned project project ("<owner>/<number>")
+ * in the scope (all, or only the profile user's issues), narrowed to
+ * project repository repo unless it is "". It reads the last refreshed
+ * snapshot (see Sidebar) and makes no GitHub call.
+ */
+export function Issues(project: string, repo: string, all: boolean): $CancellablePromise<$models.IssueList> {
+    return $Call.ByID(2292522358, project, repo, all);
+}
+
+/**
  * Sidebar reads every pinned project, each as the profile that owns it,
  * unless MoonLink cannot work yet.
  */
