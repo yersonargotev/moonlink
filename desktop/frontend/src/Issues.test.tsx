@@ -37,7 +37,8 @@ function roadmapIssues(project: string, repo: string, all: boolean): IssueList {
     row("acme/api#5", { title: "Rate limit search", status: "Todo", statusGroup: "up_next", assignees: ["bob"] }),
     row("acme/web#30", { title: "Dark mode", parent: "acme/design#1" }),
   ].filter((r) => !repo || r.repo === repo);
-  return { project, repo, all, shown: all ? rows.length : 2, total: rows.length, rows: all ? rows : rows.slice(0, 2) };
+  return { project, repo, all, shown: all ? rows.length : 2, total: rows.length, rows: all ? rows : rows.slice(0, 2),
+    statuses: [], repositories: [] };
 }
 
 describe("Issues tab", () => {
@@ -134,7 +135,7 @@ describe("Issues tab", () => {
   it("says when the mine scope hides every issue, and shows them all on request", async () => {
     const user = userEvent.setup();
     const api = fakeApi([sidebar(false)], (project, repo, all) =>
-      all ? roadmapIssues(project, repo, all) : { project, repo, all, shown: 0, total: 5, rows: [] });
+      all ? roadmapIssues(project, repo, all) : { project, repo, all, shown: 0, total: 5, rows: [], statuses: [], repositories: [] });
     render(<App api={api} />);
 
     expect(await screen.findByText("None of the 5 issues are yours.")).toBeInTheDocument();
