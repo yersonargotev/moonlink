@@ -63,6 +63,8 @@ export interface Api {
   CreateIssue(project: string, n: NewIssue): Promise<Created>;
   /** Calls listener on View → Refresh (⌘R) in the app's menu; returns the unsubscribe. */
   onRefresh(listener: () => void): () => void;
+  /** Calls listener with the Tab ("issues", "prs", "today") of View → Issues, PRs, Today (⌘1–⌘3); returns the unsubscribe. */
+  onTab(listener: (tab: string) => void): () => void;
 }
 
 /** The real bindings, the browser, and the menu's refresh event; tsc checks they still match Api. */
@@ -70,4 +72,5 @@ export const api: Api = {
   ...Service,
   OpenURL: (url) => Browser.OpenURL(url),
   onRefresh: (listener) => Events.On("refresh", () => listener()),
+  onTab: (listener) => Events.On("tab", (e) => listener(String(Array.isArray(e.data) ? e.data[0] : e.data))),
 };

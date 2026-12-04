@@ -42,6 +42,9 @@ type Today =
 
 type Tab = "issues" | "prs" | "today";
 
+/** The Tab each of ⌘1, ⌘2, and ⌘3 shows, as 1, 2, and 3 do in the TUI. */
+const tabs: Record<string, Tab> = { "1": "issues", "2": "prs", "3": "today" };
+
 const none: ReadonlySet<string> = new Set();
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -156,6 +159,30 @@ export default function App({ api }: { api: Api }) {
   const tab: Tab = ui.tab === "today" || ui.tab === "prs" ? ui.tab : "issues";
   const setTab = (t: Tab) => {
     if (t !== tab) remember({ ...ui, tab: t });
+  };
+
+  // The window's keys and the View menu's Tabs, handled with this render's state.
+  const keys = useRef<{ down(e: KeyboardEvent): void; tab(t: string): void }>(null);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => keys.current?.down(e);
+    window.addEventListener("keydown", down);
+    const off = api.onTab((t) => keys.current?.tab(t));
+    return () => {
+      window.removeEventListener("keydown", down);
+      off();
+    };
+  }, [api]);
+  keys.current = {
+    down(e) {
+      const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+      if (command && tabs[e.key]) {
+        e.preventDefault();
+        setTab(tabs[e.key]);
+      }
+    },
+    tab(t) {
+      if (t === "issues" || t === "prs" || t === "today") setTab(t);
+    },
   };
 
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];

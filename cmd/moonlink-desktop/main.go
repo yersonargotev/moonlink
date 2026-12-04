@@ -133,9 +133,14 @@ func run() error {
 // frontend, which refreshes as it does on its own ⌘R.
 const refreshEvent = "refresh"
 
+// tabEvent is the event the View menu's Tab items (⌘1, ⌘2, ⌘3) send the
+// frontend, with the Tab to show: "issues", "prs", or "today".
+const tabEvent = "tab"
+
 // menu is the standard macOS menu bar with View → Refresh on ⌘R, which
-// the default View menu's Reload would take to reload the page, and
-// Help → Copy Diagnostics. Its confirmations are sheets on win.
+// the default View menu's Reload would take to reload the page, the Tabs
+// on ⌘1, ⌘2, and ⌘3, and Help → Copy Diagnostics. Its confirmations are
+// sheets on win.
 func menu(wails *application.App, win *application.WebviewWindow, svc *idesktop.Service) *application.Menu {
 	m := application.NewMenu()
 	m.AddRole(application.AppMenu)
@@ -145,6 +150,12 @@ func menu(wails *application.App, win *application.WebviewWindow, svc *idesktop.
 	view.Add("Refresh").SetAccelerator("CmdOrCtrl+r").OnClick(func(*application.Context) {
 		wails.Event.Emit(refreshEvent)
 	})
+	view.AddSeparator()
+	for i, t := range []struct{ label, tab string }{{"Issues", "issues"}, {"PRs", "prs"}, {"Today", "today"}} {
+		view.Add(t.label).SetAccelerator(fmt.Sprintf("CmdOrCtrl+%d", i+1)).OnClick(func(*application.Context) {
+			wails.Event.Emit(tabEvent, t.tab)
+		})
+	}
 	view.AddSeparator()
 	view.AddRole(application.ToggleFullscreen)
 	m.AddRole(application.WindowMenu)
