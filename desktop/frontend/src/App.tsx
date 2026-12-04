@@ -14,6 +14,7 @@ import RefreshState, { RefreshProblem } from "./RefreshState";
 import IssueList from "./IssueList";
 import NewIssueForm from "./NewIssueForm";
 import { openLinksOutside } from "./links";
+import { searchIssues, searchPulls, searchToday } from "./search";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
 import PullList from "./PullList";
@@ -96,6 +97,10 @@ export default function App({ api }: { api: Api }) {
   const [refreshError, setRefreshError] = useState<string>();
   // Bumped by every refresh that lands, so the list reads the new board.
   const [refreshed, setRefreshed] = useState(0);
+  // The list search (⌘F), shared by the Tabs as the TUI's filter is; open while its field shows.
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const scoped = useRef(false); // the scope came from the config once; the user's choice holds after
 
@@ -186,6 +191,12 @@ export default function App({ api }: { api: Api }) {
       if (command && tabs[e.key]) {
         e.preventDefault();
         setTab(tabs[e.key]);
+        return;
+      }
+      if (command && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSearching(true);
+        searchField.current?.focus();
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return;
@@ -359,6 +370,31 @@ export default function App({ api }: { api: Api }) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={refresh} />;
   }
 
+  // What the search leaves of each list; the tags count the matches, as the TUI's do.
+  const issuesShown = issues.state === "loaded" && query.trim()
+    ? (() => {
+        const rows = searchIssues(issues.list.rows ?? [], query);
+        return { ...issues.list, rows, shown: rows.filter((r) => !r.context).length };
+      })()
+    : issues.state === "loaded" ? issues.list : undefined;
+  const pullsShownList = pulls.state === "loaded" && query.trim()
+    ? (() => {
+        const rows = searchPulls(pulls.list.rows ?? [], query);
+        return { ...pulls.list, rows, shown: rows.length };
+      })()
+    : pulls.state === "loaded" ? pulls.list : undefined;
+  const todayShownList = today.state === "loaded" && query.trim()
+    ? (() => {
+        const groups = searchToday(today.list.groups ?? [], query);
+        return { ...today.list, groups, shown: groups.reduce((n, g) => n + g.rows.length, 0) };
+      })()
+    : today.state === "loaded" ? today.list : undefined;
+  const closeSearch = () => {
+    setQuery("");
+    setSearching(false);
+    setTimeout(focusRow); // once the whole list is back
+  };
+
   const shownItem = tab === "today" ? undefined : open[tab];
   const opened = shownItem && shownItem.project === current?.ref ? shownItem.ref : undefined;
   const openItem = (ref: string) => current && setOpen((o) => ({ ...o, [tab]: { project: current.ref, ref } }));
@@ -445,14 +481,14 @@ export default function App({ api }: { api: Api }) {
                   {narrow && <span className="narrowing"> › {narrow}</span>}
                 </h1>
               )}
-              {tab === "prs" && pulls.state === "loaded" && (
+              {tab === "prs" && pullsShownList && (
                 <span className="tag muted">
-                  {pulls.list.all ? "all" : "mine"} {pulls.list.shown}/{pulls.list.total}
+                  {pullsShownList.all ? "all" : "mine"} {pullsShownList.shown}/{pullsShownList.total}
                 </span>
               )}
-              {tab === "issues" && issues.state === "loaded" && (
+              {tab === "issues" && issuesShown && (
                 <span className="tag muted">
-                  {issues.list.all ? "all" : "mine"} {issues.list.shown}/{issues.list.total}
+                  {issuesShown.all ? "all" : "mine"} {issuesShown.shown}/{issuesShown.total}
                 </span>
               )}
               {tab === "issues" && list && (
@@ -460,9 +496,9 @@ export default function App({ api }: { api: Api }) {
                   New issue
                 </button>
               )}
-              {tab === "today" && today.state === "loaded" && (
+              {tab === "today" && todayShownList && (
                 <span className="tag muted">
-                  {today.list.all ? "all" : "mine"} {today.list.shown}/{today.list.total}
+                  {todayShownList.all ? "all" : "mine"} {todayShownList.shown}/{todayShownList.total}
                 </span>
               )}
             </header>
@@ -503,6 +539,30 @@ export default function App({ api }: { api: Api }) {
                 Today
               </button>
             </div>
+            {(searching || query) && (
+              <input
+                ref={searchField}
+                type="search"
+                className="search"
+                aria-label="Search"
+                placeholder="Search: number, title, Status, assignee"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setSearching(true)}
+                onBlur={() => setSearching(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    setSearching(false);
+                    focusRow();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    closeSearch();
+                  }
+                }}
+              />
+            )}
             {tab === "today" && (
               <section role="tabpanel" id="panel-today" aria-labelledby="tab-today" className="tabpanel">
                 {today.state === "loading" && <p className="muted" aria-live="polite">Loading today's items…</p>}
@@ -511,8 +571,8 @@ export default function App({ api }: { api: Api }) {
                     <p>MoonLink could not load today's items: {today.error}</p>
                   </div>
                 )}
-                {today.state === "loaded" && (
-                  <TodayList list={today.list} projects={projects} onShowAll={() => setAll(true)} />
+                {todayShownList && (
+                  <TodayList list={todayShownList} projects={projects} onShowAll={() => setAll(true)} searching={!!query.trim()} />
                 )}
               </section>
             )}
@@ -524,9 +584,10 @@ export default function App({ api }: { api: Api }) {
                     <p>MoonLink could not load the pull requests: {pulls.error}</p>
                   </div>
                 )}
-                {pulls.state === "loaded" && (
+                {pulls.state === "loaded" && pullsShownList && (
                   <PullList
-                    list={pulls.list}
+                    list={pullsShownList}
+                    searching={!!query.trim()}
                     now={pulls.at}
                     onShowAll={() => setAll(true)}
                     selected={opened}
@@ -543,11 +604,12 @@ export default function App({ api }: { api: Api }) {
                     <p>MoonLink could not load the issues: {issues.error}</p>
                   </div>
                 )}
-                {issues.state === "loaded" && (
+                {issues.state === "loaded" && issuesShown && (
                   <IssueList
-                    list={issues.list}
+                    list={issuesShown}
+                    searching={!!query.trim()}
                     now={issues.at}
-                    collapsed={collapsed.get(current.ref) ?? none}
+                    collapsed={query.trim() ? none : (collapsed.get(current.ref) ?? none)}
                     onFold={foldIssue}
                     onShowAll={() => setAll(true)}
                     selected={opened}

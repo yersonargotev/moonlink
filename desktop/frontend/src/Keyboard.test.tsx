@@ -122,4 +122,41 @@ describe("Keyboard", () => {
     expect(screen.getByRole("treeitem", { name: /Dark mode/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("jk");
   });
+
+  it("searches the list with ⌘F as the TUI's filter does: key, title, Status, and assignees, with ancestors for context", async () => {
+    const user = userEvent.setup();
+    render(<App api={app()} />);
+    const list = await screen.findByRole("tree", { name: "Issues" });
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+    await user.keyboard("{Meta>}f{/Meta}");
+    const search = screen.getByRole("searchbox", { name: "Search" });
+    expect(search).toHaveFocus();
+
+    await user.keyboard("carol");
+    const names = () => within(list).queryAllByRole("treeitem").map((r) => r.getAttribute("aria-label"));
+    expect(names()).toEqual(["#18 Login revamp", "#19 Login form"]); // #18 only as context
+    expect(screen.getByText("all 1/4")).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.keyboard("todo");
+    expect(names()).toEqual(["#5 Rate limit search"]);
+    await user.clear(search);
+    await user.keyboard("acme/web#3");
+    expect(names()).toEqual(["#30 Dark mode"]);
+
+    await user.keyboard("{Enter}");
+    expect(within(list).getByRole("treeitem", { name: /Dark mode/ })).toHaveFocus();
+
+    await user.keyboard("{Meta>}2{/Meta}"); // the search holds across Tabs, as in the TUI
+    expect(await screen.findByText("No pull requests")).toBeInTheDocument();
+    await user.click(screen.getByRole("searchbox", { name: "Search" }));
+    await user.clear(screen.getByRole("searchbox", { name: "Search" }));
+    await user.keyboard("rotate");
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["#50 Rotate session keys"]);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
 });

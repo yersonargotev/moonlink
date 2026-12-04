@@ -2,6 +2,8 @@ import type { PinnedProject, TodayList as TodayListData } from "./api";
 
 interface Props {
   list: TodayListData;
+  /** The search is in use: an empty Today has nothing matching. */
+  searching?: boolean;
   /** The pinned projects; those that failed to load show their error. */
   projects: PinnedProject[];
   /** Switch the scope to the whole projects. */
@@ -14,7 +16,7 @@ interface Props {
  * and marker, as in the TUI (internal/tui/today.go). The project column is
  * left out when every row shares it.
  */
-export default function TodayList({ list, projects, onShowAll }: Props) {
+export default function TodayList({ list, searching, projects, onShowAll }: Props) {
   const groups = list.groups ?? [];
   const rows = groups.flatMap((g) => g.rows ?? []);
   const severalProjects = rows.some((r) => r.project !== rows[0].project);
@@ -29,7 +31,7 @@ export default function TodayList({ list, projects, onShowAll }: Props) {
         ))}
       {list.notice && <p className="muted">{list.notice}</p>}
       {rows.length === 0 &&
-        (!list.all && list.total > 0 ? (
+        (!list.all && !searching && list.total > 0 ? (
           <div className="empty">
             <p className="muted">
               {list.total === 1 ? "The only item is not yours." : `None of the ${list.total} items are yours.`}

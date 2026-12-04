@@ -3,6 +3,8 @@ import { age } from "./IssueList";
 
 interface Props {
   list: PullListData;
+  /** The search is in use: an empty list has nothing matching. */
+  searching?: boolean;
   /** Switch the scope to the whole project. */
   onShowAll(): void;
   /** When the list was read, for each pull request's age. */
@@ -19,10 +21,10 @@ interface Props {
  * TUI (internal/tui/items.go). The repository column is left out when every
  * row shares it.
  */
-export default function PullList({ list, onShowAll, now, selected, onSelect }: Props) {
+export default function PullList({ list, searching, onShowAll, now, selected, onSelect }: Props) {
   const rows = list.rows ?? [];
   if (rows.length === 0) {
-    if (!list.all && list.total > 0) {
+    if (!list.all && !searching && list.total > 0) {
       return (
         <div className="empty">
           <p className="muted">
