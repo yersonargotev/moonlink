@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Api, Conversation as ConversationData, Message } from "./api";
+import type { Api, Conversation as ConversationData, Message, ReviewThread as ReviewThreadData } from "./api";
 import { age } from "./IssueList";
 import { sanitize } from "./sanitize";
 
@@ -20,7 +20,9 @@ interface Props {
  * The detail Pane's conversation: the item's title, its related pull
  * requests, then its description and entries in order, each rendered from
  * GitHub's HTML after sanitizing it. A hidden message is folded to one
- * line, as in the TUI, and expands on demand. Links open in the default
+ * line, as in the TUI, and expands on demand. A review shows its verdict
+ * and the review threads it opened, each folded over its diff hunk and
+ * comments; resolved and outdated ones start folded. Links open in the default
  * browser through the window's click handler (links.ts).
  */
 export default function Conversation({ api, project, item }: Props) {
@@ -81,7 +83,10 @@ export default function Conversation({ api, project, item }: Props) {
   );
 }
 
-/** One message: its header, then its body and reactions, or folded to its hidden line. */
+/**
+ * One message: its header (with a review's verdict), then its body,
+ * reactions, and a review's review threads, or folded to its hidden line.
+ */
 function Entry({ message: m, now, description = false }: { message: Message; now: Date; description?: boolean }) {
   const [open, setOpen] = useState(false);
   const shown = !m.hidden || open;
@@ -97,6 +102,12 @@ function Entry({ message: m, now, description = false }: { message: Message; now
       ) : (
         <div className="entry-head">
           <span className="author">{m.author}</span>
+          {m.review && (
+            <>
+              <span className="muted"> · </span>
+              <span className={`verdict verdict-${m.review.replace(" ", "-")}`}>{m.review}</span>
+            </>
+          )}
           {details.length > 0 && <span className="muted"> · {details.join(" · ")}</span>}
         </div>
       )}
@@ -107,6 +118,57 @@ function Entry({ message: m, now, description = false }: { message: Message; now
           description && <p className="muted">No description provided.</p>
         ))}
       {shown && m.reactions && <p className="reactions muted">{m.reactions}</p>}
+      {shown && (m.reviewThreads ?? []).map((t) => <ReviewThread key={t.id} thread={t} now={now} />)}
     </article>
   );
+}
+
+/**
+ * A review thread, as in the TUI: a fold header (anchor, resolved,
+ * outdated, and while folded how many comments it holds) over the end of
+ * its diff hunk and its comments.
+ */
+function ReviewThread({ thread: t, now }: { thread: ReviewThreadData; now: Date }) {
+  const [open, setOpen] = useState(!t.folded);
+  const comments = t.comments ?? [];
+  const tail = [
+    t.resolved ? "resolved" : "",
+    t.outdated ? "outdated" : "",
+    open ? "" : comments.length === 1 ? "1 comment" : `${comments.length} comments`,
+  ].filter(Boolean);
+  const diff = t.diff ?? [];
+  return (
+    <section className="review-thread">
+      <button type="button" className="fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="muted">{open ? "▾ " : "▸ "}</span>
+        <span className="anchor">{t.anchor}</span>
+        {tail.length > 0 && <span className="muted"> · {tail.join(" · ")}</span>}
+      </button>
+      {open && (
+        <>
+          {diff.length > 0 && (
+            <pre role="region" aria-label={`Diff of ${t.anchor}`} className="diff">
+              {diff.map((l, i) => (
+                <span key={i} className={diffClass(l)}>
+                  {l}
+                  {"\n"}
+                </span>
+              ))}
+            </pre>
+          )}
+          {comments.map((c, i) => (
+            <Entry key={c.id || i} message={c} now={now} />
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The color class of a diff line, by its first character, as the TUI colors it. */
+function diffClass(line: string): string {
+  if (line.startsWith("@@")) return "diff-hunk";
+  if (line.startsWith("+")) return "diff-added";
+  if (line.startsWith("-")) return "diff-deleted";
+  return "diff-context";
 }

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Api, Conversation, IssueList, Sidebar, TodayList } from "./api";
+import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from "./api";
 
 /**
  * A typed fake of the generated bindings: Sidebar resolves the sidebars
@@ -7,7 +7,8 @@ import type { Api, Conversation, IssueList, Sidebar, TodayList } from "./api";
  * by default an empty list; Today resolves today(project, repo, all), by
  * default three empty groups; UIState resolves an empty remembered state, as
  * on a first launch; Conversation resolves conversation(project, ref), by
- * default an empty one; OpenURL does nothing. Each method records its calls
+ * default an empty one; PullRequests resolves pulls(project, repo, all), by
+ * default an empty list; OpenURL does nothing. Each method records its calls
  * (vi.fn).
  */
 export function fakeApi(
@@ -26,7 +27,10 @@ export function fakeApi(
   conversation: (project: string, ref: string) => Promise<Conversation> = async (_, ref) => ({
     ref, title: "", url: "", entries: [], pullRequests: [],
     description: { id: "", author: "", association: "", createdAt: "", edited: false, bodyHTML: "", url: "", hidden: false,
-      hiddenLabel: "", reactions: "" },
+      hiddenLabel: "", reactions: "", review: "", reviewThreads: [] },
+  }),
+  pulls: (project: string, repo: string, all: boolean) => PullList = (project, repo, all) => ({
+    project, repo, all, shown: 0, total: 0, rows: [],
   }),
 ) {
   const sidebar = vi.fn<Api["Sidebar"]>();
@@ -37,6 +41,7 @@ export function fakeApi(
     UIState: vi.fn<Api["UIState"]>().mockResolvedValue({ project: "", tab: "", panes: {} }),
     SaveUIState: vi.fn<Api["SaveUIState"]>().mockResolvedValue(),
     Today: vi.fn<Api["Today"]>(async (project, repo, all) => today(project, repo, all)),
+    PullRequests: vi.fn<Api["PullRequests"]>(async (project, repo, all) => pulls(project, repo, all)),
     Conversation: vi.fn<Api["Conversation"]>(conversation),
     OpenURL: vi.fn<Api["OpenURL"]>(async () => {}),
   } satisfies Api;

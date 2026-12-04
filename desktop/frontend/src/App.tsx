@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Api, IssueList as IssueListData, Sidebar as SidebarData, TodayList as TodayListData, UIState } from "./api";
+import type {
+  Api,
+  IssueList as IssueListData,
+  PullList as PullListData,
+  Sidebar as SidebarData,
+  TodayList as TodayListData,
+  UIState,
+} from "./api";
 import Conversation from "./Conversation";
 import IssueList from "./IssueList";
 import { openLinksOutside } from "./links";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
+import PullList from "./PullList";
 import Sidebar, { type Selection } from "./Sidebar";
 import TodayList from "./TodayList";
 
@@ -18,12 +26,17 @@ type Issues =
   | { state: "failed"; error: string }
   | { state: "loaded"; list: IssueListData; at: Date };
 
+type Pulls =
+  | { state: "loading" }
+  | { state: "failed"; error: string }
+  | { state: "loaded"; list: PullListData; at: Date };
+
 type Today =
   | { state: "loading" }
   | { state: "failed"; error: string }
   | { state: "loaded"; list: TodayListData };
 
-type Tab = "issues" | "today";
+type Tab = "issues" | "prs" | "today";
 
 const none: ReadonlySet<string> = new Set();
 
@@ -55,8 +68,9 @@ export default function App({ api }: { api: Api }) {
   // Per pinned project, the issues collapsed over their sub-issues, for the session.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const [issues, setIssues] = useState<Issues>({ state: "loading" });
-  // The item whose conversation the detail Pane shows, and the project it was selected in.
-  const [open, setOpen] = useState<{ project: string; ref: string }>();
+  // Per item Tab, the item whose conversation the detail Pane shows, and the project it was selected in.
+  const [open, setOpen] = useState<Partial<Record<Tab, { project: string; ref: string }>>>({});
+  const [pulls, setPulls] = useState<Pulls>({ state: "loading" });
   const [today, setToday] = useState<Today>({ state: "loading" });
 
   const reload = useCallback(() => {
@@ -81,7 +95,7 @@ export default function App({ api }: { api: Api }) {
     setUi(next);
     api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
   };
-  const tab: Tab = ui.tab === "today" ? "today" : "issues";
+  const tab: Tab = ui.tab === "today" || ui.tab === "prs" ? ui.tab : "issues";
   const setTab = (t: Tab) => {
     if (t !== tab) remember({ ...ui, tab: t });
   };
@@ -113,6 +127,23 @@ export default function App({ api }: { api: Api }) {
     };
   }, [api, currentRef, narrow, all]);
 
+  useEffect(() => {
+    if (!currentRef || tab !== "prs") return;
+    let stale = false;
+    setPulls({ state: "loading" });
+    api.PullRequests(currentRef, narrow, all).then(
+      (list) => {
+        if (stale) return;
+        setPulls({ state: "loaded", list, at: new Date() });
+        if (list.repo !== narrow) setSelection({ project: currentRef, repo: list.repo }); // the narrowing was dropped
+      },
+      (err: unknown) => !stale && setPulls({ state: "failed", error: message(err) }),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [api, currentRef, narrow, all, tab]);
+
   // Today spans every pinned project; the narrowing applies to the current one.
   useEffect(() => {
     if (!currentRef || tab !== "today") return;
@@ -131,7 +162,9 @@ export default function App({ api }: { api: Api }) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
 
-  const opened = open && open.project === current?.ref ? open.ref : undefined;
+  const shownItem = tab === "today" ? undefined : open[tab];
+  const opened = shownItem && shownItem.project === current?.ref ? shownItem.ref : undefined;
+  const openItem = (ref: string) => current && setOpen((o) => ({ ...o, [tab]: { project: current.ref, ref } }));
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
@@ -190,6 +223,11 @@ export default function App({ api }: { api: Api }) {
                   {narrow && <span className="narrowing"> › {narrow}</span>}
                 </h1>
               )}
+              {tab === "prs" && pulls.state === "loaded" && (
+                <span className="tag muted">
+                  {pulls.list.all ? "all" : "mine"} {pulls.list.shown}/{pulls.list.total}
+                </span>
+              )}
               {tab === "issues" && issues.state === "loaded" && (
                 <span className="tag muted">
                   {issues.list.all ? "all" : "mine"} {issues.list.shown}/{issues.list.total}
@@ -220,6 +258,16 @@ export default function App({ api }: { api: Api }) {
               <button
                 type="button"
                 role="tab"
+                id="tab-prs"
+                aria-selected={tab === "prs"}
+                aria-controls="panel-prs"
+                onClick={() => setTab("prs")}
+              >
+                PRs
+              </button>
+              <button
+                type="button"
+                role="tab"
                 id="tab-today"
                 aria-selected={tab === "today"}
                 aria-controls="panel-today"
@@ -241,6 +289,25 @@ export default function App({ api }: { api: Api }) {
                 )}
               </section>
             )}
+            {tab === "prs" && (
+              <section role="tabpanel" id="panel-prs" aria-labelledby="tab-prs" className="tabpanel">
+                {pulls.state === "loading" && <p className="muted" aria-live="polite">Loading pull requests…</p>}
+                {pulls.state === "failed" && (
+                  <div role="alert" className="problem">
+                    <p>MoonLink could not load the pull requests: {pulls.error}</p>
+                  </div>
+                )}
+                {pulls.state === "loaded" && (
+                  <PullList
+                    list={pulls.list}
+                    now={pulls.at}
+                    onShowAll={() => setAll(true)}
+                    selected={opened}
+                    onSelect={openItem}
+                  />
+                )}
+              </section>
+            )}
             {tab === "issues" && (
               <section role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" className="tabpanel">
                 {issues.state === "loading" && <p className="muted" aria-live="polite">Loading issues…</p>}
@@ -259,7 +326,7 @@ export default function App({ api }: { api: Api }) {
                     }
                     onShowAll={() => setAll(true)}
                     selected={opened}
-                    onSelect={(ref) => setOpen({ project: current.ref, ref })}
+                    onSelect={openItem}
                   />
                 )}
               </section>
@@ -269,10 +336,12 @@ export default function App({ api }: { api: Api }) {
       </main>
       <aside className="detail" aria-label="Detail">
         <div className="titlebar" />
-        {current && opened && tab === "issues" ? (
+        {current && opened ? (
           <Conversation key={opened} api={api} project={current.ref} item={opened} />
         ) : (
-          <p className="muted placeholder">Select an issue to read its conversation.</p>
+          <p className="muted placeholder">
+            {tab === "prs" ? "Select a pull request to read its conversation." : "Select an issue to read its conversation."}
+          </p>
         )}
       </aside>
     </div>
