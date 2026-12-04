@@ -37,6 +37,7 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now, sel
   }
   const severalRepos = rows.some((r) => r.repo.toLowerCase() !== rows[0].repo.toLowerCase());
   const shown = visible(rows, collapsed);
+  const focusable = shown.some(({ row }) => row.ref === selected) ? selected : shown[0]?.row.ref;
   return (
     <ul role="tree" aria-label="Issues" className="issues">
       {shown.map(({ row, index }) => {
@@ -53,6 +54,9 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now, sel
             aria-selected={row.ref === selected}
             className={`issue state-${row.state}`}
             data-index={index}
+            data-row={row.ref}
+            data-parent={row.up >= 0 ? rows[row.up].ref : undefined}
+            tabIndex={row.ref === focusable ? 0 : -1}
             onClick={(e) => {
               if (!(e.target as Element).closest("button")) onSelect(row.ref);
             }}
@@ -61,6 +65,7 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now, sel
               <button
                 type="button"
                 className="fold"
+                tabIndex={-1}
                 aria-label={`${open ? "Collapse" : "Expand"} #${row.number}`}
                 onClick={() => onFold(row.ref, open)}
               >

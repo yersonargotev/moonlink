@@ -75,4 +75,51 @@ describe("Keyboard", () => {
     expect(screen.getByRole("tab", { name: "Issues", selected: true })).toBeInTheDocument();
     expect(api.SaveUIState).toHaveBeenLastCalledWith(expect.objectContaining({ tab: "issues" }));
   });
+
+  it("moves through the list with j and k as in the TUI, opening each item, skipping folded sub-issues", async () => {
+    const user = userEvent.setup();
+    const api = app();
+    render(<App api={api} />);
+    const list = await screen.findByRole("tree", { name: "Issues" });
+
+    await user.keyboard("j");
+    const first = within(list).getByRole("treeitem", { name: /Login revamp/ });
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(first).toHaveFocus();
+    expect(api.Conversation).toHaveBeenLastCalledWith("acme/12", "acme/web#18");
+
+    await user.keyboard("jj");
+    expect(within(list).getByRole("treeitem", { name: /Rate limit search/ })).toHaveFocus();
+    await user.keyboard("k");
+    expect(within(list).getByRole("treeitem", { name: /Login form/ })).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{ArrowLeft}"); // on a sub-issue: to its parent, as h does in the TUI
+    expect(first).toHaveFocus();
+    await user.keyboard("h"); // on a parent: fold it
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("j");
+    expect(within(list).getByRole("treeitem", { name: /Rate limit search/ })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("kl");
+    expect(first).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("moves through the PRs with j and k, and leaves j and k typed in a field alone", async () => {
+    const user = userEvent.setup();
+    const api = app();
+    render(<App api={api} />);
+    await screen.findByRole("tree", { name: "Issues" });
+    await user.keyboard("{Meta>}2{/Meta}");
+    const list = await screen.findByRole("listbox", { name: "Pull requests" });
+
+    await user.keyboard("jj");
+    expect(within(list).getByRole("option", { name: /Cache search results/ })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowUp}");
+    expect(within(list).getByRole("option", { name: /Rotate session keys/ })).toHaveFocus();
+
+    await user.keyboard("{Meta>}1{/Meta}");
+    await user.click(await screen.findByRole("treeitem", { name: /Dark mode/ }));
+    await user.type(await screen.findByRole("textbox", { name: "Comment" }), "jk");
+    expect(screen.getByRole("treeitem", { name: /Dark mode/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("jk");
+  });
 });

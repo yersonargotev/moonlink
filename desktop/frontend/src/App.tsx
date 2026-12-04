@@ -47,6 +47,12 @@ const tabs: Record<string, Tab> = { "1": "issues", "2": "prs", "3": "today" };
 
 const none: ReadonlySet<string> = new Set();
 
+/** editable reports whether keys typed at target are text, or a choice, rather than commands. */
+function editable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** toggled is set with key added or removed. */
@@ -172,13 +178,27 @@ export default function App({ api }: { api: Api }) {
       off();
     };
   }, [api]);
+  const listPane = useRef<HTMLElement>(null);
+  const detailPane = useRef<HTMLElement>(null);
   keys.current = {
     down(e) {
       const command = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
       if (command && tabs[e.key]) {
         e.preventDefault();
         setTab(tabs[e.key]);
+        return;
       }
+      if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(".sidebar")) return; // the sidebar's tree moves itself
+      if (target && detailPane.current?.contains(target)) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          focusRow();
+        }
+        return;
+      }
+      listKey(e);
     },
     tab(t) {
       if (t === "issues" || t === "prs" || t === "today") setTab(t);
@@ -258,6 +278,70 @@ export default function App({ api }: { api: Api }) {
     };
   }, [api, currentRef, narrow, all, tab, refreshed, written]);
 
+  /** The rows of the shown list, in order: those the folds and the search leave. */
+  const rowsShown = () => Array.from(listPane.current?.querySelectorAll<HTMLElement>("[role=tabpanel] [data-row]") ?? []);
+  /** Focuses the selected row of the shown list, or its first. */
+  function focusRow() {
+    const rows = rowsShown();
+    (rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0])?.focus();
+  }
+  /** Moves to row: focuses it and, on an item Tab, opens it in the detail Pane. */
+  function moveTo(row: HTMLElement | undefined) {
+    if (!row) return;
+    row.focus();
+    if (tab !== "today") openItem(row.dataset.row!);
+  }
+  /**
+   * The list's keys, as in the TUI: j/k and ↓/↑ move, Home/End jump, and on
+   * the Issues tree l/→ unfolds a parent, h/← folds it or goes to the
+   * parent; enter focuses the detail Pane.
+   */
+  function listKey(e: KeyboardEvent) {
+    const rows = rowsShown();
+    const at = rows.findIndex((r) => r === document.activeElement);
+    const from = at >= 0 ? at : rows.findIndex((r) => r.getAttribute("aria-selected") === "true");
+    const row = rows[from];
+    const fold = row?.getAttribute("aria-expanded");
+    switch (e.key) {
+      case "j":
+      case "ArrowDown":
+        moveTo(rows[Math.min(from + 1, rows.length - 1)]);
+        break;
+      case "k":
+      case "ArrowUp":
+        moveTo(rows[Math.max(from - 1, 0)]);
+        break;
+      case "Home":
+        moveTo(rows[0]);
+        break;
+      case "End":
+        moveTo(rows.at(-1));
+        break;
+      case "l":
+      case "ArrowRight":
+        if (fold !== "false") return;
+        foldIssue(row.dataset.row!, false);
+        break;
+      case "h":
+      case "ArrowLeft":
+        if (fold === "true") foldIssue(row.dataset.row!, true);
+        else moveTo(rows.find((r) => r.dataset.row === row?.dataset.parent));
+        break;
+      case "Enter":
+        if (!row || tab === "today") return;
+        detailPane.current?.focus();
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  }
+  /** Folds issue ref of the current project over its sub-issues, or unfolds it. */
+  function foldIssue(ref: string, fold: boolean) {
+    if (!current) return;
+    setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)));
+  }
+
   /** Runs a write, reports its outcome, and reads the lists again; resolves whether it succeeded. */
   const write = async (run: () => Promise<string>): Promise<boolean> => {
     try {
@@ -331,7 +415,7 @@ export default function App({ api }: { api: Api }) {
         onResize={setWidth}
         onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
       />
-      <main className="list">
+      <main className="list" aria-label="List" ref={listPane}>
         <div className="titlebar">
           <RefreshState refreshing={refreshing} updatedAt={load.state === "loaded" ? (load.sidebar.updatedAt ?? "") : ""} />
         </div>
@@ -464,9 +548,7 @@ export default function App({ api }: { api: Api }) {
                     list={issues.list}
                     now={issues.at}
                     collapsed={collapsed.get(current.ref) ?? none}
-                    onFold={(ref, fold) =>
-                      setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)))
-                    }
+                    onFold={foldIssue}
                     onShowAll={() => setAll(true)}
                     selected={opened}
                     onSelect={openItem}
@@ -482,7 +564,7 @@ export default function App({ api }: { api: Api }) {
           </p>
         )}
       </main>
-      <aside className="detail" aria-label="Detail">
+      <aside className="detail" aria-label="Detail" tabIndex={-1} ref={detailPane}>
         <div className="titlebar" />
         {current && creating && list ? (
           <NewIssueForm

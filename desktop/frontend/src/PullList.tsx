@@ -37,6 +37,7 @@ export default function PullList({ list, onShowAll, now, selected, onSelect }: P
     return <p className="muted">No pull requests</p>;
   }
   const severalRepos = rows.some((r) => r.repo.toLowerCase() !== rows[0].repo.toLowerCase());
+  const focusable = rows.some((r) => r.ref === selected) ? selected : rows[0].ref;
   return (
     <ul role="listbox" aria-label="Pull requests" className="issues pulls">
       {rows.map((row) => (
@@ -45,6 +46,8 @@ export default function PullList({ list, onShowAll, now, selected, onSelect }: P
           role="option"
           aria-label={`#${row.number} ${row.title}`}
           aria-selected={row.ref === selected}
+          data-row={row.ref}
+          tabIndex={row.ref === focusable ? 0 : -1}
           className={`issue pull state-${row.state}`}
           onClick={() => onSelect(row.ref)}
         >
