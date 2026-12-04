@@ -10,7 +10,8 @@
 // CGO_ENABLED=0 release build does not. Build it with the production tag
 // after building the frontend; with the server tag too it runs headless,
 // serving the same app over HTTP on MOONLINK_DESKTOP_PORT (default 8080)
-// for a browser to drive.
+// for a browser to drive: verify-moonlink drives it with playwright-cli,
+// since the Vite dev server cannot reach the bound service.
 //
 // Bundled as MoonLink.app, its Info.plist comes from -info-plist: bundle
 // identifier io.github.yersonargotev.moonlink and app.Version, which a
