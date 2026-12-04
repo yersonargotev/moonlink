@@ -783,3 +783,123 @@ textarea:focus-visible {
   color: var(--ml-muted);
   overflow-wrap: anywhere;
 }
+
+/* The PRs tab's rows: fold gutter, number, title, repository, state,
+   review, Status, age. The repository drops first in a narrow list, as in
+   the TUI. */
+.issue.pull {
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 96px 2.5em;
+}
+
+.issue.pull:not(:has(.repo-col)) {
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px 2.5em;
+}
+
+/* Narrower, the PRs tab drops columns in the TUI's order (Updated, then
+   Repo, then Review) so the titles stay readable. */
+@container (max-width: 760px) {
+  .issue.pull .age,
+  .issue.pull .repo-col {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue.pull .review {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 96px;
+  }
+}
+
+.issue.pull .pr-state {
+  margin-left: 0;
+  font-size: inherit;
+}
+
+.review-approved {
+  color: var(--ml-review-approved);
+}
+
+.review-changes {
+  color: var(--ml-review-changes);
+}
+
+.review-review {
+  color: var(--ml-review-required);
+}
+
+.review-requested {
+  color: var(--ml-review-requested);
+}
+
+.verdict-approved {
+  color: var(--ml-verdict-approved);
+}
+
+.verdict-changes-requested {
+  color: var(--ml-verdict-changes);
+}
+
+.verdict-commented,
+.verdict-dismissed {
+  color: var(--ml-muted);
+}
+
+/* A review thread, under its review: a fold header, the end of its diff
+   hunk, then its comments. */
+.review-thread {
+  margin: 0 12px 12px;
+  border-left: 2px solid var(--ml-review-thread);
+  padding-left: 10px;
+}
+
+.review-thread > .fold-head {
+  display: block;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-thread .anchor {
+  color: var(--ml-review-thread);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.review-thread .diff {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ml-surface) 50%, transparent);
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.diff-hunk {
+  color: var(--ml-diff-hunk);
+}
+
+.diff-added {
+  color: var(--ml-diff-added);
+}
+
+.diff-deleted {
+  color: var(--ml-diff-deleted);
+}
+
+.review-thread .entry {
+  margin-bottom: 8px;
+}

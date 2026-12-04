@@ -113,6 +113,20 @@ describe("refresh", () => {
     expect(screen.getByRole("heading", { name: "In progress (0)" })).toBeInTheDocument(); // kept, not "Loading"
   });
 
+  it("refreshes the PRs tab on the PRs tab", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi([sidebar()]);
+    await shown(api);
+    await user.click(screen.getByRole("tab", { name: "PRs" }));
+    await screen.findByText("No pull requests");
+    expect(api.PullRequests).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("{Meta>}r{/Meta}");
+
+    expect(api.PullRequests).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("No pull requests")).toBeInTheDocument(); // kept, not "Loading"
+  });
+
   it("keeps the scope the user chose", async () => {
     const user = userEvent.setup();
     const api = fakeApi([sidebar({ all: false })]);

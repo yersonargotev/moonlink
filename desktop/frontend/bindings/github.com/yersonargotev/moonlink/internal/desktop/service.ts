@@ -72,6 +72,16 @@ export function Issues(project: string, repo: string, all: boolean): $Cancellabl
 }
 
 /**
+ * PullRequests is the PRs tab of pinned project project ("<owner>/<number>")
+ * in the scope (all, or only the profile user's), narrowed to project
+ * repository repo unless it is "". It reads the last refreshed snapshot
+ * (see Sidebar) and makes no GitHub call.
+ */
+export function PullRequests(project: string, repo: string, all: boolean): $CancellablePromise<$models.PullList> {
+    return $Call.ByID(4137434151, project, repo, all);
+}
+
+/**
  * SaveUIState remembers u for the next launch.
  */
 export function SaveUIState(u: $models.UIState): $CancellablePromise<void> {

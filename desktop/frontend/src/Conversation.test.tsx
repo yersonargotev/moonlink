@@ -25,7 +25,7 @@ const issues = (project: string, repo: string, all: boolean): IssueList => ({
 
 function message(fields: Partial<Message>): Message {
   return { id: "", author: "", association: "", createdAt: "", edited: false, bodyHTML: "", url: "", hidden: false,
-    hiddenLabel: "", reactions: "", ...fields };
+    hiddenLabel: "", reactions: "", review: "", reviewThreads: [], ...fields };
 }
 
 // acme/web#18's conversation as internal/desktop's Conversation serves it.

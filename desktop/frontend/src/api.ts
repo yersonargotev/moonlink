@@ -9,6 +9,7 @@ import type {
   Created,
   IssueList,
   NewIssue,
+  PullList,
   Sidebar,
   TodayList,
   UIState,
@@ -25,7 +26,10 @@ export type {
   PinnedProject,
   Problem,
   ProjectRepo,
+  PullList,
+  PullRow,
   RelatedPull,
+  ReviewThread,
   Sidebar,
   TodayGroup,
   TodayList,
@@ -38,6 +42,8 @@ export interface Api {
   Sidebar(): Promise<Sidebar>;
   /** The Issues tab of a pinned project, narrowed to repo unless "", in the scope (all, or only mine). */
   Issues(project: string, repo: string, all: boolean): Promise<IssueList>;
+  /** The PRs tab of a pinned project, then its related pull requests, narrowed to repo unless "", in the scope. */
+  PullRequests(project: string, repo: string, all: boolean): Promise<PullList>;
   /** The conversation of item ref of a pinned project, read from GitHub. */
   Conversation(project: string, ref: string): Promise<Conversation>;
   /** Opens url in the default browser, outside the app. */
