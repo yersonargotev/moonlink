@@ -25,6 +25,7 @@ type OS struct {
 	home      string
 	configDir string
 	cacheDir  string
+	gh        string // the gh to run for Command.Name "gh"; "" finds it on PATH
 }
 
 // NewOS returns an OS whose file access is rooted at home, with the user
@@ -32,6 +33,10 @@ type OS struct {
 func NewOS(home, configDir, cacheDir string) *OS {
 	return &OS{home: home, configDir: configDir, cacheDir: cacheDir}
 }
+
+// UseGH makes Exec run path whenever a command names "gh". The desktop
+// app, which may start without gh on its PATH, sets the gh it resolved.
+func (o *OS) UseGH(path string) { o.gh = path }
 
 func (o *OS) Platform() string { return runtime.GOOS }
 
@@ -76,7 +81,11 @@ func (o *OS) MkdirAll(path string, perm fs.FileMode) error { return os.MkdirAll(
 func (o *OS) Remove(name string) error { return os.Remove(name) }
 
 func (o *OS) Exec(ctx context.Context, c app.Command) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+	name := c.Name
+	if name == "gh" && o.gh != "" {
+		name = o.gh
+	}
+	cmd := exec.CommandContext(ctx, name, c.Args...)
 	if len(c.Env) > 0 {
 		cmd.Env = append(os.Environ(), c.Env...)
 	}
