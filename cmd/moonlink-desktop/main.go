@@ -12,6 +12,10 @@
 // serving the same app over HTTP on MOONLINK_DESKTOP_PORT (default 8080)
 // for a browser to drive.
 //
+// Bundled as MoonLink.app, its Info.plist comes from -info-plist: bundle
+// identifier io.github.yersonargotev.moonlink and app.Version, which a
+// release sets with -ldflags as for the CLI.
+//
 // It logs to ~/Library/Logs/MoonLink (and stderr), remembers the window
 // frame in Application Support/MoonLink, and its Help menu copies the
 // `moonlink doctor` report. Nothing is sent anywhere: no telemetry, no
@@ -39,6 +43,12 @@ import (
 )
 
 func main() {
+	// -info-plist prints MoonLink.app's Info.plist (bundle identifier,
+	// version) for whoever bundles this binary.
+	if len(os.Args) == 2 && os.Args[1] == "-info-plist" {
+		os.Stdout.Write(idesktop.InfoPlist(app.Version))
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
@@ -85,8 +95,9 @@ func run() error {
 		}
 	}
 	wails := application.New(application.Options{
-		Name:        "MoonLink",
-		Description: "GitHub Projects across your accounts",
+		Name: "MoonLink",
+		// The About box shows it under the name, with the CLI's version.
+		Description: "GitHub Projects across your accounts\nVersion " + app.Version,
 		Services:    []application.Service{application.NewService(svc)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(desktop.Assets())},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
