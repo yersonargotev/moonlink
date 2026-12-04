@@ -1,0 +1,102 @@
+package desktop
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"sync"
+
+	"github.com/yersonargotev/moonlink/internal/app"
+)
+
+// The desktop app remembers where the user left it in its own file in
+// Application Support/MoonLink. Profiles and pinned projects stay in the
+// configuration the CLI owns (ConfigDir()/moonlink/config.yaml): on a
+// case-insensitive APFS volume that is the same directory, so the state
+// file has a name of its own and nothing here touches config.yaml.
+const stateFile = "desktop-state.json"
+
+// UIState is what the frontend remembers between launches: the selected
+// pinned project, the Tab, and the Pane sizes in pixels, by Pane name.
+type UIState struct {
+	Project string         `json:"project"` // a pinned project's ref, "<owner>/<number>"
+	Tab     string         `json:"tab"`
+	Panes   map[string]int `json:"panes"`
+}
+
+// Frame is the window's position, from the top-left corner of the
+// primary screen, and size, in points.
+type Frame struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+type state struct {
+	UI     UIState `json:"ui"`
+	Window *Frame  `json:"window,omitempty"`
+}
+
+// stateMu serializes the read-modify-write of the state file: the
+// frontend saves the UI state while the window saves its frame.
+var stateMu sync.Mutex
+
+func statePath(sys app.System) string {
+	return filepath.Join(sys.ConfigDir(), "MoonLink", stateFile)
+}
+
+// loadState reads the state file. A missing or unreadable one is the
+// zero state, so the app opens with its defaults.
+func loadState(sys app.System) state {
+	var st state
+	if data, err := sys.ReadFile(statePath(sys)); err == nil {
+		if json.Unmarshal(data, &st) != nil {
+			st = state{}
+		}
+	}
+	if st.UI.Panes == nil {
+		st.UI.Panes = map[string]int{}
+	}
+	return st
+}
+
+func updateState(sys app.System, change func(*state)) error {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st := loadState(sys)
+	change(&st)
+	data, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	return sys.WriteFile(statePath(sys), append(data, '\n'), 0o600)
+}
+
+// UIState is what the frontend saved last, or the zero state.
+func (s *Service) UIState() UIState {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return loadState(s.app.System).UI
+}
+
+// SaveUIState remembers u for the next launch.
+func (s *Service) SaveUIState(u UIState) error {
+	return updateState(s.app.System, func(st *state) { st.UI = u })
+}
+
+// WindowFrame is the window's frame when it last moved or resized; ok is
+// false before the first one.
+func WindowFrame(sys app.System) (f Frame, ok bool) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	st := loadState(sys)
+	if st.Window == nil || st.Window.Width <= 0 || st.Window.Height <= 0 {
+		return Frame{}, false
+	}
+	return *st.Window, true
+}
+
+// SaveWindowFrame remembers the window's frame for the next launch.
+func SaveWindowFrame(sys app.System, f Frame) error {
+	return updateState(sys, func(st *state) { st.Window = &f })
+}

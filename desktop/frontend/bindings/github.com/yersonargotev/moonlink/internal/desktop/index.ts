@@ -13,5 +13,6 @@ export type {
     PinnedProject,
     ProjectRepo,
     Sidebar,
-    SubIssueProgress
+    SubIssueProgress,
+    UIState
 } from "./models.js";

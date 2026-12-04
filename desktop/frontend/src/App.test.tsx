@@ -3,10 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
 import { fakeApi as fake } from "./fakeApi";
-import type { PinnedProject, Sidebar } from "./api";
-
+import type { PinnedProject, Sidebar, UIState } from "./api";
 
 const fakeApi = (...sidebars: Sidebar[]) => fake(sidebars);
+
+function remembering(ui: UIState, ...sidebars: Sidebar[]) {
+  const api = fakeApi(...sidebars);
+  api.UIState.mockResolvedValue(ui);
+  return api;
+}
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap",
@@ -95,5 +100,88 @@ describe("onboarding", () => {
     await user.click(await screen.findByRole("button", { name: "Check again" }));
 
     expect(await screen.findByRole("treeitem", { name: /Roadmap/ })).toBeInTheDocument();
+  });
+});
+describe("remembered state", () => {
+  it("opens on the project selected when the app last closed", async () => {
+    render(<App api={remembering({ project: "alice-labs/3", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
+
+    expect(await screen.findByRole("treeitem", { name: /Side project/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Side project");
+  });
+
+  it("selects the first project when the remembered one is no longer pinned", async () => {
+    render(<App api={remembering({ project: "gone/1", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap, sideProject] })} />);
+
+    expect(await screen.findByRole("treeitem", { name: /Roadmap/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("remembers a selected project, keeping the tab and pane sizes", async () => {
+    const user = userEvent.setup();
+    const api = remembering({ project: "acme/12", tab: "prs", panes: { sidebar: 300 } }, { onboarding: null, all: false, projects: [roadmap, sideProject] });
+    render(<App api={api} />);
+
+    await user.click(await screen.findByRole("treeitem", { name: /Side project/ }));
+
+    expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "alice-labs/3", tab: "prs", panes: { sidebar: 300 } });
+  });
+
+  it("opens with the sidebar width it had", async () => {
+    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 320 } }, { onboarding: null, all: false, projects: [roadmap] })} />);
+
+    expect(await screen.findByRole("separator", { name: "Resize the sidebar" })).toHaveAttribute("aria-valuenow", "320");
+    expect(screen.getByRole("navigation", { name: "Sidebar" })).toHaveStyle({ width: "320px" });
+  });
+
+  it("resizes the sidebar from the keyboard and remembers its width", async () => {
+    const user = userEvent.setup();
+    const api = remembering({ project: "acme/12", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap] });
+    render(<App api={api} />);
+    const handle = await screen.findByRole("separator", { name: "Resize the sidebar" });
+    expect(handle).toHaveAttribute("aria-valuenow", "240");
+
+    handle.focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowRight}");
+
+    expect(handle).toHaveAttribute("aria-valuenow", "272");
+    expect(screen.getByRole("navigation", { name: "Sidebar" })).toHaveStyle({ width: "272px" });
+    expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "acme/12", tab: "", panes: { sidebar: 272 } });
+  });
+
+  it("resizes the sidebar by dragging its edge", async () => {
+    const user = userEvent.setup();
+    const api = remembering({ project: "acme/12", tab: "", panes: {} }, { onboarding: null, all: false, projects: [roadmap] });
+    render(<App api={api} />);
+    const handle = await screen.findByRole("separator", { name: "Resize the sidebar" });
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: handle, coords: { clientX: 240 } },
+      { target: handle, coords: { clientX: 300 } },
+      { keys: "[/MouseLeft]", target: handle, coords: { clientX: 300 } },
+    ]);
+
+    expect(handle).toHaveAttribute("aria-valuenow", "300");
+    expect(api.SaveUIState).toHaveBeenCalledTimes(1);
+    expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "acme/12", tab: "", panes: { sidebar: 300 } });
+  });
+
+  it("keeps the sidebar between its minimum and maximum widths", async () => {
+    const user = userEvent.setup();
+    render(<App api={remembering({ project: "", tab: "", panes: { sidebar: 5000 } }, { onboarding: null, all: false, projects: [roadmap] })} />);
+    const handle = await screen.findByRole("separator", { name: "Resize the sidebar" });
+    expect(handle).toHaveAttribute("aria-valuenow", "480");
+
+    handle.focus();
+    await user.keyboard("{Home}");
+
+    expect(handle).toHaveAttribute("aria-valuenow", "180");
+  });
+
+  it("opens with the defaults when the remembered state cannot be read", async () => {
+    const api = fakeApi({ onboarding: null, all: false, projects: [roadmap, sideProject] });
+    api.UIState.mockRejectedValue(new Error("unreadable"));
+    render(<App api={api} />);
+
+    expect(await screen.findByRole("treeitem", { name: /Roadmap/ })).toHaveAttribute("aria-selected", "true");
   });
 });

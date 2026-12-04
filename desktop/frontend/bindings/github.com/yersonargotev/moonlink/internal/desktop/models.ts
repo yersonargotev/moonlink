@@ -179,3 +179,16 @@ export interface SubIssueProgress {
     "completed": number;
     "total": number;
 }
+
+/**
+ * UIState is what the frontend remembers between launches: the selected
+ * pinned project, the Tab, and the Pane sizes in pixels, by Pane name.
+ */
+export interface UIState {
+    /**
+     * a pinned project's ref, "<owner>/<number>"
+     */
+    "project": string;
+    "tab": string;
+    "panes": { [_ in string]?: number } | null;
+}

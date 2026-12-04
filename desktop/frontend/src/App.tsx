@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Api, IssueList as IssueListData, Sidebar as SidebarData } from "./api";
+import type { Api, IssueList as IssueListData, Sidebar as SidebarData, UIState } from "./api";
 import IssueList from "./IssueList";
 import Onboarding from "./Onboarding";
+import PaneResizer from "./PaneResizer";
 import Sidebar, { type Selection } from "./Sidebar";
 
 type Load =
@@ -26,9 +27,18 @@ function toggled(set: ReadonlySet<string>, key: string, add: boolean): Set<strin
   return next;
 }
 
-/** The window: onboarding until MoonLink can work, then the Panes. */
+/** The sidebar Pane's width in pixels: by default, and its limits. */
+const sidebarWidth = { initial: 240, min: 180, max: 480 };
+
+/**
+ * The window: onboarding until MoonLink can work, then the Panes. It opens
+ * where the user left it: the selected project, Tab, and Pane sizes are
+ * remembered through the service (Application Support/MoonLink).
+ */
 export default function App({ api }: { api: Api }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
+  const [width, setWidth] = useState<number>();
   const [selection, setSelection] = useState<Selection>();
   const [all, setAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -48,8 +58,19 @@ export default function App({ api }: { api: Api }) {
   }, [api]);
   useEffect(reload, [reload]);
 
+  useEffect(() => {
+    api.UIState().then(
+      (u) => setUi({ ...u, panes: u.panes ?? {} }),
+      () => {}, // an unreadable state opens with the defaults
+    );
+  }, [api]);
+  const remember = (next: UIState) => {
+    setUi(next);
+    api.SaveUIState(next).catch(() => {}); // losing it only costs the next launch its place
+  };
+
   const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
-  const current = projects.find((p) => p.ref === selection?.project) ?? projects[0];
+  const current = projects.find((p) => p.ref === (selection?.project ?? ui.project)) ?? projects[0];
   const narrow = current && selection?.project === current.ref ? selection.repo : "";
 
   // The current project starts unfolded over its project repositories.
@@ -79,14 +100,16 @@ export default function App({ api }: { api: Api }) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
 
+  const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
+    if (s.project !== ui.project) remember({ ...ui, project: s.project });
     if (!s.repo) setExpanded((e) => toggled(e, s.project, true));
   };
 
   return (
     <div className="window">
-      <nav className="sidebar" aria-label="Sidebar">
+      <nav className="sidebar" aria-label="Sidebar" style={{ width: sidebar }}>
         <div className="titlebar" />
         {load.state === "loaded" && (
           <Sidebar
@@ -100,6 +123,14 @@ export default function App({ api }: { api: Api }) {
           />
         )}
       </nav>
+      <PaneResizer
+        label="Resize the sidebar"
+        width={sidebar}
+        min={sidebarWidth.min}
+        max={sidebarWidth.max}
+        onResize={setWidth}
+        onResized={(w) => remember({ ...ui, panes: { ...ui.panes, sidebar: w } })}
+      />
       <main className="list">
         <div className="titlebar" />
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}
