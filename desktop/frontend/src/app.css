@@ -726,6 +726,7 @@ textarea:focus-visible {
 
 .item-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
@@ -1044,18 +1045,15 @@ textarea:focus-visible {
   margin: 0 0 4px;
 }
 
-/* The copy menu drops from its button over the conversation. */
+/* The copy menu opens as a row of its own under the item actions, the
+   Detail Pane's width, so it never leaves a narrow Pane. */
 .copy {
-  position: relative;
+  display: contents;
 }
 
 .copy-menu {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 280px;
-  max-width: 420px;
+  flex-basis: 100%;
+  min-width: 0;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -1083,4 +1081,8 @@ textarea:focus-visible {
 
 .copy-label {
   font-weight: 600;
+}
+
+.item-actions button {
+  white-space: nowrap;
 }
