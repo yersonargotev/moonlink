@@ -8,9 +8,11 @@ export {
 
 export type {
     Conversation,
+    Created,
     IssueList,
     IssueRow,
     Message,
+    NewIssue,
     Onboarding,
     PinnedProject,
     ProjectRepo,

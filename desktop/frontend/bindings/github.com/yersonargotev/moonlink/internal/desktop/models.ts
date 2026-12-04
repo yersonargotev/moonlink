@@ -24,6 +24,31 @@ export interface Conversation {
 }
 
 /**
+ * Created is a created issue.
+ */
+export interface Created {
+    "ref": string;
+    "url": string;
+
+    /**
+     * Mine is whether the scope "mine" selects it; when not, the list
+     * switches to the whole project to show it.
+     */
+    "mine": boolean;
+
+    /**
+     * the outcome to report
+     */
+    "message": string;
+
+    /**
+     * Problem is set when the issue was created but not fully set up (not
+     * added to the project, or without its Status), saying what failed.
+     */
+    "problem": string;
+}
+
+/**
  * IssueList is what the Issues tab shows for a pinned project: its issues
  * in the scope, narrowed to a project repository or not, as a tree of
  * sub-issues under their parent issues. Which parents are folded is the
@@ -54,6 +79,18 @@ export interface IssueList {
     "shown": number;
     "total": number;
     "rows": IssueRow[] | null;
+
+    /**
+     * Statuses are the project's Status options, in order; empty when it
+     * has no Status field.
+     */
+    "statuses": string[] | null;
+
+    /**
+     * Repositories are the repositories an issue can be created in: the
+     * linked repositories and those of the project's items.
+     */
+    "repositories": string[] | null;
 }
 
 /**
@@ -156,6 +193,18 @@ export interface Message {
      * "👍 3  🎉 1", or "" without any
      */
     "reactions": string;
+}
+
+/**
+ * NewIssue is what the new issue form submits: a repository the project
+ * can create in (IssueList.Repositories), a title, an optional body, and an
+ * optional Status option name.
+ */
+export interface NewIssue {
+    "repo": string;
+    "title": string;
+    "body": string;
+    "status": string;
 }
 
 /**

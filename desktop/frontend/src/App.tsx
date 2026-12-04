@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import type { Api, IssueList as IssueListData, Sidebar as SidebarData, TodayList as TodayListData, UIState } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  Api,
+  IssueList as IssueListData,
+  NewIssue,
+  Sidebar as SidebarData,
+  TodayList as TodayListData,
+  UIState,
+} from "./api";
 import Conversation from "./Conversation";
+import ItemActions, { Composer } from "./ItemActions";
 import IssueList from "./IssueList";
+import NewIssueForm from "./NewIssueForm";
 import { openLinksOutside } from "./links";
 import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
@@ -58,6 +67,15 @@ export default function App({ api }: { api: Api }) {
   // The item whose conversation the detail Pane shows, and the project it was selected in.
   const [open, setOpen] = useState<{ project: string; ref: string }>();
   const [today, setToday] = useState<Today>({ state: "loading" });
+  // The outcome of the last write, as the TUI's status line reports it.
+  const [notice, setNotice] = useState<{ error: boolean; text: string }>();
+  // Bumped after each write, to read the lists again with its local edit.
+  const [written, setWritten] = useState(0);
+  // Bumped after each comment, to read the open conversation again.
+  const [commented, setCommented] = useState(0);
+  const [creating, setCreating] = useState(false);
+  // The list the Issues tab shows, so reading it again after a write does not blank it.
+  const listed = useRef("");
 
   const reload = useCallback(() => {
     setLoad({ state: "loading" });
@@ -99,7 +117,9 @@ export default function App({ api }: { api: Api }) {
   useEffect(() => {
     if (!currentRef) return;
     let stale = false;
-    setIssues({ state: "loading" });
+    const key = JSON.stringify([currentRef, narrow, all]);
+    if (key !== listed.current) setIssues({ state: "loading" });
+    listed.current = key;
     api.Issues(currentRef, narrow, all).then(
       (list) => {
         if (stale) return;
@@ -111,7 +131,7 @@ export default function App({ api }: { api: Api }) {
     return () => {
       stale = true;
     };
-  }, [api, currentRef, narrow, all]);
+  }, [api, currentRef, narrow, all, written]);
 
   // Today spans every pinned project; the narrowing applies to the current one.
   useEffect(() => {
@@ -125,13 +145,48 @@ export default function App({ api }: { api: Api }) {
     return () => {
       stale = true;
     };
-  }, [api, currentRef, narrow, all, tab]);
+  }, [api, currentRef, narrow, all, tab, written]);
+
+  /** Runs a write, reports its outcome, and reads the lists again; resolves whether it succeeded. */
+  const write = async (run: () => Promise<string>): Promise<boolean> => {
+    try {
+      setNotice({ error: false, text: await run() });
+      return true;
+    } catch (err) {
+      setNotice({ error: true, text: message(err) });
+      return false;
+    } finally {
+      setWritten((n) => n + 1);
+    }
+  };
 
   if (load.state === "loaded" && load.sidebar.onboarding) {
     return <Onboarding onboarding={load.sidebar.onboarding} onCheckAgain={reload} />;
   }
 
   const opened = open && open.project === current?.ref ? open.ref : undefined;
+  const list = issues.state === "loaded" ? issues.list : undefined;
+  const openRow = list?.rows?.find((r) => r.ref === opened);
+  // The Status shows at once; the list read after the write confirms or reverts it.
+  const setStatus = (project: string, ref: string, status: string) => {
+    setIssues((i) =>
+      i.state === "loaded"
+        ? { ...i, list: { ...i.list, rows: (i.list.rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: "" } : r)) } }
+        : i,
+    );
+    void write(() => api.SetStatus(project, ref, status));
+  };
+  const create = async (project: string, n: NewIssue) => {
+    const created = await api.CreateIssue(project, n);
+    setCreating(false);
+    setNotice({ error: !!created.problem, text: created.message });
+    if (!created.mine) setAll(true);
+    if (narrow && narrow.toLowerCase() !== n.repo.toLowerCase()) setSelection({ project, repo: "" });
+    setTab("issues");
+    setOpen({ project, ref: created.ref });
+    setWritten((w) => w + 1);
+    return created;
+  };
   const sidebar = Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, width ?? ui.panes?.sidebar ?? sidebarWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
@@ -194,6 +249,11 @@ export default function App({ api }: { api: Api }) {
                 <span className="tag muted">
                   {issues.list.all ? "all" : "mine"} {issues.list.shown}/{issues.list.total}
                 </span>
+              )}
+              {tab === "issues" && list && (
+                <button type="button" className="new-issue-button" onClick={() => setCreating(true)} disabled={creating}>
+                  New issue
+                </button>
               )}
               {tab === "today" && today.state === "loaded" && (
                 <span className="tag muted">
@@ -266,11 +326,43 @@ export default function App({ api }: { api: Api }) {
             )}
           </>
         )}
+        {notice && (
+          <p role={notice.error ? "alert" : "status"} className={notice.error ? "status-line problem-line" : "status-line"}>
+            {notice.text}
+          </p>
+        )}
       </main>
       <aside className="detail" aria-label="Detail">
         <div className="titlebar" />
-        {current && opened && tab === "issues" ? (
-          <Conversation key={opened} api={api} project={current.ref} item={opened} />
+        {current && creating && list ? (
+          <NewIssueForm
+            key={current.ref}
+            project={current.title}
+            repositories={list.repositories ?? []}
+            statuses={list.statuses ?? []}
+            repo={narrow}
+            onCreate={(n) => create(current.ref, n)}
+            onCancel={() => setCreating(false)}
+          />
+        ) : current && opened && tab === "issues" ? (
+          <div className="item-detail">
+            <ItemActions
+              row={openRow}
+              statuses={list?.statuses ?? []}
+              onStatus={(status) => setStatus(current.ref, opened, status)}
+              onAssign={() => void write(() => api.Assign(current.ref, opened))}
+            />
+            <Conversation key={`${opened}:${commented}`} api={api} project={current.ref} item={opened} />
+            <Composer
+              key={opened}
+              item={opened}
+              onSubmit={async (body) => {
+                const sent = await write(() => api.Comment(current.ref, opened, body));
+                if (sent) setCommented((c) => c + 1);
+                return sent;
+              }}
+            />
+          </div>
         ) : (
           <p className="muted placeholder">Select an issue to read its conversation.</p>
         )}

@@ -16,6 +16,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Assign assigns the owning profile's user to item ref of pinned project
+ * project. Someone already assigned is left alone.
+ */
+export function Assign(project: string, ref: string): $CancellablePromise<string> {
+    return $Call.ByID(2256746011, project, ref);
+}
+
+/**
+ * Comment posts body on item ref of pinned project project as the owning
+ * profile's user. A blank body is refused.
+ */
+export function Comment(project: string, ref: string, body: string): $CancellablePromise<string> {
+    return $Call.ByID(1077291631, project, ref, body);
+}
+
+/**
  * Conversation reads the conversation of item ref ("<owner>/<repo>#<number>")
  * of pinned project project from GitHub, as the profile that owns its
  * repository, with the related pull requests from the last refreshed
@@ -36,6 +52,16 @@ export function CopyDiagnostics(): $CancellablePromise<void> {
 }
 
 /**
+ * CreateIssue opens an issue in pinned project project as the profile
+ * that owns it, assigned to the profile user, adds it to the project with
+ * its Status, and lists it at once. Invalid input is an error and creates
+ * nothing.
+ */
+export function CreateIssue(project: string, n: $models.NewIssue): $CancellablePromise<$models.Created> {
+    return $Call.ByID(3347456925, project, n);
+}
+
+/**
  * Issues is the Issues tab of pinned project project ("<owner>/<number>")
  * in the scope (all, or only the profile user's issues), narrowed to
  * project repository repo unless it is "". It reads the last refreshed
@@ -50,6 +76,15 @@ export function Issues(project: string, repo: string, all: boolean): $Cancellabl
  */
 export function SaveUIState(u: $models.UIState): $CancellablePromise<void> {
     return $Call.ByID(1584000870, u);
+}
+
+/**
+ * SetStatus sets the project Status of item ref of pinned project project
+ * to the option called status. The list shows it while GitHub is asked;
+ * if GitHub refuses, it reverts.
+ */
+export function SetStatus(project: string, ref: string, status: string): $CancellablePromise<string> {
+    return $Call.ByID(3765919724, project, ref, status);
 }
 
 /**

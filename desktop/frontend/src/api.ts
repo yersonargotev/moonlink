@@ -5,7 +5,9 @@ import { Browser } from "@wailsio/runtime";
 import { Service } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 import type {
   Conversation,
+  Created,
   IssueList,
+  NewIssue,
   Sidebar,
   TodayList,
   UIState,
@@ -13,9 +15,11 @@ import type {
 
 export type {
   Conversation,
+  Created,
   IssueList,
   IssueRow,
   Message,
+  NewIssue,
   Onboarding,
   PinnedProject,
   ProjectRepo,
@@ -41,6 +45,14 @@ export interface Api {
   /** What the app remembers between launches: project, Tab, Pane sizes. */
   UIState(): Promise<UIState>;
   SaveUIState(u: UIState): Promise<void>;
+  /** Sets item ref's project Status as the owning profile; resolves the outcome to report. */
+  SetStatus(project: string, ref: string, status: string): Promise<string>;
+  /** Assigns the owning profile's user to item ref; resolves the outcome to report. */
+  Assign(project: string, ref: string): Promise<string>;
+  /** Comments on item ref as the owning profile's user; resolves the outcome to report. */
+  Comment(project: string, ref: string, body: string): Promise<string>;
+  /** Creates an issue in the project as its owning profile, assigned to the profile user. */
+  CreateIssue(project: string, n: NewIssue): Promise<Created>;
 }
 
 /** The real bindings; tsc checks they still match Api. */

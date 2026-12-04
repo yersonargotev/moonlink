@@ -7,13 +7,14 @@ import type { Api, Conversation, IssueList, Sidebar, TodayList } from "./api";
  * by default an empty list; Today resolves today(project, repo, all), by
  * default three empty groups; UIState resolves an empty remembered state, as
  * on a first launch; Conversation resolves conversation(project, ref), by
- * default an empty one; OpenURL does nothing. Each method records its calls
+ * default an empty one; OpenURL does nothing; the writes succeed with the
+ * outcome the service reports (CreateIssue makes <repo>#100). Each method records its calls
  * (vi.fn).
  */
 export function fakeApi(
   sidebars: Sidebar[] = [],
   issues: (project: string, repo: string, all: boolean) => IssueList = (project, repo, all) => ({
-    project, repo, all, shown: 0, total: 0, rows: [],
+    project, repo, all, shown: 0, total: 0, rows: [], statuses: [], repositories: [],
   }),
   today: (project: string, repo: string, all: boolean) => TodayList = (_project, repo, all) => ({
     since: "Fri Jan 2", repo, all, shown: 0, total: 0, notice: "",
@@ -39,5 +40,12 @@ export function fakeApi(
     Today: vi.fn<Api["Today"]>(async (project, repo, all) => today(project, repo, all)),
     Conversation: vi.fn<Api["Conversation"]>(conversation),
     OpenURL: vi.fn<Api["OpenURL"]>(async () => {}),
+    SetStatus: vi.fn<Api["SetStatus"]>(async (_, ref, status) => `Set ${ref} to ${status}`),
+    Assign: vi.fn<Api["Assign"]>(async (_, ref) => `Assigned alice to ${ref}`),
+    Comment: vi.fn<Api["Comment"]>(async (_, ref) => `Commented on ${ref}: https://github.com/${ref.replace("#", "/issues/")}#issuecomment-1`),
+    CreateIssue: vi.fn<Api["CreateIssue"]>(async (_, n) => {
+      const url = `https://github.com/${n.repo}/issues/100`;
+      return { ref: `${n.repo}#100`, url, mine: true, message: `Created ${n.repo}#100 ${url}`, problem: "" };
+    }),
   } satisfies Api;
 }
