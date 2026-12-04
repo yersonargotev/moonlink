@@ -1,7 +1,11 @@
 import type { IssueList as IssueListData, IssueRow } from "./api";
+import type { SearchedIssue } from "./search";
 
 interface Props {
-  list: IssueListData;
+  /** The list, its rows pruned by the search, if any (searching). */
+  list: Omit<IssueListData, "rows"> & { rows: SearchedIssue[] | null };
+  /** The search is in use: an empty list has nothing matching, and nothing folds. */
+  searching?: boolean;
   /** Issue refs collapsed over their sub-issues. */
   collapsed: ReadonlySet<string>;
   onFold(ref: string, collapsed: boolean): void;
@@ -20,10 +24,10 @@ interface Props {
  * progress, as in the TUI (internal/tui/tree.go). A root whose parent is
  * not in the list names it ("↳ #<n>").
  */
-export default function IssueList({ list, collapsed, onFold, onShowAll, now, selected, onSelect }: Props) {
+export default function IssueList({ list, searching, collapsed, onFold, onShowAll, now, selected, onSelect }: Props) {
   const rows = list.rows ?? [];
   if (rows.length === 0) {
-    if (!list.all && list.total > 0) {
+    if (!list.all && !searching && list.total > 0) {
       return (
         <div className="empty">
           <p className="muted">
@@ -37,6 +41,7 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now, sel
   }
   const severalRepos = rows.some((r) => r.repo.toLowerCase() !== rows[0].repo.toLowerCase());
   const shown = visible(rows, collapsed);
+  const focusable = shown.some(({ row }) => row.ref === selected) ? selected : shown[0]?.row.ref;
   return (
     <ul role="tree" aria-label="Issues" className="issues">
       {shown.map(({ row, index }) => {
@@ -51,16 +56,20 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now, sel
             aria-level={row.depth + 1}
             aria-expanded={row.children ? open : undefined}
             aria-selected={row.ref === selected}
-            className={`issue state-${row.state}`}
+            className={row.context ? `issue state-${row.state} context` : `issue state-${row.state}`}
             data-index={index}
+            data-row={row.ref}
+            data-parent={row.up >= 0 ? rows[row.up].ref : undefined}
+            tabIndex={row.ref === focusable ? 0 : -1}
             onClick={(e) => {
               if (!(e.target as Element).closest("button")) onSelect(row.ref);
             }}
           >
-            {row.children ? (
+            {row.children && !searching ? (
               <button
                 type="button"
                 className="fold"
+                tabIndex={-1}
                 aria-label={`${open ? "Collapse" : "Expand"} #${row.number}`}
                 onClick={() => onFold(row.ref, open)}
               >
@@ -93,9 +102,9 @@ export default function IssueList({ list, collapsed, onFold, onShowAll, now, sel
 }
 
 /** The rows not under a collapsed parent, with their index in rows. */
-function visible(rows: IssueRow[], collapsed: ReadonlySet<string>) {
+function visible<R extends IssueRow>(rows: R[], collapsed: ReadonlySet<string>) {
   const hidden: boolean[] = [];
-  const out: { row: IssueRow; index: number }[] = [];
+  const out: { row: R; index: number }[] = [];
   rows.forEach((row, i) => {
     const up = rows[row.up];
     hidden[i] = !!up && (hidden[row.up] || collapsed.has(up.ref));

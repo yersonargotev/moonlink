@@ -18,7 +18,7 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    status: "", statusGroup: "", inProject: true, updatedAt: "", ...fields,
+    status: "", statusGroup: "", inProject: true, assignees: [], updatedAt: "", ...fields,
   };
 }
 

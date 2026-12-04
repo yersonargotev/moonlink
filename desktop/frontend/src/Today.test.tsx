@@ -20,7 +20,7 @@ function row(ref: string, project: string, marker: string, fields: Partial<Today
   const [repo, number] = ref.split("#");
   return {
     ref, kind: "issue", repo, number: Number(number), title: "", url: `https://github.com/${repo}/issues/${number}`,
-    state: "open", project, marker, parent: "", ...fields,
+    state: "open", project, marker, parent: "", status: "", assignees: [], ...fields,
   };
 }
 

@@ -62,7 +62,7 @@ export default function Conversation({ api, project, item }: Props) {
       {prs.length > 0 && (
         <section className="related">
           <h3 id="related-prs">Pull requests</h3>
-          <ul aria-labelledby="related-prs">
+          <ul role="list" aria-labelledby="related-prs">
             {prs.map((p) => (
               <li key={p.ref}>
                 <a href={p.url}>#{p.ref.split("#")[1]}</a> {p.title}
@@ -74,9 +74,9 @@ export default function Conversation({ api, project, item }: Props) {
         </section>
       )}
       <div role="feed" aria-label="Conversation" aria-busy="false" className="entries">
-        <Entry message={c.description} now={load.at} description />
+        <Entry message={c.description} now={load.at} description place={[1, (c.entries ?? []).length + 1]} />
         {(c.entries ?? []).map((m, i) => (
-          <Entry key={m.id || i} message={m} now={load.at} />
+          <Entry key={m.id || i} message={m} now={load.at} place={[i + 2, (c.entries ?? []).length + 1]} />
         ))}
       </div>
     </div>
@@ -87,12 +87,22 @@ export default function Conversation({ api, project, item }: Props) {
  * One message: its header (with a review's verdict), then its body,
  * reactions, and a review's review threads, or folded to its hidden line.
  */
-function Entry({ message: m, now, description = false }: { message: Message; now: Date; description?: boolean }) {
+function Entry({ message: m, now, description = false, place }: {
+  message: Message; now: Date; description?: boolean;
+  /** In the feed: its position and the feed's size (WAI-ARIA feed); left out for a review thread's comment. */
+  place?: [number, number];
+}) {
   const [open, setOpen] = useState(false);
   const shown = !m.hidden || open;
   const details = [m.association, age(now, m.createdAt), m.edited ? "edited" : ""].filter(Boolean);
   return (
-    <article aria-label={m.author} className={m.hidden ? "entry hidden" : "entry"}>
+    <article
+      aria-label={m.author}
+      aria-posinset={place?.[0]}
+      aria-setsize={place?.[1]}
+      tabIndex={place ? (place[0] === 1 ? 0 : -1) : undefined}
+      className={m.hidden ? "entry hidden" : "entry"}
+    >
       {m.hidden ? (
         <button type="button" className="entry-head fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "▾ " : "▸ "}

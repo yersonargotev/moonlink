@@ -34,11 +34,67 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
     if (last && last.owner.toLowerCase() === p.owner.toLowerCase()) last.projects.push(p);
     else owners.push({ owner: p.owner, projects: [p] });
   }
+  // The one item of the tree in the Tab order: the selected project or project repository.
+  const focusable = selection?.repo ? `${selection.project} ${projects.find((p) => p.ref === selection.project)?.repos?.find((r) => sameRepo(r.repo, selection.repo))?.repo}` : selection?.project;
+  /**
+   * The tree's keys (WAI-ARIA tree view, and j/k/h/l as in the TUI): ↓/↑
+   * move, Home/End jump, → unfolds a project or enters it, ← folds it or
+   * goes out to the project or owner, and enter or space selects a
+   * project or project repository. Owners are tree items that always
+   * stay unfolded (WebKit only exposes the tree as an outline to VoiceOver
+   * when every level is made of tree items).
+   */
+  const keyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[role=treeitem]"));
+    const at = items.findIndex((i) => i === document.activeElement);
+    const item = items[at];
+    if (!item) return;
+    const project = item.dataset.project;
+    const repo = item.dataset.repo;
+    const fold = item.getAttribute("aria-expanded");
+    const go = (i: number) => items[Math.max(0, Math.min(i, items.length - 1))]?.focus();
+    switch (e.key) {
+      case "ArrowDown":
+      case "j":
+        go(at + 1);
+        break;
+      case "ArrowUp":
+      case "k":
+        go(at - 1);
+        break;
+      case "Home":
+        go(0);
+        break;
+      case "End":
+        go(items.length - 1);
+        break;
+      case "ArrowRight":
+      case "l":
+        if (fold === "false" && project) onFold(project, true);
+        else if (fold === "true") go(at + 1);
+        break;
+      case "ArrowLeft":
+      case "h":
+        if (repo) items.find((i) => i.dataset.project === project && !i.dataset.repo)?.focus();
+        else if (fold === "true" && project) onFold(project, false);
+        else if (project) (item.parentElement?.closest<HTMLElement>("[data-owner]"))?.focus();
+        break;
+      case "Enter":
+      case " ":
+        if (project) onSelect({ project, repo: repo ?? "" });
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
     <>
-      <ul role="tree" aria-label="Pinned projects" className="tree">
+      <ul role="tree" aria-label="Pinned projects" className="tree" onKeyDown={keyDown}>
         {owners.map((o) => (
-          <li key={o.owner} role="treeitem" aria-label={o.owner} aria-expanded="true" aria-selected="false" className="owner">
+          <li key={o.owner} role="treeitem" aria-label={o.owner} aria-expanded="true" aria-selected="false" tabIndex={-1} data-owner={o.owner} className="owner">
             <span className="owner-name" aria-hidden="true">{o.owner}</span>
             <ul role="group">
               {o.projects.map((p) => {
@@ -54,6 +110,8 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
                     aria-label={name}
                     aria-selected={current && !selection?.repo}
                     aria-expanded={folds ? open : undefined}
+                    tabIndex={focusable === p.ref ? 0 : -1}
+                    data-project={p.ref}
                     className="project"
                     title={p.error ? `${p.ref}: ${p.error}` : p.ref}
                     onClick={() => onSelect({ project: p.ref, repo: "" })}
@@ -63,6 +121,7 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
                         <button
                           type="button"
                           className="fold"
+                          tabIndex={-1}
                           aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -89,6 +148,9 @@ export default function Sidebar({ projects, selection, onSelect, expanded, onFol
                               role="treeitem"
                               aria-label={`${label} ${r.items}`}
                               aria-selected={current && !!selection?.repo && sameRepo(selection.repo, r.repo)}
+                              tabIndex={focusable === `${p.ref} ${r.repo}` ? 0 : -1}
+                              data-project={p.ref}
+                              data-repo={r.repo}
                               className="repo"
                               title={r.repo}
                               onClick={(e) => {

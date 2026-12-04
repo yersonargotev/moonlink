@@ -12,7 +12,8 @@ import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from 
  * list; OpenURL does nothing; the writes succeed with the outcome the
  * service reports (CreateIssue makes <repo>#100). Each method records its
  * calls (vi.fn). menuRefresh() acts
- * as View → Refresh in the app's menu.
+ * as View → Refresh in the app's menu, and menuTab(tab) as View → Issues,
+ * PRs, or Today.
  */
 export function fakeApi(
   sidebars: Sidebar[] = [],
@@ -40,6 +41,7 @@ export function fakeApi(
   if (sidebars.length > 0) sidebar.mockResolvedValue(sidebars[sidebars.length - 1]);
   for (const s of sidebars) sidebar.mockResolvedValueOnce(s);
   const listeners = new Set<() => void>();
+  const tabListeners = new Set<(tab: string) => void>();
   return {
     Sidebar: sidebar,
     Issues: vi.fn<Api["Issues"]>(async (project, repo, all) => issues(project, repo, all)),
@@ -61,5 +63,10 @@ export function fakeApi(
       return () => listeners.delete(listener);
     }),
     menuRefresh: () => listeners.forEach((l) => l()),
-  } satisfies Api & { menuRefresh(): void };
+    onTab: vi.fn<Api["onTab"]>((listener) => {
+      tabListeners.add(listener);
+      return () => tabListeners.delete(listener);
+    }),
+    menuTab: (tab: string) => tabListeners.forEach((l) => l(tab)),
+  } satisfies Api & { menuRefresh(): void; menuTab(tab: string): void };
 }

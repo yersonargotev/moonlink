@@ -903,3 +903,130 @@ textarea:focus-visible {
 .review-thread .entry {
   margin-bottom: 8px;
 }
+
+/* Keyboard focus (#81): the focused row, tree item, Tab, or article shows an accent ring. */
+.window [role="treeitem"]:focus-visible,
+.window [role="option"]:focus-visible,
+.window [role="tab"]:focus-visible,
+.today-row:focus-visible,
+.entry:focus-visible,
+.detail:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.project:focus-visible,
+.repo:focus-visible {
+  outline: none;
+}
+
+.project:focus-visible > .project-row,
+.repo:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ml-accent);
+  border-radius: 6px;
+}
+
+/* The list search (⌘F). */
+.search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 4px;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--ml-text);
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 6px;
+}
+
+.search:focus {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: -1px;
+}
+
+/* An ancestor shown only for a match under it, faint as in the TUI. */
+.issue.context {
+  opacity: 0.55;
+}
+
+/* The ⌘K command palette. */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: color-mix(in srgb, var(--ml-background) 35%, transparent);
+}
+
+.palette {
+  width: min(560px, 90vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ml-background);
+  border: 1px solid var(--ml-border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.palette > input {
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ml-text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--ml-border);
+  outline: none;
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.palette-option {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.palette-option.active {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.palette-group {
+  color: var(--ml-muted);
+  font-size: 12px;
+}
+
+.palette-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-hint {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+.palette-empty {
+  margin: 0;
+  padding: 10px 14px;
+}
