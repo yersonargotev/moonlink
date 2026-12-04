@@ -671,6 +671,10 @@ export default function App({ api }: { api: Api }) {
                 className="search"
                 aria-label="Search"
                 placeholder="Search: number, title, Status, assignee"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

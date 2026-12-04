@@ -51,6 +51,10 @@ export default function CommandPalette({ commands, onClose }: { commands: Comman
           aria-expanded="true"
           aria-controls={list}
           aria-autocomplete="list"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           aria-activedescendant={at >= 0 ? optionId(at) : undefined}
           placeholder="Go to a project or an item, or run an action"
           autoFocus
