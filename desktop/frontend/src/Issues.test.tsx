@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
@@ -84,7 +84,7 @@ describe("Issues tab", () => {
     render(<App api={api} />);
 
     const project = await screen.findByRole("treeitem", { name: "Roadmap" });
-    expect(project).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(project).toHaveAttribute("aria-expanded", "true"));
     await user.click(within(project).getByRole("treeitem", { name: /web/ }));
 
     expect(api.Issues).toHaveBeenLastCalledWith("acme/12", "acme/web", true);
