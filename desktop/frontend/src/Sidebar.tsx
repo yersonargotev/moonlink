@@ -1,16 +1,33 @@
 import type { PinnedProject } from "./api";
 
+/** What the lists show: a pinned project, narrowed to one of its project repositories unless repo is "". */
+export interface Selection {
+  project: string;
+  repo: string;
+}
+
 interface Props {
   projects: PinnedProject[];
-  selected?: string;
-  onSelect(ref: string): void;
+  selection?: Selection;
+  onSelect(selection: Selection): void;
+  /** Pinned project refs unfolded over their project repositories. */
+  expanded: ReadonlySet<string>;
+  onFold(project: string, expanded: boolean): void;
+  /** The scope: the whole project, or only the profile user's items. */
+  all: boolean;
+  onScope(all: boolean): void;
 }
+
+const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * The sidebar Pane: the pinned projects under their owners, in the order
- * Go sends them (grouped by owner), as in the TUI.
+ * Go sends them (grouped by owner), each folding over its project
+ * repositories, and the scope, as in the TUI. Choosing a project selects
+ * it whole and unfolds it; choosing a project repository narrows the lists
+ * to it.
  */
-export default function Sidebar({ projects, selected, onSelect }: Props) {
+export default function Sidebar({ projects, selection, onSelect, expanded, onFold, all, onScope }: Props) {
   const owners: { owner: string; projects: PinnedProject[] }[] = [];
   for (const p of projects) {
     const last = owners.at(-1);
@@ -18,28 +35,89 @@ export default function Sidebar({ projects, selected, onSelect }: Props) {
     else owners.push({ owner: p.owner, projects: [p] });
   }
   return (
-    <ul role="tree" aria-label="Pinned projects" className="tree">
-      {owners.map((o) => (
-        <li key={o.owner} role="treeitem" aria-label={o.owner} aria-expanded="true" aria-selected="false" className="owner">
-          <span className="owner-name" aria-hidden="true">{o.owner}</span>
-          <ul role="group">
-            {o.projects.map((p) => (
-              <li
-                key={p.ref}
-                role="treeitem"
-                aria-selected={p.ref === selected}
-                className="project"
-                title={p.error ? `${p.ref}: ${p.error}` : p.ref}
-                onClick={() => onSelect(p.ref)}
-              >
-                <span className="project-title">{p.title || p.ref}</span>
-                <span className="project-meta">{p.profile}</span>
-                {p.error && <span className="project-error">{p.error}</span>}
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul role="tree" aria-label="Pinned projects" className="tree">
+        {owners.map((o) => (
+          <li key={o.owner} role="treeitem" aria-label={o.owner} aria-expanded="true" aria-selected="false" className="owner">
+            <span className="owner-name" aria-hidden="true">{o.owner}</span>
+            <ul role="group">
+              {o.projects.map((p) => {
+                const repos = p.repos ?? [];
+                const folds = repos.length > 0;
+                const open = folds && expanded.has(p.ref);
+                const current = p.ref === selection?.project;
+                const name = p.title || p.ref;
+                return (
+                  <li
+                    key={p.ref}
+                    role="treeitem"
+                    aria-label={name}
+                    aria-selected={current && !selection?.repo}
+                    aria-expanded={folds ? open : undefined}
+                    className="project"
+                    title={p.error ? `${p.ref}: ${p.error}` : p.ref}
+                    onClick={() => onSelect({ project: p.ref, repo: "" })}
+                  >
+                    <div className={current ? "project-row current" : "project-row"}>
+                      {folds ? (
+                        <button
+                          type="button"
+                          className="fold"
+                          aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onFold(p.ref, !open);
+                          }}
+                        >
+                          {open ? "▾" : "▸"}
+                        </button>
+                      ) : (
+                        <span className="fold" />
+                      )}
+                      <span className="project-title">{name}</span>
+                      <span className="project-meta">{p.profile}</span>
+                      {p.error && <span className="project-error">{p.error}</span>}
+                    </div>
+                    {open && (
+                      <ul role="group">
+                        {repos.map((r) => {
+                          const [owner, rest] = r.repo.split("/");
+                          const label = owner.toLowerCase() === p.owner.toLowerCase() ? rest : r.repo;
+                          return (
+                            <li
+                              key={r.repo}
+                              role="treeitem"
+                              aria-label={`${label} ${r.items}`}
+                              aria-selected={current && !!selection?.repo && sameRepo(selection.repo, r.repo)}
+                              className="repo"
+                              title={r.repo}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelect({ project: p.ref, repo: r.repo });
+                              }}
+                            >
+                              <span className="repo-name">{label}</span>
+                              <span className="repo-count">{r.items}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <div role="radiogroup" aria-label="Scope" className="scope">
+        {([["Mine", false], ["All", true]] as const).map(([label, value]) => (
+          <label key={label}>
+            <input type="radio" name="scope" checked={all === value} onChange={() => onScope(value)} />
+            {label}
+          </label>
+        ))}
+      </div>
+    </>
   );
 }
