@@ -13,6 +13,7 @@ export type {
     Message,
     Onboarding,
     PinnedProject,
+    Problem,
     ProjectRepo,
     PullList,
     PullRow,

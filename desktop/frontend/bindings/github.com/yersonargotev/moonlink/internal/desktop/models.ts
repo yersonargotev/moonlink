@@ -208,10 +208,37 @@ export interface PinnedProject {
     "error"?: string;
 
     /**
+     * Problem is Error sorted for the user: what happened, what to do.
+     */
+    "problem"?: Problem | null;
+
+    /**
      * Repos are the project repositories the project folds over, by name;
      * empty when it has at most one, so it does not fold.
      */
     "repos": ProjectRepo[] | null;
+}
+
+/**
+ * Problem is why a pinned project could not be read, said so that a
+ * person knows what to do; the error itself stays in PinnedProject.Error.
+ */
+export interface Problem {
+    /**
+     * one of the Problem* constants
+     */
+    "kind": string;
+
+    /**
+     * what happened and what to do
+     */
+    "message": string;
+
+    /**
+     * Command is what to run in a terminal to fix it, if anything: for
+     * ProblemAuth, the gh login of the profile's host.
+     */
+    "command"?: string;
 }
 
 /**
@@ -368,6 +395,17 @@ export interface Sidebar {
      * the whole project, or only the profile user's items.
      */
     "all": boolean;
+
+    /**
+     * UpdatedAt is when the last refresh landed (RFC 3339), "" if none has.
+     */
+    "updatedAt"?: string;
+
+    /**
+     * RefreshMinutes is how often to refresh while the window is visible,
+     * the config's refresh_minutes, as in the TUI.
+     */
+    "refreshMinutes"?: number;
 }
 
 /**

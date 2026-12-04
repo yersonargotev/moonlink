@@ -1,7 +1,8 @@
 // The frontend's only door to Go: the Wails bindings generated from
 // internal/desktop's Service (npm run bindings), and the Wails runtime's
-// browser. Components take an Api so tests pass a typed fake instead.
-import { Browser } from "@wailsio/runtime";
+// browser and the menu's refresh event. Components take an Api so tests
+// pass a typed fake instead.
+import { Browser, Events } from "@wailsio/runtime";
 import { Service } from "../bindings/github.com/yersonargotev/moonlink/internal/desktop";
 import type {
   Conversation,
@@ -19,6 +20,7 @@ export type {
   Message,
   Onboarding,
   PinnedProject,
+  Problem,
   ProjectRepo,
   PullList,
   PullRow,
@@ -47,7 +49,13 @@ export interface Api {
   /** What the app remembers between launches: project, Tab, Pane sizes. */
   UIState(): Promise<UIState>;
   SaveUIState(u: UIState): Promise<void>;
+  /** Calls listener on View → Refresh (⌘R) in the app's menu; returns the unsubscribe. */
+  onRefresh(listener: () => void): () => void;
 }
 
-/** The real bindings; tsc checks they still match Api. */
-export const api: Api = { ...Service, OpenURL: (url) => Browser.OpenURL(url) };
+/** The real bindings, the browser, and the menu's refresh event; tsc checks they still match Api. */
+export const api: Api = {
+  ...Service,
+  OpenURL: (url) => Browser.OpenURL(url),
+  onRefresh: (listener) => Events.On("refresh", () => listener()),
+};
