@@ -276,7 +276,7 @@ pre {
   display: grid;
   /* key, title, project, marker: fixed widths so the columns line up
      across groups, as in the TUI */
-  grid-template-columns: 11em minmax(0, 1fr) 7em 8em;
+  grid-template-columns: 15em minmax(0, 1fr) 9em 8em;
   align-items: baseline;
   gap: 0 8px;
   padding: 4px 8px;
@@ -284,7 +284,7 @@ pre {
 }
 
 .today-row.one-project {
-  grid-template-columns: 11em minmax(0, 1fr) 8em;
+  grid-template-columns: 15em minmax(0, 1fr) 8em;
 }
 
 .today-row:hover {
