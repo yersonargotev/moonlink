@@ -16,6 +16,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Conversation reads the conversation of item ref ("<owner>/<repo>#<number>")
+ * of pinned project project from GitHub, as the profile that owns its
+ * repository, with the related pull requests from the last refreshed
+ * snapshot.
+ */
+export function Conversation(project: string, ref: string): $CancellablePromise<$models.Conversation> {
+    return $Call.ByID(3693847873, project, ref);
+}
+
+/**
  * Issues is the Issues tab of pinned project project ("<owner>/<number>")
  * in the scope (all, or only the profile user's issues), narrowed to
  * project repository repo unless it is "". It reads the last refreshed
