@@ -140,11 +140,7 @@ type Model struct {
 	graphemes bool // the terminal reported mode 2027, so the renderer measures by grapheme width (text.go)
 	hasColor  bool // the renderer's profile supports color
 
-	base       board.Snapshot   // every pinned project's board as fetched: cached, then refreshed
-	snap       board.Snapshot   // base with the local edits applied; what the views show
-	edits      []edit           // see edits.go
-	lastEdit   int              // id of the last edit
-	gen        int              // generation of the last refresh started
+	replay     board.Replay     // boards as fetched (cached, then refreshed) with the local edits replayed; its Snapshot is what the views show
 	refreshing bool             // a refresh is running; requests meanwhile coalesce into it
 	failed     map[string]error // per pin ref, from the last refresh
 	refreshErr error            // the last refresh's failure, until one succeeds
@@ -196,10 +192,10 @@ func New(a *app.App) Model {
 		m.pins = cfg.PinsByOwner()
 		m.all = cfg.AllByDefault()
 	}
-	m.base = board.LoadCache(a.System)
-	m.snap = m.base
+	m.replay = board.NewReplay(board.LoadCache(a.System))
 	if len(m.pins) > 0 { // Init starts the refresh
-		m.refreshing, m.gen = true, 1
+		m.refreshing = true
+		m.replay.StartRefresh()
 		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
 		m.current = 0     // the first pin in sidebar order, so work shows at once
 		m.expanded[m.pins[0].Ref()] = true
@@ -240,14 +236,14 @@ func (m *Model) startRefresh() tea.Cmd {
 		return nil
 	}
 	m.refreshing = true
-	m.gen++
+	m.replay.StartRefresh()
 	m.syncBoard()
 	return m.refresh()
 }
 
 // refresh loads every pinned board and caches the result.
 func (m Model) refresh() tea.Cmd {
-	a, cfg, prev, gen := m.app, m.cfg, m.base, m.gen
+	a, cfg, prev, gen := m.app, m.cfg, m.replay.Base(), m.replay.Generation()
 	return func() tea.Msg {
 		s, failed := board.Refresh(context.Background(), a, cfg, prev)
 		return refreshMsg{gen: gen, snap: s, failed: failed, saveErr: board.SaveCache(a.System, s)}
@@ -270,7 +266,7 @@ func (m *Model) syncBoard() {
 		return
 	}
 	ref := m.pins[m.current].Ref()
-	if b, ok := m.snap.Board(ref); ok {
+	if b, ok := m.replay.Snapshot().Board(ref); ok {
 		m.board = &b
 		return
 	}
@@ -280,8 +276,8 @@ func (m *Model) syncBoard() {
 // applyRefresh takes a finished refresh's snapshot and outcome.
 func (m *Model) applyRefresh(msg refreshMsg) {
 	m.refreshing = false
-	m.base, m.failed = msg.snap, msg.failed
-	m.dropSupersededEdits(msg.gen)
+	m.failed = msg.failed
+	m.replay.Refreshed(msg.gen, msg.snap)
 	m.updated = m.app.Clock.Now()
 	errs := m.failures()
 	m.refreshErr = nil
@@ -293,7 +289,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 	case msg.saveErr != nil:
 		m.refreshErr = fmt.Errorf("save cache: %w", msg.saveErr)
 	}
-	m.rebuild()
+	m.syncBoard()
 	m.revalidateNarrowing()
 }
 

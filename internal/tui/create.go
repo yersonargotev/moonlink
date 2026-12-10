@@ -186,12 +186,7 @@ func (m Model) created(msg createdMsg) Model {
 	}
 	// A local edit, settled at once: it shows the issue until a refresh
 	// started after now lists it.
-	id := m.addEdit(msg.ref, func(b board.Board) board.Board {
-		if !slices.ContainsFunc(b.Items, func(it app.Item) bool { return it.ID == msg.item.ID }) {
-			b.Items = append(slices.Clone(b.Items), msg.item)
-		}
-		return b
-	})
+	id := m.addEdit(msg.ref, func(b board.Board) board.Board { return b.WithItem(msg.item) })
 	m.settleEdit(id, true)
 	b := *m.board
 	m.tab, m.focus = tabIssues, focusList

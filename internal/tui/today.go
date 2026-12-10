@@ -16,7 +16,7 @@ import (
 // included, so a status change regroups at once) for q, as of the injected
 // clock. q's narrowing applies to the current project's board only.
 func (m Model) summary(q board.Query) today.Summary {
-	return today.Build(m.cfg, m.snap.Boards, m.app.Clock.Now(), func(b board.Board) board.Query {
+	return today.Build(m.cfg, m.replay.Snapshot().Boards, m.app.Clock.Now(), func(b board.Board) board.Query {
 		if m.current < 0 || !strings.EqualFold(b.Ref(), m.pins[m.current].Ref()) {
 			q.Repo = ""
 		}
@@ -36,7 +36,7 @@ func (m Model) todayContent(inner int) listContent {
 	head := "Today · since " + s.Since.Format("Mon Jan 2")
 	total := m.summary(all).Count()
 	lines := []string{m.listHead(head, m.tag(s.Count(), total), inner)}
-	if m.refreshing && len(m.snap.Boards) < len(m.pins) {
+	if m.refreshing && len(m.replay.Snapshot().Boards) < len(m.pins) {
 		lines = append(lines, m.glyph()+muted.Render("Loading"))
 	}
 	for _, err := range m.failures() {
@@ -46,7 +46,7 @@ func (m Model) todayContent(inner int) listContent {
 		lines = append(lines, muted.Render(ansi.Truncate(m.text(notice), inner, "…")))
 	}
 
-	if s.Count() == 0 && len(m.pins) > 0 && !(m.refreshing && len(m.snap.Boards) < len(m.pins)) {
+	if s.Count() == 0 && len(m.pins) > 0 && !(m.refreshing && len(m.replay.Snapshot().Boards) < len(m.pins)) {
 		lines = append(lines, m.emptyLines(total, inner)...)
 	}
 

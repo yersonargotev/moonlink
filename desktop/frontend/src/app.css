@@ -1,0 +1,1088 @@
+@import "./tokens.css";
+
+/* A native macOS feel: the system font and colors from the theme's
+   semantic tokens (tokens.css), Latte in the light appearance and Mocha,
+   the TUI's, in the dark one. The page is transparent so the window's
+   vibrancy shows through the sidebar; the other panes paint their own
+   background. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+body {
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--ml-text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+code,
+pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  user-select: text;
+}
+
+/* The top strip that drags the window (its traffic lights sit there). */
+.titlebar {
+  height: 52px;
+  flex: none;
+  --wails-draggable: drag;
+}
+
+.window {
+  display: flex;
+  height: 100%;
+}
+
+.sidebar {
+  width: 240px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--ml-sidebar) 55%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--ml-border) 60%, transparent);
+  overflow-y: auto;
+}
+
+/* The sidebar's right edge: a thin strip over its border that resizes it. */
+.resizer {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:focus-visible {
+  outline: none;
+  background: var(--ml-accent);
+}
+
+.list {
+  /* Its width is the remembered one; it gives way when the window narrows. */
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px;
+  background: var(--ml-background);
+  overflow-y: auto;
+}
+
+.detail {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px 24px;
+  background: var(--ml-background);
+  border-left: 1px solid var(--ml-border);
+  overflow-y: auto;
+}
+
+/* The list shares the window with the detail Pane: like the TUI's
+   responsive layout, it drops its repository column, then its assignees,
+   rather than squeezing the titles. */
+.list {
+  min-width: 300px;
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .issue .repo-col {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue .assignees {
+    display: none;
+  }
+
+  .issue,
+  .issue:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 96px 2.5em;
+  }
+}
+
+.list h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--ml-muted);
+}
+
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree {
+  padding: 0 10px 12px;
+}
+
+.owner-name {
+  display: block;
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ml-muted);
+}
+
+.project-row {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  gap: 0 6px;
+  padding: 5px 8px 5px 2px;
+  border-radius: 6px;
+}
+
+.project[aria-selected="true"] > .project-row,
+.repo[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.project-row.current {
+  font-weight: 600;
+}
+
+.fold {
+  width: 14px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ml-muted);
+  font-size: 11px;
+  line-height: inherit;
+}
+
+.repo {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  margin-left: 22px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.repo-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.repo-count {
+  color: var(--ml-muted);
+  font-size: 11px;
+}
+
+.scope {
+  margin-top: auto;
+  display: flex;
+  gap: 12px;
+  padding: 10px 18px 14px;
+  color: var(--ml-muted);
+}
+
+.scope label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.narrowing {
+  color: var(--ml-muted);
+  font-weight: 400;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 8px;
+  border-bottom: 1px solid var(--ml-border);
+}
+
+.tabs [role="tab"] {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 4px 10px;
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--ml-accent);
+  font-weight: 600;
+}
+
+.issues {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 16px;
+}
+
+.issue {
+  display: grid;
+  /* fold, number, title, repository, assignees, Status, age: fixed widths
+     so the columns line up from row to row */
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 120px 96px 2.5em;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.issue:hover {
+  background: color-mix(in srgb, var(--ml-surface) 60%, transparent);
+}
+
+.issue:not(:has(.repo-col)) {
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+}
+
+/* The title truncates; the parent hint and sub-issue progress around it
+   stay whole, as in the TUI. */
+.issue .title {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.issue .title-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+}
+
+.issue .hint,
+.issue .progress {
+  flex: none;
+}
+
+.issue .repo-col {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.issue .number,
+.issue .age,
+.issue .hint,
+.issue .assignees,
+.issue .repo-col,
+.issue .progress {
+  color: var(--ml-muted);
+}
+
+.issue .assignees,
+.issue .status {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.issue .title.parent .title-text {
+  font-weight: 600;
+}
+
+.issue .progress.complete {
+  color: var(--ml-state-open);
+}
+
+.issue .age {
+  text-align: right;
+}
+
+.today-group h2 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.today-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.today-row {
+  display: grid;
+  /* key, title, project, marker: fixed widths so the columns line up
+     across groups, as in the TUI */
+  grid-template-columns: 15em minmax(0, 1fr) 9em 8em;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.today-row.one-project {
+  grid-template-columns: 15em minmax(0, 1fr) 8em;
+}
+
+.today-row:hover {
+  background: color-mix(in srgb, var(--ml-surface) 60%, transparent);
+}
+
+.today-row .title {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.today-row .title-text,
+.today-row .key,
+.today-row .project-col,
+.today-row .marker {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.today-row .title-text {
+  unicode-bidi: isolate;
+}
+
+.today-row .hint {
+  flex: none;
+}
+
+.today-row .key,
+.today-row .hint,
+.today-row .project-col {
+  color: var(--ml-muted);
+}
+
+.problem-line {
+  margin: 4px 0;
+  color: var(--ml-state-closed);
+}
+
+.status-in-progress {
+  color: var(--ml-status-in-progress);
+}
+
+.status-up-next {
+  color: var(--ml-status-up-next);
+}
+
+.status-done {
+  color: var(--ml-status-done);
+}
+
+.project-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.project-meta {
+  color: var(--ml-muted);
+  font-size: 11px;
+}
+
+.project-error {
+  grid-column: 1 / -1;
+  color: var(--ml-state-closed);
+  font-size: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.problem p {
+  color: var(--ml-state-closed);
+}
+
+.empty code,
+.command {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ml-surface);
+}
+
+button {
+  font: inherit;
+  padding: 4px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--ml-border);
+  background: var(--ml-surface);
+  color: var(--ml-text);
+}
+
+button:focus-visible,
+.project:focus-visible,
+.repo:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: 1px;
+}
+
+.onboarding {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ml-background);
+}
+
+.onboarding-card {
+  max-width: 460px;
+  margin: 40px auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.onboarding-card h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.onboarding-card details {
+  margin: 12px 0;
+  color: var(--ml-muted);
+}
+
+.onboarding-card pre {
+  white-space: pre-wrap;
+  font-size: 11px;
+}
+
+/* The refresh state sits in the list Pane's title bar, at its right. */
+.list > .titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.refresh-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ml-muted);
+  font-size: 11px;
+}
+
+.spinner {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ml-border);
+  border-top-color: var(--ml-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ml-state-closed) 50%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ml-state-closed) 10%, var(--ml-background));
+}
+
+.refresh-problem p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.refresh-problem code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ml-surface);
+}
+
+.issue[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.detail .placeholder {
+  margin: auto;
+}
+
+/* The conversation: GitHub's rendered HTML (sanitized), in the app's
+   tokens. Its text can be selected and copied. */
+.conversation {
+  user-select: text;
+  cursor: auto;
+}
+
+.conversation h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.conversation header p {
+  margin: 0 0 12px;
+}
+
+.conversation a {
+  color: var(--ml-accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.conversation a:hover {
+  text-decoration: underline;
+}
+
+.related h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ml-muted);
+}
+
+.related ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.related li {
+  padding: 2px 0;
+}
+
+.pr-state {
+  margin-left: 6px;
+  font-size: 11px;
+}
+
+.pr-state.open {
+  color: var(--ml-state-open);
+}
+
+.pr-state.draft {
+  color: var(--ml-state-draft);
+}
+
+.pr-state.merged {
+  color: var(--ml-state-merged);
+}
+
+.pr-state.closed {
+  color: var(--ml-state-closed);
+}
+
+.entry {
+  margin: 0 0 12px;
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.entry-head {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  background: var(--ml-surface);
+  border: none;
+  border-radius: 0;
+  text-align: left;
+}
+
+.entry.hidden .entry-head {
+  color: var(--ml-muted);
+}
+
+.entry .author {
+  font-weight: 600;
+}
+
+.entry > .markdown-body,
+.entry > p {
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.entry > .reactions {
+  padding-top: 0;
+}
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.reactions {
+  margin: 0 0 8px;
+}
+
+.markdown-body {
+  overflow-wrap: anywhere;
+}
+
+.markdown-body img {
+  max-width: 100%;
+}
+
+.markdown-body pre {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ml-surface);
+  overflow-x: auto;
+}
+
+.markdown-body code {
+  font-size: 12px;
+}
+
+.markdown-body :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--ml-surface);
+}
+
+.markdown-body blockquote {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  border-left: 3px solid var(--ml-border);
+  color: var(--ml-muted);
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 4px 10px;
+  border: 1px solid var(--ml-border);
+}
+
+.markdown-body .contains-task-list {
+  list-style: none;
+  padding-left: 1.2em;
+}
+
+.markdown-body .task-list-item-checkbox {
+  margin: 0 0.3em 0 -1.2em;
+}
+
+.markdown-body .user-mention,
+.markdown-body .issue-link {
+  font-weight: 600;
+}
+
+/* Writes (#76): the open item's actions, the comment composer, the new issue form, the status line. */
+select,
+input,
+textarea {
+  font: inherit;
+  color: var(--ml-text);
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: 1px;
+}
+
+.item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.composer textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.new-issue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.new-issue h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.new-issue label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ml-muted);
+}
+
+.new-issue textarea {
+  resize: vertical;
+}
+
+.form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.new-issue-button {
+  margin-left: auto;
+}
+
+.status-line {
+  margin: 8px 0 0;
+  color: var(--ml-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The PRs tab's rows: fold gutter, number, title, repository, state,
+   review, Status, age. The repository drops first in a narrow list, as in
+   the TUI. */
+.issue.pull {
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 96px 2.5em;
+}
+
+.issue.pull:not(:has(.repo-col)) {
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px 2.5em;
+}
+
+/* Narrower, the PRs tab drops columns in the TUI's order (Updated, then
+   Repo, then Review) so the titles stay readable. */
+@container (max-width: 760px) {
+  .issue.pull .age,
+  .issue.pull .repo-col {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue.pull .review {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 96px;
+  }
+}
+
+.issue.pull .pr-state {
+  margin-left: 0;
+  font-size: inherit;
+}
+
+.review-approved {
+  color: var(--ml-review-approved);
+}
+
+.review-changes {
+  color: var(--ml-review-changes);
+}
+
+.review-review {
+  color: var(--ml-review-required);
+}
+
+.review-requested {
+  color: var(--ml-review-requested);
+}
+
+.verdict-approved {
+  color: var(--ml-verdict-approved);
+}
+
+.verdict-changes-requested {
+  color: var(--ml-verdict-changes);
+}
+
+.verdict-commented,
+.verdict-dismissed {
+  color: var(--ml-muted);
+}
+
+/* A review thread, under its review: a fold header, the end of its diff
+   hunk, then its comments. */
+.review-thread {
+  margin: 0 12px 12px;
+  border-left: 2px solid var(--ml-review-thread);
+  padding-left: 10px;
+}
+
+.review-thread > .fold-head {
+  display: block;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-thread .anchor {
+  color: var(--ml-review-thread);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.review-thread .diff {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ml-surface) 50%, transparent);
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.diff-hunk {
+  color: var(--ml-diff-hunk);
+}
+
+.diff-added {
+  color: var(--ml-diff-added);
+}
+
+.diff-deleted {
+  color: var(--ml-diff-deleted);
+}
+
+.review-thread .entry {
+  margin-bottom: 8px;
+}
+
+/* Keyboard focus (#81): the focused row, tree item, Tab, or article shows an accent ring. */
+.window [role="treeitem"]:focus-visible,
+.window [role="option"]:focus-visible,
+.window [role="tab"]:focus-visible,
+.today-row:focus-visible,
+.entry:focus-visible,
+.detail:focus-visible {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.project:focus-visible,
+.repo:focus-visible {
+  outline: none;
+}
+
+.project:focus-visible > .project-row,
+.repo:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ml-accent);
+  border-radius: 6px;
+}
+
+/* The list search (⌘F). */
+.search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 4px;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--ml-text);
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 6px;
+}
+
+.search:focus {
+  outline: 2px solid var(--ml-accent);
+  outline-offset: -1px;
+}
+
+/* An ancestor shown only for a match under it, faint as in the TUI. */
+.issue.context {
+  opacity: 0.55;
+}
+
+/* The ⌘K command palette. */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: color-mix(in srgb, var(--ml-background) 35%, transparent);
+}
+
+.palette {
+  width: min(560px, 90vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ml-background);
+  border: 1px solid var(--ml-border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.palette > input {
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ml-text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--ml-border);
+  outline: none;
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.palette-option {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.palette-option.active {
+  background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
+}
+
+.palette-group {
+  color: var(--ml-muted);
+  font-size: 12px;
+}
+
+.palette-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-hint {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
+.palette-empty {
+  margin: 0;
+  padding: 10px 14px;
+}
+
+/* The link picker's question before it unlinks a repository. */
+.link-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.link-confirm p {
+  flex-basis: 100%;
+  margin: 0 0 4px;
+}
+
+/* The copy menu opens as a row of its own under the item actions, the
+   Detail Pane's width, so it never leaves a narrow Pane. */
+.copy {
+  display: contents;
+}
+
+.copy-menu {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.copy-menu button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+}
+
+.copy-menu button:focus-visible,
+.copy-menu button:hover {
+  background: var(--ml-selected);
+}
+
+.copy-label {
+  font-weight: 600;
+}
+
+.item-actions button {
+  white-space: nowrap;
+}

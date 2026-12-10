@@ -14,6 +14,7 @@
 
 - Run `moonlink today [--all] [--json]` in a terminal.
 - Press `3` in the TUI (see [tui.md](./tui.md)).
+- Click the `Today` tab in the desktop app (see [desktop.md](./desktop.md) **Today tab**).
 
 ## Driving it with moonlink-verify
 

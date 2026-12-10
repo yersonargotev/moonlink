@@ -1,11 +1,11 @@
 ---
 name: verify-moonlink
-description: "Build MoonLink and drive the real binary against a real GitHub sandbox project: CLI --json commands, the TUI in a private tmux server, and a project Status round-trip, with an isolated HOME and captured evidence. Use to prove a MoonLink CLI or TUI change works end to end, not just in tests."
+description: "Build MoonLink and drive the real binary against a real GitHub sandbox project: CLI --json commands, the TUI in a private tmux server, the desktop app through playwright-cli and its native window, and a project Status round-trip, with an isolated HOME and captured evidence. Use to prove a MoonLink CLI, TUI, or desktop app change works end to end, not just in tests."
 ---
 
 # Verify MoonLink
 
-MoonLink is a Go CLI and Bubble Tea TUI (`moonlink`) over GitHub Projects (v2). The tests use fakes and never touch the network. This skill proves the real binary against a real GitHub sandbox: build it, give it a disposable HOME and config that pin one sandbox project, run CLI commands, drive the TUI in tmux, and capture evidence.
+MoonLink is a Go CLI and Bubble Tea TUI (`moonlink`), and a Wails desktop app (`moonlink-desktop`, macOS), over GitHub Projects (v2). The tests use fakes and never touch the network. This skill proves the real binary against a real GitHub sandbox: build it, give it a disposable HOME and config that pin one sandbox project, run CLI commands, drive the TUI in tmux, and capture evidence.
 
 Everything goes through one helper, `scripts/moonlink-verify` (paths below are relative to this skill directory). Run `scripts/moonlink-verify help` for its usage.
 
@@ -13,7 +13,7 @@ Everything goes through one helper, `scripts/moonlink-verify` (paths below are r
 
 The sandbox belongs to whoever runs the skill. Nothing here is tied to one user or organization. Before you start, check these four things:
 
-- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes.
+- `go`, `gh`, and `tmux` are on `PATH`, plus `apm` for the [packages](features/packages.md) recipes. The [desktop app](features/desktop.md) recipes run on macOS only and also need `npm` (Node 24), `playwright-cli`, and the Xcode command line tools (cgo); `desktop screenshot` needs Screen Recording permission, and `desktop set-frame`, `click`, `menu`, `key`, `type`, `ax`, and `sheet` need Accessibility permission, for the terminal that runs the helper.
 - `gh auth status` lists the sandbox login on the host. MoonLink needs the `repo`, `read:org`, and `project` scopes to read and change Projects. Do not run `gh auth switch`, `gh auth login`, or `gh auth refresh` for verification. MoonLink reads each profile's token with `gh auth token -u <user>`, so the active account does not matter.
 - A sandbox Project (v2) exists. It is owned by that login or one of its organizations, has a `Status` single-select field, and holds at least one issue you may change and then restore.
 - These environment variables are exported:
@@ -37,7 +37,7 @@ If any of these is missing, ask the user for it. Do not guess a project; a mutat
 
 Safety rules:
 
-- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. The [link](features/link.md) journeys also link and unlink repositories on `MOONLINK_VERIFY_PROJECT` and restore its original links. The [agent guide](features/agent-guide.md) omissions recipe adds a draft issue and a pull request to `MOONLINK_VERIFY_PROJECT` through gh, and removes both. The [today](features/today.md) unmapped-Status recipe adds a pull request the same way, clears its Status, and removes it. The [sub-issues](features/sub-issues.md) create recipe (only with `create` allowed) opens a temporary parent issue in `mi-wiki` through gh and two issues in the project through `issue create --parent`, then removes both from the project and closes all three; its attach recipe (only with `parent` allowed) opens the same kind of three temporary issues through gh, links them with `issue parent`, and undoes them the same way. The helper allows `issue parent` only when each side is an issue this run created (titled `verify <run id> …`), a pull request, or a reference that does not exist. The [status](features/status.md) pull request round-trip adds a pull request the same way as the today recipe, gives it a Status, changes and restores it, and removes it. `scripts/moonlink-verify cli` refuses `issue status` and `pr status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`, and it allows `assign` and `comment` (of `issue` and `pr`) only on `MOONLINK_VERIFY_ITEM` and `MOONLINK_VERIFY_PR`; the recipe undoes both through gh ([features/assign-comment.md](features/assign-comment.md)). It refuses `project link` and `project unlink` unless `link` is in `MOONLINK_VERIFY_ALLOW` and the project is `MOONLINK_VERIFY_PROJECT`; the first one snapshots the linked repositories, and `cleanup` restores them. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config. It refuses `moonlink packages install` through plain `cli`, because that command writes into the current directory; `packages cli` runs it inside the run's own packages repository.
+- The journeys make two live mutations, both on `MOONLINK_VERIFY_ITEM` in `MOONLINK_VERIFY_PROJECT`, and restore both: a Status change, and (in the TUI spinner recipe, only when the item has no assignee) assigning `MOONLINK_VERIFY_USER` with `a`, which is removed through gh afterwards. The [link](features/link.md) journeys also link and unlink repositories on `MOONLINK_VERIFY_PROJECT` and restore its original links. The [agent guide](features/agent-guide.md) omissions recipe adds a draft issue and a pull request to `MOONLINK_VERIFY_PROJECT` through gh, and removes both. The [today](features/today.md) unmapped-Status recipe adds a pull request the same way, clears its Status, and removes it. The [sub-issues](features/sub-issues.md) create recipe (only with `create` allowed) opens a temporary parent issue in `mi-wiki` through gh and two issues in the project through `issue create --parent`, then removes both from the project and closes all three; its attach recipe (only with `parent` allowed) opens the same kind of three temporary issues through gh, links them with `issue parent`, and undoes them the same way. The helper allows `issue parent` only when each side is an issue this run created (titled `verify <run id> …`), a pull request, or a reference that does not exist. The [desktop](features/desktop.md) pull request writes recipe adds `MOONLINK_VERIFY_PR` to the project with a Status, sets and restores it, assigns the sandbox user and comments on it and on a related pull request (undone through gh), sets and restores a sub-issue's Status, and removes the pull request from the project. The desktop link recipe (only with `link` allowed) links a repository of the owner to `MOONLINK_VERIFY_PROJECT` through the window and unlinks it, after `snapshot-links`, so `cleanup` restores the original links too. The desktop copy recipes overwrite the Mac's clipboard: save it with `pbpaste` first and put it back. The desktop writes recipe changes `MOONLINK_VERIFY_ITEM`'s Status and restores it through the app, and (with `assign`, `comment`, and `create` allowed) assigns the sandbox user and comments on it, undone through gh, and creates a temporary `verify <run id> …` issue in a project repository, which it removes from the project and closes through gh. The [status](features/status.md) pull request round-trip adds a pull request the same way as the today recipe, gives it a Status, changes and restores it, and removes it. `scripts/moonlink-verify cli` refuses `issue status` and `pr status` without `--project $MOONLINK_VERIFY_PROJECT`. It refuses `assign`, `comment`, and `create` unless the user has allowed them through `MOONLINK_VERIFY_ALLOW=assign,comment,create`, and it allows `assign` and `comment` (of `issue` and `pr`) only on `MOONLINK_VERIFY_ITEM` and `MOONLINK_VERIFY_PR`; the recipe undoes both through gh ([features/assign-comment.md](features/assign-comment.md)). It refuses `project link` and `project unlink` unless `link` is in `MOONLINK_VERIFY_ALLOW` and the project is `MOONLINK_VERIFY_PROJECT`; the first one snapshots the linked repositories, and `cleanup` restores them. It always refuses `moonlink setup`, which edits `~/.ssh`, git, and gh config. It refuses `moonlink packages install` through plain `cli`, because that command writes into the current directory; `packages cli` runs it inside the run's own packages repository.
 - Never run the binary without the helper: a bare `moonlink` reads the user's real config and cache.
 - `moonlink skill setup` and `skill remove` write under HOME and `CLAUDE_CONFIG_DIR`. The helper never passes your own `CLAUDE_CONFIG_DIR` to the binary, so they stay inside the disposable HOME (see [features/skill-setup.md](features/skill-setup.md)).
 - Leave `GH_CONFIG_DIR` and the user's dotfiles alone. The helper reads gh's config dir from your environment and passes it through unchanged.
@@ -143,6 +143,31 @@ MoonLink picks a profile by the item's owner, so a read-only command about an it
 
 `scripts/moonlink-verify config twin` adds a second profile, `twin`, for the run's own user, so two profiles reach the sandbox project. It drives the per-profile copies of [issue list](features/issue-list.md) without `--project`; a command that names a project still runs as the first profile, `sandbox`.
 
+The desktop app (macOS only) is driven through its server-mode build: the same Go service and frontend, served over HTTP on a free local port in the run's tmux server, with the run's HOME and the gh shim (gh calls land in `desktop.gh`), and driven with `playwright-cli` in a browser session named after the run. The native window runs from the same build with the same environment; capturing it needs Screen Recording permission. `MOONLINK_VERIFY_DESKTOP_OFFLINE=1` on `desktop start` or `desktop window` sends the app's GitHub requests to a closed local port, so it is offline:
+
+```sh
+scripts/moonlink-verify desktop build                 # npm run build in desktop/frontend, then both binaries and MoonLink.app into the run
+scripts/moonlink-verify desktop start [--finder]      # server mode; --finder: Finder's empty environment and minimal PATH
+scripts/moonlink-verify desktop open                  # opens the page in the run's playwright-cli session
+scripts/moonlink-verify desktop pw snapshot           # any playwright-cli command, run from the evidence dir and logged
+scripts/moonlink-verify desktop pw screenshot --filename=<label>.png
+scripts/moonlink-verify desktop window                # the native window, from MoonLink.app, brought to the front
+scripts/moonlink-verify desktop screenshot <label>    # the native window to <label>.png
+scripts/moonlink-verify desktop state                 # the app's remembered state (desktop-state.json in the run's HOME)
+scripts/moonlink-verify desktop log                   # the app's log, copied to evidence/desktop-app.log
+scripts/moonlink-verify desktop frame                 # the native window's x y width height
+scripts/moonlink-verify desktop set-frame <x> <y> <w> <h>   # move and resize it (System Events: needs Accessibility)
+scripts/moonlink-verify desktop click <x> <y>         # click the native window at x y points from its top-left (needs Accessibility)
+scripts/moonlink-verify desktop menu <menu> <item>    # click a menu bar item (needs Accessibility)
+scripts/moonlink-verify desktop key <key> [cmd|shift|ctrl|opt]...   # one key into the native window (needs Accessibility)
+scripts/moonlink-verify desktop type <text>           # text into the native window (needs Accessibility)
+scripts/moonlink-verify desktop ax <label>            # the native window's accessibility tree (what VoiceOver reads) to <label>.txt
+scripts/moonlink-verify desktop sheet [<button>]      # the window's sheet text; click a button
+scripts/moonlink-verify desktop clipboard <label>     # the Mac clipboard to evidence/<label>.txt
+scripts/moonlink-verify desktop token expired|valid   # gh auth token answers a token GitHub refuses (401), or the real one
+scripts/moonlink-verify desktop stop
+```
+
 The recipes live in [features/README.md](features/README.md). Start there.
 
 ## Evidence
@@ -171,7 +196,7 @@ scripts/moonlink-verify cleanup
 
 `cleanup` does the following, in order:
 
-1. Kills the run's own tmux server, and nothing else.
+1. Closes the run's playwright-cli session and kills the run's own tmux server (the TUI and the desktop app), and nothing else.
 2. Restores every snapshotted Status through `moonlink issue status`, or `moonlink pr status` for a pull request item.
 3. Verifies each restored Status through gh and prints `ok` or `FAIL` for each item.
 4. Restores the snapshotted linked repositories through `moonlink project link`/`unlink`, and verifies them through gh.
@@ -182,7 +207,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|stop`, `packages init|cli|apm`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|token expired|valid|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|state|log|frame|set-frame|click|menu|key|type|ax|sheet|clipboard|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
 
 ## Maintenance
 
