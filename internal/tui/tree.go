@@ -75,10 +75,10 @@ func (m Model) tree(b board.Board, q board.Query) []listRow {
 	at := make([]int, len(full))      // index in out of each shown row
 	hidden := make([]bool, len(full)) // under a collapsed parent
 	for i, r := range full {
-		row := today.Row{Board: b, Item: r.Item}
+		row := m.inProject(today.Row{Board: b, Item: r.Item})
 		up := -1
 		if r.Up >= 0 {
-			parent := today.Row{Board: b, Item: full[r.Up].Item}
+			parent := m.inProject(today.Row{Board: b, Item: full[r.Up].Item})
 			if hidden[r.Up] || (!filtering && m.collapsed[foldKey(parent)]) {
 				hidden[i] = true
 				continue

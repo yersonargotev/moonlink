@@ -65,9 +65,22 @@ func (m Model) listRows() []listRow {
 	items := m.board.Select(q)
 	out := make([]listRow, len(items))
 	for i, it := range items {
-		out[i] = listRow{Row: today.Row{Board: *m.board, Item: it}, up: -1}
+		out[i] = listRow{Row: m.inProject(today.Row{Board: *m.board, Item: it}), up: -1}
 	}
 	return out
+}
+
+// inProject is r, a row of a pinned repository's board, as the row of the
+// pinned project that has its item, if one does, so the item shows and
+// changes its project Status there. Other rows are left as they are.
+func (m Model) inProject(r today.Row) today.Row {
+	if r.Board.Repo == nil {
+		return r
+	}
+	if b, it, ok := m.replay.Snapshot().InProject(r.Board.Profile.Host, r.Item); ok {
+		r.Board, r.Item = b, it
+	}
+	return r
 }
 
 // highlighted is the row under the list highlight, if any.
@@ -396,11 +409,15 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	if it.Status == "" {
 		status = muted.Render(app.NoStatus)
 	}
-	if !it.InProject() { // a related pull request
+	if !it.InProject() { // a related pull request, or a pinned repository's item outside every pinned project
 		status = muted.Render("not in project")
 	}
 	lines = append(lines, wrap(strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "), width)...)
-	lines = append(lines, field("Project", []string{strings.TrimSpace(b.Ref() + " " + b.Project.Title)})...)
+	var project []string
+	if b.Repo == nil {
+		project = []string{strings.TrimSpace(b.Ref() + " " + b.Project.Title)}
+	}
+	lines = append(lines, field("Project", project)...)
 	lines = append(lines, field("Repo", []string{it.Repo})...)
 	if p := it.Parent; p != nil {
 		name := m.text(p.Key())
@@ -435,8 +452,8 @@ func (m *Model) syncDetail() {
 	if r, ok := m.highlighted(); ok && m.listTab() {
 		lines = m.viewDetail(r.Board, r.Item, inner)
 		of = r.Item.Key()
-		if m.current >= 0 {
-			of = m.pins[m.current].Ref() + " " + of
+		if m.board != nil {
+			of = m.board.Ref() + " " + of
 		}
 	}
 	m.detail.SetContentLines(lines)

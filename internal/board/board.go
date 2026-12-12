@@ -24,17 +24,40 @@ import (
 	"github.com/yersonargotev/moonlink/internal/project"
 )
 
-// Board is a project's board together with the profile it was read as.
-// Profile.User is "me" for the mine scope.
+// Board is a project's board, or a pinned repository's, together with
+// the profile it was read as. Profile.User is "me" for the mine scope.
 type Board struct {
 	app.Board
 	Profile config.Profile
+	// Repo is set on a pinned repository's board, which has no Project:
+	// its items are the repository's (see LoadRepo).
+	Repo *Repo
 }
 
-// Ref is the project's "<owner>/<number>", or "" for a board with no
-// project (MyWork).
+// Repo is a pinned repository whose board holds at most RepoLimit open
+// issues and as many open pull requests, the most recently updated.
+type Repo struct {
+	Name         string // "<owner>/<name>"
+	Issues       int    // open issues in the repository
+	PullRequests int    // open pull requests in the repository
+}
+
+// RepoLimit is how many open items of each kind a pinned repository's
+// board holds.
+const RepoLimit = 100
+
+// Total is how many items of kind k are open in the repository.
+func (r Repo) Total(k app.ItemKind) int {
+	return app.RepoItems{Issues: r.Issues, PullRequests: r.PullRequests}.Total(k)
+}
+
+// Ref is the project's "<owner>/<number>", a pinned repository's
+// "<owner>/<name>", or "" for a board of neither (MyWork).
 func (b Board) Ref() string {
-	if b.Project.Owner == "" {
+	switch {
+	case b.Repo != nil:
+		return b.Repo.Name
+	case b.Project.Owner == "":
 		return ""
 	}
 	return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number)
@@ -91,6 +114,27 @@ func (l Loader) LoadReachable(ctx context.Context, cfg config.Config) (boards []
 		boards = append(boards, b)
 	}
 	return boards, errs
+}
+
+// LoadRepo fetches pinned repository r's open items as the profile that
+// reads it (config.Config.RepoProfile).
+func (l Loader) LoadRepo(ctx context.Context, cfg config.Config, r config.PinnedRepo) (Board, error) {
+	prof, ok := cfg.RepoProfile(r.Owner, r.Profile)
+	if !ok {
+		return Board{}, fmt.Errorf("no profile reads %s; pin it with --profile <name>", r.Repo())
+	}
+	auth, err := l.auths.Auth(ctx, prof)
+	if err == nil {
+		var items app.RepoItems
+		if items, err = l.app.GitHub.RepoItems(ctx, auth, r.Repo(), RepoLimit); err == nil {
+			return Board{
+				Board:   app.Board{Items: items.Items},
+				Profile: prof,
+				Repo:    &Repo{Name: r.Repo(), Issues: items.Issues, PullRequests: items.PullRequests},
+			}, nil
+		}
+	}
+	return Board{}, fmt.Errorf("load %s (profile %s): %w", r.Repo(), prof.Name, err)
 }
 
 func (l Loader) loadAs(ctx context.Context, prof config.Profile, owner string, number int) (Board, error) {

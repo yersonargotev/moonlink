@@ -127,7 +127,10 @@ type GitHub struct {
 	myWorkErrs   map[app.Auth]error      // see FailMyWork
 	myWorkCalls  []app.StateFilter       // see MyWorkCalls
 	myWorkHold   chan struct{}           // while non-nil, MyWork waits for it to close
+	repoItems    map[repoKey][]app.Item  // see SetRepoItems
 }
+
+type repoKey struct{ host, token, repo string }
 
 type createdIssue struct {
 	item app.Item
@@ -296,6 +299,7 @@ func NewGitHub() *GitHub {
 		standalone: map[app.Auth][]app.Item{},
 		myWork:     map[app.Auth]app.MyWork{},
 		myWorkErrs: map[app.Auth]error{},
+		repoItems:  map[repoKey][]app.Item{},
 	}
 }
 
@@ -768,6 +772,42 @@ func (g *GitHub) AddToProject(_ context.Context, auth app.Auth, projectID, conte
 	b.Items = append(slices.Clone(b.Items), it)
 	g.boards[k] = b
 	return it.ID, nil
+}
+
+// SetRepoItems scripts the issues and pull requests of repository repo
+// ("<owner>/<name>", any case) as seen by token on host, in any state and
+// order: RepoItems keeps the open ones, sorts and cuts them, and counts
+// them. RepoItems for unscripted combinations fails as not found.
+func (g *GitHub) SetRepoItems(host, token, repo string, items ...app.Item) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.repoItems[repoKey{host, token, strings.ToLower(repo)}] = slices.Clone(items)
+}
+
+func (g *GitHub) RepoItems(_ context.Context, auth app.Auth, repo string, limit int) (app.RepoItems, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	items, ok := g.repoItems[repoKey{auth.Host, auth.Token, strings.ToLower(repo)}]
+	if !ok {
+		return app.RepoItems{}, fmt.Errorf("fake: no repository %s on %s visible to this token", repo, auth.Host)
+	}
+	var r app.RepoItems
+	for _, kind := range []app.ItemKind{app.KindIssue, app.KindPullRequest} {
+		var open []app.Item
+		for _, it := range items {
+			if it.Kind == kind && it.State == app.StateOpen {
+				open = append(open, it)
+			}
+		}
+		slices.SortStableFunc(open, func(x, y app.Item) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
+		if kind == app.KindIssue {
+			r.Issues = len(open)
+		} else {
+			r.PullRequests = len(open)
+		}
+		r.Items = append(r.Items, open[:min(len(open), limit)]...)
+	}
+	return r, nil
 }
 
 // SetRepositories scripts the repositories owner has, as seen by token on

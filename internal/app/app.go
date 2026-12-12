@@ -71,6 +71,11 @@ type GitHub interface {
 	// with the same fields as a Board item, Kind telling which it is.
 	// Project fields (ID, Status) are left empty.
 	Item(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// RepoItems fetches repository repo's ("<owner>/<name>") open issues
+	// and open pull requests, with the same fields as Item, each kind most
+	// recently updated first and cut at limit, and how many of each kind
+	// are open.
+	RepoItems(ctx context.Context, auth Auth, repo string, limit int) (RepoItems, error)
 	// AddSubIssue makes the issue with node ID subIssueID a sub-issue of
 	// the issue with node ID parentID (addSubIssue). It never replaces an
 	// existing parent: GitHub refuses a sub-issue that already has one.
@@ -385,6 +390,23 @@ func (k ItemKind) Command() string {
 		return "pr"
 	}
 	return "issue"
+}
+
+// RepoItems are a repository's open issues and pull requests as GitHub.RepoItems
+// reads them: Items holds at most its limit of each kind, out of Issues
+// and PullRequests.
+type RepoItems struct {
+	Items        []Item // issues, then pull requests, each most recently updated first
+	Issues       int    // open issues in the repository
+	PullRequests int    // open pull requests in the repository
+}
+
+// Total is how many items of kind k are open in the repository.
+func (r RepoItems) Total(k ItemKind) int {
+	if k == KindPullRequest {
+		return r.PullRequests
+	}
+	return r.Issues
 }
 
 // ItemState is an item's lifecycle state on GitHub (not its project Status).

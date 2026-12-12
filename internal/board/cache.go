@@ -20,6 +20,9 @@ type (
 		Version int          `json:"version"`
 		Boards  []cacheBoard `json:"boards"`
 		// Added after version 1 shipped: a cache without it decodes with
+		// no pinned repositories.
+		Repos []cacheBoard `json:"repos,omitempty"`
+		// Added after version 1 shipped: a cache without it decodes with
 		// no My work.
 		MyWork []cacheMyWork `json:"myWork,omitempty"`
 	}
@@ -36,6 +39,13 @@ type (
 		// Added after version 1 shipped: a cache without it decodes with
 		// no related pull requests.
 		Related []cacheItem `json:"related,omitempty"`
+		// Added later still: set on a pinned repository's board only.
+		Repo *cacheRepo `json:"repo,omitempty"`
+	}
+	cacheRepo struct {
+		Name         string `json:"name"`
+		Issues       int    `json:"issues"`
+		PullRequests int    `json:"pullRequests"`
 	}
 	cacheProject struct {
 		ID     string `json:"id"`
@@ -124,6 +134,9 @@ func LoadCache(sys app.System) Snapshot {
 	for _, b := range f.Boards {
 		s.Boards = append(s.Boards, b.board())
 	}
+	for _, b := range f.Repos {
+		s.Repos = append(s.Repos, b.board())
+	}
 	for _, w := range f.MyWork {
 		mw := MyWork{Board: Board{Profile: w.Profile.profile()}, Cut: w.Cut}
 		for _, ci := range w.Items {
@@ -139,6 +152,9 @@ func SaveCache(sys app.System, s Snapshot) error {
 	f := cacheFile{Version: cacheVersion, Boards: make([]cacheBoard, 0, len(s.Boards))}
 	for _, b := range s.Boards {
 		f.Boards = append(f.Boards, toCache(b))
+	}
+	for _, b := range s.Repos {
+		f.Repos = append(f.Repos, toCache(b))
 	}
 	for _, w := range s.MyWork {
 		cw := cacheMyWork{Profile: toCacheProfile(w.Profile), Cut: w.Cut}
@@ -169,6 +185,9 @@ func toCache(b Board) cacheBoard {
 	}
 	for _, it := range b.Related {
 		c.Related = append(c.Related, toCacheItem(it))
+	}
+	if r := b.Repo; r != nil {
+		c.Repo = &cacheRepo{Name: r.Name, Issues: r.Issues, PullRequests: r.PullRequests}
 	}
 	return c
 }
@@ -215,6 +234,9 @@ func (c cacheBoard) board() Board {
 	}
 	for _, ci := range c.Related {
 		b.Related = append(b.Related, ci.item())
+	}
+	if r := c.Repo; r != nil {
+		b.Repo = &Repo{Name: r.Name, Issues: r.Issues, PullRequests: r.PullRequests}
 	}
 	return b
 }

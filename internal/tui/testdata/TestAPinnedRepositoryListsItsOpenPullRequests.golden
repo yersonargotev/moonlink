@@ -1,0 +1,24 @@
+   Issues  [ PRs ]  Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ Projects                 │┃ PRs · acme/api                                            [mine 1/1] ┃
+│ acme                     │┃ › #42  Paginate search                                     open   1h ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
+│   ├── api              4 │┃                                                                      ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
+│                          │┃                                                                      ┃
+│ Repositories             │┃                                                                      ┃
+│ acme                     │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ ›   api                  │╭──────────────────────────────────────────────────────────────────────╮
+│ bob                      ││ Paginate search                                                      │
+│     tools                ││ acme/api#42 · open · not in project · 0 comments                     │
+│                          ││ Project    —                                                         │
+│                          ││ Repo       acme/api                                                  │
+│                          ││ Assignees  —                                                         │
+│                          ││ Branch     —                                                         │
+│                          ││ Author     alice                                                     │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+→ detail • ← sidebar • a assign me • c comment • o open • y copy • / filter • m m… • ? more • q quit

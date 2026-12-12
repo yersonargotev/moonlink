@@ -82,7 +82,7 @@ func (f *createForm) focus() tea.Cmd {
 }
 
 func (m Model) openCreate() (tea.Model, tea.Cmd) {
-	if m.board == nil {
+	if m.board == nil || m.board.Repo != nil {
 		m.showOutcome("Select a project first")
 		return m, nil
 	}
