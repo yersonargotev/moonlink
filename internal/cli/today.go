@@ -96,20 +96,22 @@ func writeTodayTable(w io.Writer, s today.Summary, profiles bool) error {
 		return err
 	}
 	lines := strings.SplitAfter(buf.String(), "\n")
+	var out strings.Builder
 	for i, g := range s.Groups {
 		if i > 0 {
-			fmt.Fprintln(w)
+			out.WriteString("\n")
 		}
-		fmt.Fprintf(w, "%s (%d)\n", g.Title, len(g.Rows))
+		fmt.Fprintf(&out, "%s (%d)\n", g.Title, len(g.Rows))
 		for _, l := range lines[:len(g.Rows)] {
-			io.WriteString(w, l)
+			out.WriteString(l)
 		}
 		lines = lines[len(g.Rows):]
 	}
 	if n := s.Notice(); n != "" {
-		fmt.Fprintf(w, "\n%s\n", n)
+		fmt.Fprintf(&out, "\n%s\n", n)
 	}
-	return nil
+	_, err := io.WriteString(w, out.String())
+	return err
 }
 
 // todaySummary is the stable `today --json` schema: since, the three
