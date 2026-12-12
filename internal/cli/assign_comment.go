@@ -68,7 +68,8 @@ func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kin
 // owners include its repository's owner: --profile (profile), else the
 // pinned repository's saved profile, else the profile whose My work has it
 // (board.FoundBy). It is "" when a profile owns the repository, which then
-// acts, and refuses a --profile naming another. Never the active gh account.
+// acts, and refuses any --profile (owningProfile). Never the active gh
+// account.
 func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, profile string) (string, error) {
 	repo, _, err := app.ParseItemRef(ref)
 	if err != nil {
@@ -80,11 +81,8 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 		}
 	}
 	owner, name, _ := strings.Cut(repo, "/")
-	if owning, ok := cfg.ProfileFor(owner); ok {
-		if profile != "" && profile != owning.Name {
-			return "", fmt.Errorf("%s is in profile %s, whose owners include %q; drop --profile", repo, owning.Name, owner)
-		}
-		return "", nil
+	if _, ok, err := owningProfile(cfg, "", owner, profile != ""); ok || err != nil {
+		return "", err
 	}
 	if profile != "" {
 		return profile, nil
@@ -100,6 +98,24 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 		return "", fmt.Errorf("%s: no profile includes %q, and looking for it in My work failed: %w", ref, owner, err)
 	}
 	return "", fmt.Errorf("%s: no profile includes %q and none has %s in My work; pass --profile <name> to choose the profile to act as", ref, owner, ref)
+}
+
+// owningProfile is the first step of the Acting profile rule, shared by
+// moonlink gh and the item writes: the profile that includes owner (on
+// host, or on any host when host is "", as for an item reference, which
+// names none) acts on its repositories (ok). A --profile given with it
+// (flagged) is refused, naming that profile, even when it names that same
+// profile, since the owning profile acts either way.
+func owningProfile(cfg config.Config, host, owner string, flagged bool) (owning config.Profile, ok bool, err error) {
+	if host == "" {
+		owning, ok = cfg.ProfileFor(owner)
+	} else {
+		owning, ok = cfg.ProfileOn(host, owner)
+	}
+	if ok && flagged {
+		return config.Profile{}, true, fmt.Errorf("the owner %q is in profile %s, which acts on its repositories; drop --profile", owner, owning.Name)
+	}
+	return owning, ok, nil
 }
 
 // assignment is what `<kind> assign` or `<kind> unassign` does: its

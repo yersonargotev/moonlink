@@ -179,7 +179,7 @@ func TestUnassignProfileFlagErrors(t *testing.T) {
 	}{
 		{"UnknownProfile", []string{"issue", "unassign", "oss/tool#5", "--profile", "nope"}, `no profile named "nope"`},
 		{"OwnerHasAProfile", []string{"pr", "unassign", "acme/web#21", "--profile", "personal"},
-			`acme/web is in profile work, whose owners include "acme"; drop --profile`},
+			`the owner "acme" is in profile work, which acts on its repositories; drop --profile`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _, gh := outsideApp(t)
