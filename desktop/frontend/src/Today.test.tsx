@@ -93,6 +93,22 @@ describe("Today tab", () => {
     expect(done[1]).toHaveTextContent("merged");
   });
 
+  it("lists My work items, which belong to no pinned project, beside the projects' rows", async () => {
+    const withMyWork = (p: string, r: string, all: boolean): TodayList => {
+      const l = monday(p, r, all);
+      l.groups = (l.groups ?? []).map((g) => g.id !== "up_next" ? g : { ...g, rows: [...(g.rows ?? []),
+        row("oss/tool#8", "", "requested", { title: "Upstream fix", kind: "pull_request" })] });
+      return l;
+    };
+    await openToday(fakeApi([sidebar()], undefined, withMyWork));
+
+    const upNext = await screen.findAllByRole("listitem", { name: /^acme\/api#5|^oss\/tool#8/ });
+    expect(upNext.map((r) => r.getAttribute("aria-label"))).toEqual(["acme/api#5 Rate limit search", "oss/tool#8 Upstream fix"]);
+    expect(upNext[0]).toHaveTextContent("acme/12");
+    expect(upNext[1]).not.toHaveTextContent("acme/12");
+    expect(upNext[1]).toHaveTextContent("requested");
+  });
+
   it("hides the project column when every row shares it", async () => {
     const one = (p: string, r: string, all: boolean): TodayList => {
       const l = monday(p, r, all);
