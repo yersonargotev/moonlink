@@ -1,0 +1,37 @@
+name: Changelog
+
+# Separate from ci.yml so that adding or removing the no-changelog label
+# re-runs only this check, not the whole build matrix.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    # A pull request with no user-facing change takes the no-changelog label.
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # HEAD is the merge of the pull request into its base, so HEAD^1..HEAD
+      # is exactly what the pull request changes.
+      - name: CLI and doctor changes update CHANGELOG.md
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          code=$(printf '%s\n' "$changed" | grep -E '^internal/(cli|doctor)/' | grep -v '_test\.go$' || true)
+          if [ -z "$code" ]; then
+            echo "No change to internal/cli or internal/doctor outside tests."
+            exit 0
+          fi
+          if printf '%s\n' "$changed" | grep -qx 'CHANGELOG.md'; then
+            echo "CHANGELOG.md is updated."
+            exit 0
+          fi
+          echo "::error file=CHANGELOG.md::This pull request changes internal/cli or internal/doctor but not CHANGELOG.md. Add an entry under [Unreleased], or add the no-changelog label if nothing user-facing changed."
+          printf '%s\n' "$code"
+          exit 1
