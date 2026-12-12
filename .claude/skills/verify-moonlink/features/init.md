@@ -28,7 +28,7 @@ Preconditions:
 - **Decline.** Run `scripts/moonlink-verify cli init-declined -- init`. Exit code `1`, stdout ends with `Aborted; nothing was written.`, and no config exists afterwards.
 - **Write.** Run `scripts/moonlink-verify cli init-first-run -- init --yes`. Exit code `0`. stdout shows the YAML with one `- name: <login>` block per account in `gh auth status`, each with `host`, `user`, and `organizations: [...]`, then `Wrote ...` and the five next steps.
 - **TUI without pins.** Run `tui start`, `tui wait 'Pin one with' 15`, `tui wait 'Updated [0-9]{2}:[0-9]{2}' 15`, and capture `tui-no-pins`. The sidebar shows `No pinned projects.`, `Pin one with:`, and `moonlink project pin`, and the status line `Updated hh:mm` (the refresh runs without pins). Quit and stop.
-- **Today without pins.** Run `scripts/moonlink-verify cli today-no-pins -- today`. Exit code `0`, and stdout is the three groups, each `(0)`.
+- **Today without pins.** Run `scripts/moonlink-verify cli today-no-pins -- today`. Exit code `0`, and stdout is the three groups holding the My work of every profile `init` wrote, each row with `-` for its project (see **My work** in [today.md](./today.md)); a group is `(0)` only when no profile has such an item.
 - **Pin.** Run `scripts/moonlink-verify cli first-run-pin -- project pin "$MOONLINK_VERIFY_PROJECT"`, then `scripts/moonlink-verify cli first-run-list -- project list`. The pin prints `Pinned <project> (<title>)`, and the list includes the sandbox under the sandbox user's profile.
 
 ## Gotchas

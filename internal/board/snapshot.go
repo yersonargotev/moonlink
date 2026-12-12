@@ -9,12 +9,13 @@ import (
 )
 
 // Snapshot is the last fetched board of every pinned project and pinned
-// repository. The TUI renders from it, refreshes it in the background, and
-// keeps it in a JSON cache file (cache.go) so the next launch starts from
-// it.
+// repository, and the last searched My work of every profile. The TUI
+// renders from it, refreshes it in the background, and keeps it in a JSON
+// cache file (cache.go) so the next launch starts from it.
 type Snapshot struct {
-	Boards []Board // in pin order
-	Repos  []Board // the pinned repositories' boards, in pin order
+	Boards []Board  // in pin order
+	Repos  []Board  // the pinned repositories' boards, in pin order
+	MyWork []MyWork // in profile order
 }
 
 // RepoBoard returns the snapshot's board for pinned repository repo
@@ -57,19 +58,23 @@ func (s Snapshot) Board(ref string) (Board, bool) {
 }
 
 // Refresh loads the board of every pinned project, then of every pinned
-// repository, in pin order. A project or repository that fails keeps its
-// board from prev, if any, and its error is returned keyed by the pin's
-// ref (a repository's "<owner>/<name>"); failed is nil when everything
-// loaded. One refresh asks gh for a profile's token once.
+// repository, in pin order, then searches the My work of every profile, in
+// profile order. A project, repository, or My work search that fails keeps
+// its data from prev, if any, and its error is returned keyed by the pin's
+// ref (a repository's "<owner>/<name>") or by MyWorkKey; failed is nil
+// when everything loaded. One refresh asks gh for a profile's token once.
 func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot) (s Snapshot, failed map[string]error) {
 	loader := NewLoader(a, app.WithRelated)
+	fail := func(key string, err error) {
+		if failed == nil {
+			failed = map[string]error{}
+		}
+		failed[key] = err
+	}
 	for _, p := range cfg.Pinned {
 		b, err := loader.Load(ctx, cfg, p.Ref())
 		if err != nil {
-			if failed == nil {
-				failed = map[string]error{}
-			}
-			failed[p.Ref()] = err
+			fail(p.Ref(), err)
 			var ok bool
 			if b, ok = prev.Board(p.Ref()); !ok {
 				continue
@@ -80,16 +85,24 @@ func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot) 
 	for _, r := range cfg.PinnedRepos {
 		b, err := loader.LoadRepo(ctx, cfg, r)
 		if err != nil {
-			if failed == nil {
-				failed = map[string]error{}
-			}
-			failed[r.Repo()] = err
+			fail(r.Repo(), err)
 			var ok bool
 			if b, ok = prev.RepoBoard(r.Repo()); !ok {
 				continue
 			}
 		}
 		s.Repos = append(s.Repos, b)
+	}
+	for _, prof := range cfg.Profiles {
+		w, err := loader.MyWork(ctx, prof, app.AllItems)
+		if err != nil {
+			fail(MyWorkKey(prof), err)
+			var ok bool
+			if w, ok = prev.myWorkOf(prof); !ok {
+				continue
+			}
+		}
+		s.MyWork = append(s.MyWork, w)
 	}
 	return s, failed
 }

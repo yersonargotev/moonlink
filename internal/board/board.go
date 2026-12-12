@@ -4,8 +4,9 @@
 // (`moonlink issue list`) and the TUI's item tabs both go through it, so they
 // always show the same items in the same order.
 //
-// A Snapshot (snapshot.go) holds the boards of every pinned project. Refresh
-// rebuilds it, keeping stale boards for projects that fail, and
+// A Snapshot (snapshot.go) holds the boards of every pinned project and the
+// My work of every profile (mywork.go). Refresh rebuilds it, keeping stale
+// data for projects and searches that fail, and
 // LoadCache/SaveCache keep it in <user cache dir>/moonlink/snapshot.json
 // through app.System. A Replay (replay.go) shows a user's local edits over
 // it until a refresh supersedes them, for every interface that edits.
@@ -50,11 +51,14 @@ func (r Repo) Total(k app.ItemKind) int {
 	return app.RepoItems{Issues: r.Issues, PullRequests: r.PullRequests}.Total(k)
 }
 
-// Ref is the project's "<owner>/<number>", or a pinned repository's
-// "<owner>/<name>".
+// Ref is the project's "<owner>/<number>", a pinned repository's
+// "<owner>/<name>", or "" for a board of neither (MyWork).
 func (b Board) Ref() string {
-	if b.Repo != nil {
+	switch {
+	case b.Repo != nil:
 		return b.Repo.Name
+	case b.Project.Owner == "":
+		return ""
 	}
 	return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number)
 }

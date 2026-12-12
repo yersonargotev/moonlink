@@ -22,6 +22,14 @@ type (
 		// Added after version 1 shipped: a cache without it decodes with
 		// no pinned repositories.
 		Repos []cacheBoard `json:"repos,omitempty"`
+		// Added after version 1 shipped: a cache without it decodes with
+		// no My work.
+		MyWork []cacheMyWork `json:"myWork,omitempty"`
+	}
+	cacheMyWork struct {
+		Profile cacheProfile `json:"profile"`
+		Items   []cacheItem  `json:"items"`
+		Cut     bool         `json:"cut"`
 	}
 	cacheBoard struct {
 		Project cacheProject `json:"project"`
@@ -96,6 +104,9 @@ type (
 		Repo   string `json:"repo"`
 		Number int    `json:"number"`
 		URL    string `json:"url"`
+		// Added after version 1 shipped: a cache without it decodes with
+		// no pull request state.
+		State string `json:"state,omitempty"`
 	}
 	cacheProfile struct {
 		Name          string   `json:"name"`
@@ -126,6 +137,13 @@ func LoadCache(sys app.System) Snapshot {
 	for _, b := range f.Repos {
 		s.Repos = append(s.Repos, b.board())
 	}
+	for _, w := range f.MyWork {
+		mw := MyWork{Board: Board{Profile: w.Profile.profile()}, Cut: w.Cut}
+		for _, ci := range w.Items {
+			mw.Items = append(mw.Items, ci.item())
+		}
+		s.MyWork = append(s.MyWork, mw)
+	}
 	return s
 }
 
@@ -137,6 +155,13 @@ func SaveCache(sys app.System, s Snapshot) error {
 	}
 	for _, b := range s.Repos {
 		f.Repos = append(f.Repos, toCache(b))
+	}
+	for _, w := range s.MyWork {
+		cw := cacheMyWork{Profile: toCacheProfile(w.Profile), Cut: w.Cut}
+		for _, it := range w.Items {
+			cw.Items = append(cw.Items, toCacheItem(it))
+		}
+		f.MyWork = append(f.MyWork, cw)
 	}
 	data, err := json.Marshal(f)
 	if err != nil {
@@ -150,7 +175,7 @@ func toCache(b Board) cacheBoard {
 	c := cacheBoard{
 		Project: cacheProject{ID: p.ID, Owner: p.Owner, Number: p.Number, Title: p.Title, URL: p.URL, Closed: p.Closed},
 		Status:  cacheStatus{ID: b.Status.ID},
-		Profile: cacheProfile{Name: b.Profile.Name, Host: b.Profile.Host, User: b.Profile.User, Organizations: b.Profile.Organizations},
+		Profile: toCacheProfile(b.Profile),
 	}
 	for _, o := range b.Status.Options {
 		c.Status.Options = append(c.Status.Options, cacheOption{ID: o.ID, Name: o.Name})
@@ -167,6 +192,14 @@ func toCache(b Board) cacheBoard {
 	return c
 }
 
+func toCacheProfile(p config.Profile) cacheProfile {
+	return cacheProfile{Name: p.Name, Host: p.Host, User: p.User, Organizations: p.Organizations}
+}
+
+func (c cacheProfile) profile() config.Profile {
+	return config.Profile{Name: c.Name, Host: c.Host, User: c.User, Organizations: c.Organizations}
+}
+
 func toCacheItem(it app.Item) cacheItem {
 	ci := cacheItem{
 		ID: it.ID, ContentID: it.ContentID, Kind: string(it.Kind), Repo: it.Repo, Number: it.Number,
@@ -179,7 +212,7 @@ func toCacheItem(it app.Item) cacheItem {
 		ci.Parent = &cacheIssueRef{Repo: p.Repo, Number: p.Number}
 	}
 	for _, pr := range it.PullRequests {
-		ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
+		ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, State: string(pr.State)})
 	}
 	return ci
 }
@@ -191,7 +224,7 @@ func (c cacheBoard) board() Board {
 			Project: app.Project{ID: p.ID, Owner: p.Owner, Number: p.Number, Title: p.Title, URL: p.URL, Closed: p.Closed},
 			Status:  app.StatusField{ID: c.Status.ID},
 		},
-		Profile: config.Profile{Name: c.Profile.Name, Host: c.Profile.Host, User: c.Profile.User, Organizations: c.Profile.Organizations},
+		Profile: c.Profile.profile(),
 	}
 	for _, o := range c.Status.Options {
 		b.Status.Options = append(b.Status.Options, app.StatusOption{ID: o.ID, Name: o.Name})
@@ -220,7 +253,7 @@ func (ci cacheItem) item() app.Item {
 		it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
 	}
 	for _, pr := range ci.PullRequests {
-		it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL})
+		it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, State: app.ItemState(pr.State)})
 	}
 	return it
 }
