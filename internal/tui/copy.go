@@ -56,7 +56,8 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 		m.showOutcome("Project " + ref + " is not loaded yet")
 		return m, nil
 	}
-	if repo := m.cursor.repo; repo != "" {
+	if m.cursor.kind == nodeProjectRepo {
+		repo := m.cursor.repo
 		for _, it := range b.Items {
 			if u := board.RepoURL(it); u != "" && sameRepo(it.Repo, repo) {
 				return m, m.copy(u)

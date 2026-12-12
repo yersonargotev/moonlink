@@ -30,19 +30,30 @@ import (
 // `n` proposes it as the new issue's repository, and `y` on a project
 // repository copies the repository's URL.
 
-// node is a selectable sidebar entry: a pinned project, or one of its
-// project repositories when repo is set. count is a project's number of
-// project repositories in the tree (0 when it has no children), or a
-// project repository's number of items; it is not part of a node's
+// nodeKind is what a sidebar node stands for.
+type nodeKind int
+
+const (
+	nodeProject     nodeKind = iota // a pinned project; the zero node is the first pin's
+	nodeProjectRepo                 // one of a pinned project's project repositories
+)
+
+// node is a selectable sidebar entry of some kind. count is a project's
+// number of project repositories in the tree (0 when it has no children),
+// or a project repository's number of items; it is not part of a node's
 // identity (see is).
 type node struct {
-	pin   int    // index in Model.pins
-	repo  string // "" for the project itself
+	kind  nodeKind
+	pin   int    // index in Model.pins of the project, or of the project repository's project
+	repo  string // the project repository, for nodeProjectRepo
 	count int
 }
 
+// projectNode is the node of pin i.
+func projectNode(i int) node { return node{kind: nodeProject, pin: i} }
+
 // is reports whether n and o are the same entry.
-func (n node) is(o node) bool { return n.pin == o.pin && sameRepo(n.repo, o.repo) }
+func (n node) is(o node) bool { return n.kind == o.kind && n.pin == o.pin && sameRepo(n.repo, o.repo) }
 
 // sameRepo reports whether a and b name the same repository: GitHub
 // compares "<owner>/<name>" case-insensitively.
@@ -66,10 +77,10 @@ func (m Model) nodes() []node {
 	var out []node
 	for i, p := range m.pins {
 		repos := m.projectRepos(i)
-		out = append(out, node{pin: i, count: len(repos)})
+		out = append(out, node{kind: nodeProject, pin: i, count: len(repos)})
 		if m.expanded[p.Ref()] {
 			for _, r := range repos {
-				out = append(out, node{pin: i, repo: r.Repo, count: r.Items})
+				out = append(out, node{kind: nodeProjectRepo, pin: i, repo: r.Repo, count: r.Items})
 			}
 		}
 	}
@@ -82,7 +93,7 @@ func (m Model) cursorIndex(nodes []node) int {
 	if i := slices.IndexFunc(nodes, m.cursor.is); i >= 0 {
 		return i
 	}
-	if i := slices.IndexFunc(nodes, node{pin: m.cursor.pin}.is); i >= 0 {
+	if i := slices.IndexFunc(nodes, projectNode(m.cursor.pin).is); i >= 0 {
 		return i
 	}
 	return 0
@@ -101,7 +112,7 @@ func (m *Model) moveCursor(step int) {
 // has one; selecting a project also expands it.
 func (m *Model) selectNode(n node) {
 	m.cursor, m.current, m.narrow = n, n.pin, n.repo
-	if n.repo == "" {
+	if n.kind == nodeProject {
 		m.expanded[m.pins[n.pin].Ref()] = true
 	}
 	m.sel = [3]int{}
@@ -120,8 +131,8 @@ func (m *Model) revalidateNarrowing() {
 		!slices.ContainsFunc(m.projectRepos(m.current), func(r board.ProjectRepo) bool { return sameRepo(r.Repo, m.narrow) }) {
 		m.narrow, m.sel = "", [3]int{}
 	}
-	if m.cursor.repo != "" && !slices.ContainsFunc(m.nodes(), m.cursor.is) {
-		m.cursor.repo = ""
+	if m.cursor.kind == nodeProjectRepo && !slices.ContainsFunc(m.nodes(), m.cursor.is) {
+		m.cursor = projectNode(m.cursor.pin)
 	}
 }
 
@@ -183,7 +194,7 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 	}
 	n := nodes[m.cursorIndex(nodes)]
 	ref := m.pins[n.pin].Ref()
-	folds := n.repo == "" && n.count > 0
+	folds := n.kind == nodeProject && n.count > 0
 	switch {
 	case right && folds && !m.expanded[ref]:
 		return sideMove{help: "expand", do: func(m *Model) { m.expanded[ref] = true }}, true
@@ -194,8 +205,8 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 			}
 			m.focus = focusList
 		}}, true
-	case n.repo != "":
-		return sideMove{help: "up", do: func(m *Model) { m.cursor = node{pin: n.pin} }}, true
+	case n.kind == nodeProjectRepo:
+		return sideMove{help: "up", do: func(m *Model) { m.cursor = projectNode(n.pin) }}, true
 	case folds && m.expanded[ref]:
 		return sideMove{help: "collapse", do: func(m *Model) { m.expanded[ref] = false }}, true
 	}
@@ -240,7 +251,8 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			prefix = "› "
 		}
 		var line string
-		if n.repo == "" {
+		switch n.kind {
+		case nodeProject:
 			if n.pin == 0 || !strings.EqualFold(p.Owner, m.pins[n.pin-1].Owner) {
 				add(heading.Render(m.text(p.Owner)), -1)
 			}
@@ -253,13 +265,13 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			}
 			label := strings.TrimSpace(fmt.Sprintf("%s #%d", m.text(p.Title), p.Number))
 			line = ansi.Truncate(prefix+string(fold)+" "+label, width, "…")
-		} else {
+		case nodeProjectRepo:
 			name := n.repo
 			if owner, rest, ok := strings.Cut(n.repo, "/"); ok && strings.EqualFold(owner, p.Owner) {
 				name = rest // the owner heading above already names it
 			}
 			guide := "├──"
-			if i == len(nodes)-1 || nodes[i+1].repo == "" {
+			if i == len(nodes)-1 || nodes[i+1].kind != nodeProjectRepo {
 				guide = "└──"
 			}
 			tail := fmt.Sprintf(" %d", n.count)
@@ -268,7 +280,7 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 				line = prefix + muted.Render(guide) + line[len(prefix)+len(guide):]
 			}
 		}
-		current := n.pin == m.current && (n.repo == "" || sameRepo(n.repo, m.narrow))
+		current := n.pin == m.current && (n.kind == nodeProject || sameRepo(n.repo, m.narrow))
 		switch {
 		case i == cursor && sidebarFocused:
 			line = activeRow.Bold(current).Width(width).Render(line)

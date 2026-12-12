@@ -8,7 +8,9 @@ import (
 
 func TestWithoutPinsTheSidebarSaysHowToPin(t *testing.T) {
 	sys := pinnedSystem(t, "profiles:\n  - name: work\n    user: alice\n")
-	quitAndGolden(t, startApp(t, fake.NewApp(t, fake.WithSystem(sys))))
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys)))
+	waitText(t, tm, "Updated 09:00") // the refresh runs without pins too
+	quitAndGolden(t, tm)
 }
 
 func TestWhenMineHidesEveryItemTheListSaysToPressM(t *testing.T) {

@@ -193,11 +193,13 @@ func New(a *app.App) Model {
 		m.all = cfg.AllByDefault()
 	}
 	m.replay = board.NewReplay(board.LoadCache(a.System))
-	if len(m.pins) > 0 { // Init starts the refresh
+	if m.canRefresh() { // Init starts the refresh
 		m.refreshing = true
 		m.replay.StartRefresh()
 		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
-		m.current = 0     // the first pin in sidebar order, so work shows at once
+	}
+	if len(m.pins) > 0 {
+		m.current = 0 // the first pin in sidebar order, so work shows at once
 		m.expanded[m.pins[0].Ref()] = true
 		m.syncBoard()
 	}
@@ -229,10 +231,14 @@ type openedMsg struct {
 	err error
 }
 
-// startRefresh starts a refresh unless one is running (or nothing is
-// pinned).
+// canRefresh reports whether there is a config to refresh from: a refresh
+// runs with or without pinned projects, but not without a valid config.
+func (m Model) canRefresh() bool { return !m.noCfg && m.cfgErr == nil }
+
+// startRefresh starts a refresh unless one is running (or there is no
+// config to refresh from).
 func (m *Model) startRefresh() tea.Cmd {
-	if m.refreshing || len(m.pins) == 0 {
+	if m.refreshing || !m.canRefresh() {
 		return nil
 	}
 	m.refreshing = true
@@ -241,7 +247,8 @@ func (m *Model) startRefresh() tea.Cmd {
 	return m.refresh()
 }
 
-// refresh loads every pinned board and caches the result.
+// refresh loads every pinned board (none when nothing is pinned) and
+// caches the result.
 func (m Model) refresh() tea.Cmd {
 	a, cfg, prev, gen := m.app, m.cfg, m.replay.Base(), m.replay.Generation()
 	return func() tea.Msg {
