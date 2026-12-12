@@ -4,8 +4,9 @@
 // (`moonlink issue list`) and the TUI's item tabs both go through it, so they
 // always show the same items in the same order.
 //
-// A Snapshot (snapshot.go) holds the boards of every pinned project. Refresh
-// rebuilds it, keeping stale boards for projects that fail, and
+// A Snapshot (snapshot.go) holds the boards of every pinned project and the
+// My work of every profile (mywork.go). Refresh rebuilds it, keeping stale
+// data for projects and searches that fail, and
 // LoadCache/SaveCache keep it in <user cache dir>/moonlink/snapshot.json
 // through app.System. A Replay (replay.go) shows a user's local edits over
 // it until a refresh supersedes them, for every interface that edits.
