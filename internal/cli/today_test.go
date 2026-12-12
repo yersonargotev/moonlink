@@ -301,27 +301,69 @@ func TestTodayAllIncludesOtherPeoplesItems(t *testing.T) {
 	}
 }
 
-func TestTodayTablePrintsGroupsWithCounts(t *testing.T) {
-	code, out, errOut := runApp(t, todayApp(t, ""), "today")
+// With two profiles, the table is one column set for every group, aligned
+// as one table: key, title, profile, project, marker, with "-" for an item
+// in no project and for an empty marker.
+func TestTodayTableAlignsOneColumnSetAcrossGroups(t *testing.T) {
+	a := todayApp(t, "")
+	a.GitHub.(*fake.GitHub).SetMyWork("github.com", "tok-alice", app.Item{Kind: app.KindIssue, Repo: "oss/tool", Number: 3,
+		Title: "Third-party bug", State: app.StateOpen, Assignees: []string{"alice"}})
+
+	code, out, errOut := runApp(t, a, "today")
 
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	want := "In progress (2)\n" +
-		"  acme/web#18  Fix login     acme/12  In Progress\n" +
-		"  acme/web#21  Fix redirect  acme/12  In review\n" +
+		"  acme/web#18  Fix login        work      acme/12  In Progress\n" +
+		"  acme/web#21  Fix redirect     work      acme/12  In review\n" +
+		"\n" +
+		"Up next (2)\n" +
+		"  acme/api#5   Rate limit       work      acme/12  todo\n" +
+		"  oss/tool#3   Third-party bug  personal  -        -\n" +
+		"\n" +
+		"Done since Friday (3)\n" +
+		"  acme/api#2   Audit log        work      acme/12  done\n" +
+		"  acme/api#1   Closed Saturday  work      acme/12  done\n" +
+		"  acme/api#19  Cache search     work      acme/12  merged\n" +
+		"\n" +
+		"3 items hidden: Status not mapped (Backlog 1, Cooking 1, Queued 1)\n"
+	if out != want {
+		t.Fatalf("stdout =\n%s\nwant\n%s", out, want)
+	}
+}
+
+// With one profile, the table has no profile column.
+func TestTodayTableWithOneProfileHasNoProfileColumn(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", `profiles:
+  - name: work
+    user: alice-acme
+    organizations: [acme]
+pinned:
+  - owner: acme
+    number: 12
+    title: Roadmap
+`)
+	gh.SetBoard("github.com", "tok-acme", todayBoard())
+
+	code, out, errOut := runApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)), "today")
+
+	want := "In progress (2)\n" +
+		"  acme/web#18  Fix login        acme/12  In Progress\n" +
+		"  acme/web#21  Fix redirect     acme/12  In review\n" +
 		"\n" +
 		"Up next (1)\n" +
-		"  acme/api#5  Rate limit  acme/12  todo\n" +
+		"  acme/api#5   Rate limit       acme/12  todo\n" +
 		"\n" +
 		"Done since Friday (3)\n" +
 		"  acme/api#2   Audit log        acme/12  done\n" +
 		"  acme/api#1   Closed Saturday  acme/12  done\n" +
 		"  acme/api#19  Cache search     acme/12  merged\n" +
 		"\n" +
-		"3 items hidden: Status not mapped (Backlog 1, Cooking 1, Queued 1)\n"
-	if out != want {
-		t.Fatalf("stdout =\n%s\nwant\n%s", out, want)
+		"1 item hidden: Status not mapped (Backlog 1)\n"
+	if code != 0 || out != want {
+		t.Fatalf("exit %d, stderr %q, stdout =\n%s\nwant\n%s", code, errOut, out, want)
 	}
 }
 
@@ -417,7 +459,7 @@ func TestTodayJSONUnmappedIsAnEmptyArrayWhenNothingIsHidden(t *testing.T) {
 func TestTodayTableHasNoNoticeWhenNothingIsHidden(t *testing.T) {
 	code, out, errOut := runApp(t, todayApp(t, allMapped), "today")
 
-	if code != 0 || strings.Contains(out, "hidden") || !strings.HasSuffix(out, "acme/12  merged\n") {
+	if code != 0 || strings.Contains(out, "hidden") || !strings.HasSuffix(out, "acme/12       merged\n") {
 		t.Fatalf("exit %d, stderr %q, stdout\n%s\nwant no notice", code, errOut, out)
 	}
 }

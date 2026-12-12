@@ -130,7 +130,7 @@ func TestTodayMarksPullRequestsWithAReviewRequestForTheUser(t *testing.T) {
 		t.Fatalf("groups =\n%v\nwant\n%v", got, want)
 	}
 	_, table, _ := runApp(t, a, "today")
-	for _, row := range []string{"acme/web#50  Rotate session keys  acme/12  requested", "acme/web#51  Passkey prototype  acme/12  requested"} {
+	for _, row := range []string{"acme/web#50  Rotate session keys  work  acme/12  requested", "acme/web#51  Passkey prototype    work  acme/12  requested"} {
 		if !strings.Contains(table, row) {
 			t.Errorf("today table lacks %q:\n%s", row, table)
 		}
