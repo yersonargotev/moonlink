@@ -194,13 +194,23 @@ func TestTodayJSONNamesEachItemsProfile(t *testing.T) {
 	}
 }
 
-// The table shows "-" in the project column of an item in no project.
-func TestTodayTableShowsADashForAnItemInNoProject(t *testing.T) {
+// With only My work items, no row has a project or a marker, so the table
+// leaves both columns out instead of printing "-" filler.
+func TestTodayTableWithOnlyMyWorkHasNoProjectOrMarkerColumn(t *testing.T) {
 	personal := []app.Item{{Kind: app.KindIssue, Repo: "oss/tool", Number: 3, Title: "Third-party bug", State: app.StateOpen,
 		Assignees: []string{"alice"}}}
-	code, out, errOut := runApp(t, myWorkApp(t, twoProfilesConfig, personal, nil), "today")
+	work := workSearch()[:3] // acme/web#30 (draft, in progress), acme/api#31 (in progress), acme/api#32 (up next)
+	work = append(work[:1], work[2])
+	code, out, errOut := runApp(t, myWorkApp(t, twoProfilesConfig, personal, work), "today")
 
-	want := "In progress (0)\n\nUp next (1)\n  oss/tool#3  Third-party bug  -  -\n\nDone since Friday (0)\n"
+	want := "In progress (1)\n" +
+		"  acme/web#30  Draft redirect   work\n" +
+		"\n" +
+		"Up next (2)\n" +
+		"  oss/tool#3   Third-party bug  personal\n" +
+		"  acme/api#32  Fix was merged   work\n" +
+		"\n" +
+		"Done since Friday (0)\n"
 	if code != 0 || out != want {
 		t.Fatalf("exit %d, stderr %q, stdout =\n%s\nwant\n%s", code, errOut, out, want)
 	}

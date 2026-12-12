@@ -7,6 +7,11 @@
 // It also reports the optional tools of the machine (apm), whose absence
 // is a warning and never fails the run.
 //
+// Each profile check has an Area: AreaAPI checks gate MoonLink's reads and
+// writes, AreaGit checks only git over SSH. APIOK reports the AreaAPI
+// checks alone, so an agent can go on while only git setup is missing; OK
+// and the exit status still mean every check passed.
+//
 // Doctor only reads: it runs `gh --version`, `gh auth status --json hosts`,
 // `gh auth token -u <user> --hostname <host>`, and `apm --version`, reads
 // files, and makes read-only GitHub API calls. Failed checks carry the exact commands that
@@ -42,6 +47,7 @@ const (
 	CheckLoggedIn    = "logged_in"
 	CheckScopes      = "scopes"
 	CheckSSO         = "sso"
+	CheckGitScopes   = "git_scopes"
 	CheckSSHKey      = "ssh_key"
 	CheckSSHAlias    = "ssh_alias"
 	CheckSSHUpload   = "ssh_upload"
@@ -50,11 +56,41 @@ const (
 	CheckAPM         = "apm_installed"
 )
 
+// Area is what a failing check affects.
+type Area string
+
+const (
+	// AreaAPI checks gate MoonLink's reads and writes through the GitHub API.
+	AreaAPI Area = "api"
+	// AreaGit checks only affect git over SSH: cloning, pushing, and signing.
+	AreaGit Area = "git"
+)
+
+// checkInfo is each check's title in the text output and its Area (none
+// for an optional tool).
+var checkInfo = map[string]struct {
+	title string
+	area  Area
+}{
+	CheckGHInstalled: {"gh installed", AreaAPI},
+	CheckLoggedIn:    {"logged in", AreaAPI},
+	CheckScopes:      {"scopes", AreaAPI},
+	CheckSSO:         {"SSO", AreaAPI},
+	CheckGitScopes:   {"git scopes", AreaGit},
+	CheckSSHKey:      {"SSH key", AreaGit},
+	CheckSSHAlias:    {"SSH alias", AreaGit},
+	CheckSSHUpload:   {"key on GitHub", AreaGit},
+	CheckRewrites:    {"git rewrites", AreaGit},
+	CheckSigning:     {"commit signing", AreaGit},
+	CheckAPM:         {"apm installed", ""},
+}
+
 // Check is one line of the report. Its JSON form is part of the stable
 // `moonlink doctor --json` schema.
 type Check struct {
 	ID     string   `json:"id"`
-	Org    string   `json:"org,omitempty"` // set for CheckSSO
+	Area   Area     `json:"area,omitempty"` // empty for optional tools
+	Org    string   `json:"org,omitempty"`  // set for CheckSSO
 	Status Status   `json:"status"`
 	Detail string   `json:"detail"`
 	Fix    []string `json:"fix,omitempty"` // shell commands to run, in order
@@ -65,14 +101,18 @@ type ProfileReport struct {
 	Name   string  `json:"name"`
 	Host   string  `json:"host"`
 	User   string  `json:"user"`
-	OK     bool    `json:"ok"`
+	OK     bool    `json:"ok"`    // every check passed
+	APIOK  bool    `json:"apiOk"` // every AreaAPI check passed
 	Checks []Check `json:"checks"`
 }
 
-// Report is the whole doctor run. Optional holds the checks of tools that
-// only some commands need; they pass or warn, and never change OK.
+// Report is the whole doctor run. OK is true when every check of every
+// profile passed, APIOK when every AreaAPI check did, so MoonLink's reads
+// and writes can work. Optional holds the checks of tools that only some
+// commands need; they pass or warn, and never change OK or APIOK.
 type Report struct {
 	OK       bool            `json:"ok"`
+	APIOK    bool            `json:"apiOk"`
 	Profiles []ProfileReport `json:"profiles"`
 	Optional []Check         `json:"optional"`
 }
@@ -86,18 +126,23 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 		hosts, statusErr = gh.Status(ctx, a.System)
 	}
 
-	r := Report{OK: true}
+	r := Report{OK: true, APIOK: true}
 	for _, p := range cfg.Profiles {
-		pr := ProfileReport{Name: p.Name, Host: p.Host, User: p.User}
+		pr := ProfileReport{Name: p.Name, Host: p.Host, User: p.User, OK: true, APIOK: true}
 		checks, auth := checkGH(ctx, a, p, version, versionErr, hosts, statusErr)
 		pr.Checks = append(checks, checkSetup(ctx, a, p, auth)...)
-		pr.OK = true
-		for _, c := range pr.Checks {
+		for i := range pr.Checks {
+			c := &pr.Checks[i]
+			c.Area = checkInfo[c.ID].area
 			if c.Status == Fail {
 				pr.OK = false
-				r.OK = false
+				if c.Area == AreaAPI {
+					pr.APIOK = false
+				}
 			}
 		}
+		r.OK = r.OK && pr.OK
+		r.APIOK = r.APIOK && pr.APIOK
 		r.Profiles = append(r.Profiles, pr)
 	}
 	r.Optional = []Check{checkAPM(ctx, a)}
@@ -132,6 +177,7 @@ func checkGH(ctx context.Context, a *app.App, p config.Profile, version string, 
 		for _, org := range p.SSOOrgs() {
 			checks = append(checks, Check{ID: CheckSSO, Org: org, Status: Skip, Detail: reason})
 		}
+		checks = append(checks, Check{ID: CheckGitScopes, Status: Skip, Detail: reason})
 		return checks, nil
 	}
 
@@ -182,21 +228,28 @@ func checkGH(ctx context.Context, a *app.App, p config.Profile, version string, 
 	}
 	checks = append(checks, Check{ID: CheckLoggedIn, Status: Pass, Detail: fmt.Sprintf("%s on %s", p.User, p.Host)})
 
-	if missing := gh.MissingScopes(acct.Scopes); len(missing) > 0 {
-		checks = append(checks, Check{
-			ID: CheckScopes, Status: Fail,
-			Detail: "missing " + strings.Join(missing, ", "),
-			Fix:    gh.RefreshCommands(p.Host, p.User, active, "-s", strings.Join(missing, ",")),
-		})
-	} else {
-		checks = append(checks, Check{ID: CheckScopes, Status: Pass, Detail: strings.Join(gh.RequiredScopes, ", ")})
-	}
-
+	checks = append(checks, checkScopes(CheckScopes, gh.APIScopes, p, acct, active))
 	auth = &app.Auth{Host: p.Host, Token: token}
 	for _, org := range p.SSOOrgs() {
 		checks = append(checks, checkSSO(ctx, a, *auth, p, active, org))
 	}
+	checks = append(checks, checkScopes(CheckGitScopes, gh.GitScopes, p, acct, active))
 	return checks, auth
+}
+
+// checkScopes checks that acct, p's account, has every scope of want. The
+// fix refreshes the missing ones, switching to acct and back when it is not
+// the active account.
+func checkScopes(id string, want []string, p config.Profile, acct gh.Account, active string) Check {
+	missing := gh.MissingScopes(want, acct.Scopes)
+	if len(missing) == 0 {
+		return Check{ID: id, Status: Pass, Detail: strings.Join(want, ", ")}
+	}
+	return Check{
+		ID: id, Status: Fail,
+		Detail: "missing " + strings.Join(missing, ", "),
+		Fix:    gh.RefreshCommands(p.Host, p.User, active, "-s", strings.Join(missing, ",")),
+	}
 }
 
 func checkSSO(ctx context.Context, a *app.App, auth app.Auth, p config.Profile, active, org string) Check {

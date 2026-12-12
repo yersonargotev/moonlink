@@ -78,14 +78,17 @@ func authStatus(aliceScopes, acmeScopes string) string {
 }
 
 type jsonReport struct {
-	OK       bool `json:"ok"`
+	OK       bool  `json:"ok"`
+	APIOK    *bool `json:"apiOk"`
 	Profiles []struct {
 		Name   string `json:"name"`
 		Host   string `json:"host"`
 		User   string `json:"user"`
 		OK     bool   `json:"ok"`
+		APIOK  *bool  `json:"apiOk"`
 		Checks []struct {
 			ID     string   `json:"id"`
+			Area   string   `json:"area"`
 			Org    string   `json:"org"`
 			Status string   `json:"status"`
 			Detail string   `json:"detail"`
@@ -94,6 +97,7 @@ type jsonReport struct {
 	} `json:"profiles"`
 	Optional []struct {
 		ID     string   `json:"id"`
+		Area   *string  `json:"area"`
 		Status string   `json:"status"`
 		Detail string   `json:"detail"`
 		Fix    []string `json:"fix"`
@@ -119,36 +123,47 @@ func TestDoctorJSONPassesHealthyProfilesOnSameHost(t *testing.T) {
 	if code != 0 || !r.OK {
 		t.Fatalf("code=%d ok=%v, want 0/true: %+v", code, r.OK, r)
 	}
-	type row struct{ profile, id, org, status string }
+	if r.APIOK == nil || !*r.APIOK {
+		t.Errorf("root apiOk = %v, want true", r.APIOK)
+	}
+	type row struct{ profile, id, org, area, status string }
 	var got []row
 	for _, p := range r.Profiles {
+		if p.APIOK == nil || !*p.APIOK {
+			t.Errorf("%s apiOk = %v, want true", p.Name, p.APIOK)
+		}
 		for _, c := range p.Checks {
-			got = append(got, row{p.Name, c.ID, c.Org, c.Status})
+			got = append(got, row{p.Name, c.ID, c.Org, c.Area, c.Status})
 		}
 	}
 	want := []row{
-		{"personal", "gh_installed", "", "pass"},
-		{"personal", "logged_in", "", "pass"},
-		{"personal", "scopes", "", "pass"},
-		{"personal", "sso", "alice-labs", "pass"},
-		{"personal", "ssh_key", "", "pass"},
-		{"personal", "ssh_alias", "", "pass"},
-		{"personal", "ssh_upload", "", "pass"},
-		{"personal", "git_rewrites", "", "pass"},
-		{"personal", "commit_signing", "", "pass"},
-		{"work", "gh_installed", "", "pass"},
-		{"work", "logged_in", "", "pass"},
-		{"work", "scopes", "", "pass"},
-		{"work", "sso", "acme", "pass"},
-		{"work", "sso", "acme-oss", "pass"},
-		{"work", "ssh_key", "", "pass"},
-		{"work", "ssh_alias", "", "pass"},
-		{"work", "ssh_upload", "", "pass"},
-		{"work", "git_rewrites", "", "pass"},
-		{"work", "commit_signing", "", "pass"},
+		{"personal", "gh_installed", "", "api", "pass"},
+		{"personal", "logged_in", "", "api", "pass"},
+		{"personal", "scopes", "", "api", "pass"},
+		{"personal", "sso", "alice-labs", "api", "pass"},
+		{"personal", "git_scopes", "", "git", "pass"},
+		{"personal", "ssh_key", "", "git", "pass"},
+		{"personal", "ssh_alias", "", "git", "pass"},
+		{"personal", "ssh_upload", "", "git", "pass"},
+		{"personal", "git_rewrites", "", "git", "pass"},
+		{"personal", "commit_signing", "", "git", "pass"},
+		{"work", "gh_installed", "", "api", "pass"},
+		{"work", "logged_in", "", "api", "pass"},
+		{"work", "scopes", "", "api", "pass"},
+		{"work", "sso", "acme", "api", "pass"},
+		{"work", "sso", "acme-oss", "api", "pass"},
+		{"work", "git_scopes", "", "git", "pass"},
+		{"work", "ssh_key", "", "git", "pass"},
+		{"work", "ssh_alias", "", "git", "pass"},
+		{"work", "ssh_upload", "", "git", "pass"},
+		{"work", "git_rewrites", "", "git", "pass"},
+		{"work", "commit_signing", "", "git", "pass"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("checks =\n%v\nwant\n%v", got, want)
+	}
+	if r.Optional[0].Area != nil {
+		t.Errorf("optional apm check has area %q, want none", *r.Optional[0].Area)
 	}
 	if r.Profiles[0].Host != "github.com" || r.Profiles[1].User != "alice-acme" {
 		t.Errorf("profile identity wrong: %+v", r.Profiles)
@@ -249,25 +264,29 @@ func TestDoctorPrintsChecklistPerProfile(t *testing.T) {
 	want := `personal (alice on github.com)
   ✓ gh installed: gh version 2.103.3 (2026-10-20)
   ✓ logged in: alice on github.com
-  ✓ scopes: repo, read:org, project, admin:public_key, admin:ssh_signing_key
+  ✓ scopes: repo, read:org, project
   ✓ SSO alice-labs: authorized
-  ✓ SSH key: ~/.ssh/id_ed25519_personal
-  ✓ SSH alias: Host github.com-personal
-  ✓ key on GitHub: authentication and signing
-  ✓ git rewrites: git@github.com:alice-labs/, git@github.com:alice/ via github.com-personal
-  ✓ commit signing: SSH key ~/.ssh/id_ed25519_personal.pub
+  Git over SSH
+    ✓ git scopes: admin:public_key, admin:ssh_signing_key
+    ✓ SSH key: ~/.ssh/id_ed25519_personal
+    ✓ SSH alias: Host github.com-personal
+    ✓ key on GitHub: authentication and signing
+    ✓ git rewrites: git@github.com:alice-labs/, git@github.com:alice/ via github.com-personal
+    ✓ commit signing: SSH key ~/.ssh/id_ed25519_personal.pub
 
 work (alice-acme on github.com)
   ✓ gh installed: gh version 2.103.3 (2026-10-20)
   ✓ logged in: alice-acme on github.com
-  ✓ scopes: repo, read:org, project, admin:public_key, admin:ssh_signing_key
+  ✓ scopes: repo, read:org, project
   ✓ SSO acme: authorized
   ✓ SSO acme-oss: authorized
-  ✓ SSH key: ~/.ssh/id_ed25519_work
-  ✓ SSH alias: Host github.com-work
-  ✓ key on GitHub: authentication and signing
-  ✓ git rewrites: git@github.com:acme/, git@github.com:acme-oss/, git@github.com:alice-acme/ via github.com-work
-  ✓ commit signing: SSH key ~/.ssh/id_ed25519_work.pub
+  Git over SSH
+    ✓ git scopes: admin:public_key, admin:ssh_signing_key
+    ✓ SSH key: ~/.ssh/id_ed25519_work
+    ✓ SSH alias: Host github.com-work
+    ✓ key on GitHub: authentication and signing
+    ✓ git rewrites: git@github.com:acme/, git@github.com:acme-oss/, git@github.com:alice-acme/ via github.com-work
+    ✓ commit signing: SSH key ~/.ssh/id_ed25519_work.pub
 
 Optional
   ✓ apm installed: Agent Package Manager (APM) CLI version 0.35.1
@@ -324,8 +343,12 @@ func snapshot(t *testing.T, root string) map[string]string {
 	return files
 }
 
+// The scopes check covers only what the API needs, and git_scopes what only
+// setup needs; each fix refreshes its own missing scopes, switching to an
+// inactive account and back. A missing API scope makes apiOk false for the
+// profile and the root.
 func TestDoctorReportsMissingScopesWithFixForActiveAndInactiveAccounts(t *testing.T) {
-	sys, gh := healthyMachine(t)
+	sys, gh := setUpMachine(t)
 	sys.Respond("gh auth status --json hosts", fake.Response{Stdout: []byte(authStatus(
 		"gist, read:org, repo",
 		"admin:public_key, gist, project, read:org, repo",
@@ -334,22 +357,34 @@ func TestDoctorReportsMissingScopesWithFixForActiveAndInactiveAccounts(t *testin
 
 	code, r := doctorJSON(t, a)
 
-	if code == 0 || r.OK {
-		t.Fatalf("code=%d ok=%v, want non-zero/false", code, r.OK)
+	if code != 1 || r.OK || r.APIOK == nil || *r.APIOK {
+		t.Fatalf("code=%d ok=%v apiOk=%v, want 1/false/false", code, r.OK, r.APIOK)
 	}
-	personal := r.Profiles[0].Checks[2]
-	wantPersonal := []string{"gh auth refresh -h github.com -s project,admin:public_key,admin:ssh_signing_key"}
-	if personal.ID != "scopes" || personal.Status != "fail" || !slices.Equal(personal.Fix, wantPersonal) {
-		t.Errorf("active account scopes check = %+v, want fail with fix %q", personal, wantPersonal)
+	type row struct{ profile, id, area, status, detail, fix string }
+	var got []row
+	for _, p := range r.Profiles {
+		for _, c := range p.Checks {
+			if c.ID == "scopes" || c.ID == "git_scopes" {
+				got = append(got, row{p.Name, c.ID, c.Area, c.Status, c.Detail, strings.Join(c.Fix, "; ")})
+			}
+		}
 	}
-	work := r.Profiles[1].Checks[2]
-	wantWork := []string{
-		"gh auth switch -h github.com -u alice-acme",
-		"gh auth refresh -h github.com -s admin:ssh_signing_key",
-		"gh auth switch -h github.com -u alice",
+	want := []row{
+		{"personal", "scopes", "api", "fail", "missing project", "gh auth refresh -h github.com -s project"},
+		{"personal", "git_scopes", "git", "fail", "missing admin:public_key, admin:ssh_signing_key",
+			"gh auth refresh -h github.com -s admin:public_key,admin:ssh_signing_key"},
+		{"work", "scopes", "api", "pass", "repo, read:org, project", ""},
+		{"work", "git_scopes", "git", "fail", "missing admin:ssh_signing_key",
+			"gh auth switch -h github.com -u alice-acme; gh auth refresh -h github.com -s admin:ssh_signing_key; gh auth switch -h github.com -u alice"},
 	}
-	if work.ID != "scopes" || work.Status != "fail" || !slices.Equal(work.Fix, wantWork) {
-		t.Errorf("inactive account scopes check = %+v, want fail with fix %q", work, wantWork)
+	if !slices.Equal(got, want) {
+		t.Fatalf("scope checks =\n%v\nwant\n%v", got, want)
+	}
+	if p := r.Profiles[0]; p.OK || *p.APIOK {
+		t.Errorf("personal ok=%v apiOk=%v, want false/false: it lacks project", p.OK, *p.APIOK)
+	}
+	if p := r.Profiles[1]; p.OK || !*p.APIOK {
+		t.Errorf("work ok=%v apiOk=%v, want false/true: it lacks only a setup scope", p.OK, *p.APIOK)
 	}
 }
 
@@ -363,16 +398,27 @@ func TestDoctorReportsMissingSSHAndGitSetup(t *testing.T) {
 
 	code, r := doctorJSON(t, a)
 
-	if code == 0 || r.OK {
-		t.Fatalf("code=%d ok=%v, want failure", code, r.OK)
+	if code != 1 || r.OK {
+		t.Fatalf("code=%d ok=%v, want 1/false", code, r.OK)
+	}
+	if r.APIOK == nil || !*r.APIOK {
+		t.Errorf("root apiOk = %v, want true: only git checks fail", r.APIOK)
+	}
+	for _, p := range r.Profiles {
+		if p.OK || !*p.APIOK {
+			t.Errorf("%s ok=%v apiOk=%v, want false/true", p.Name, p.OK, *p.APIOK)
+		}
 	}
 	type row struct{ id, status, fix string }
 	var got []row
-	for _, c := range r.Profiles[1].Checks[5:] {
-		got = append(got, row{c.ID, c.Status, strings.Join(c.Fix, "; ")})
+	for _, c := range r.Profiles[1].Checks {
+		if c.Area == "git" {
+			got = append(got, row{c.ID, c.Status, strings.Join(c.Fix, "; ")})
+		}
 	}
 	fix := "moonlink setup --profile work"
 	want := []row{
+		{"git_scopes", "pass", ""},
 		{"ssh_key", "fail", fix},
 		{"ssh_alias", "fail", fix},
 		{"ssh_upload", "skip", ""},
@@ -400,7 +446,7 @@ func TestDoctorReportsAKeyMissingAsSigningKey(t *testing.T) {
 
 	code, out, _ := runApp(t, a, "doctor")
 
-	if code == 0 || !strings.Contains(out, "✗ key on GitHub: not uploaded as a signing key\n      run: moonlink setup --profile work\n") {
+	if code == 0 || !strings.Contains(out, "  Git over SSH\n    ✓ git scopes: admin:public_key, admin:ssh_signing_key\n    ✓ SSH key: ~/.ssh/id_ed25519_work\n    ✓ SSH alias: Host github.com-work\n    ✗ key on GitHub: not uploaded as a signing key\n        run: moonlink setup --profile work\n") {
 		t.Fatalf("exit %d, stdout:\n%s", code, out)
 	}
 }

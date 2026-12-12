@@ -61,6 +61,10 @@ func newRootCmd(a *app.App) *cobra.Command {
 			return err
 		},
 	}
+	// --version prints what the version command prints.
+	root.Version = app.Version
+	root.SetVersionTemplate("moonlink {{.Version}}\n")
+	root.Flags().Bool("version", false, "Print the MoonLink version")
 	root.AddCommand(newVersionCmd(), newInitCmd(a), newDoctorCmd(a), newProjectCmd(a), newRepoCmd(a), newIssueCmd(a), newPRCmd(a), newTodayCmd(a), newSetupCmd(a), newSkillCmd(a), newPackagesCmd(a), newGHCmd(a))
 	return root
 }

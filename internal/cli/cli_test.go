@@ -27,6 +27,20 @@ func TestVersionPrintsVersionString(t *testing.T) {
 	}
 }
 
+func TestVersionFlagPrintsWhatVersionPrints(t *testing.T) {
+	code, want, errOut := run(t, "version")
+	if code != 0 {
+		t.Fatalf("moonlink version: exit code %d, stderr: %q", code, errOut)
+	}
+	code, got, errOut := run(t, "--version")
+	if code != 0 {
+		t.Fatalf("moonlink --version: exit code %d, stderr: %q", code, errOut)
+	}
+	if got != want {
+		t.Fatalf("moonlink --version = %q, want %q (what moonlink version prints)", got, want)
+	}
+}
+
 func TestUnknownCommandExitsNonZero(t *testing.T) {
 	code, _, errOut := run(t, "nope")
 	if code == 0 {
@@ -47,5 +61,26 @@ func TestSkillShowPrintsTheAgentGuide(t *testing.T) {
 	}
 	if errOut != "" {
 		t.Fatalf("stderr = %q, want empty", errOut)
+	}
+}
+
+// The guide's Start here tells agents to decide from apiOk, not the exit
+// status, and to leave doctor's fixes to the person.
+func TestAgentGuideTellsAgentsToReadAPIOKAndLeaveDoctorFixesToThePerson(t *testing.T) {
+	_, out, _ := run(t, "skill", "show")
+	start, _, _ := strings.Cut(out[strings.Index(out, "## Start here"):], "\n## References")
+	for _, want := range []string{
+		"Read `apiOk`",
+		"not the exit status",
+		"`area` `git`",
+		"for the person to run: show them, never run them",
+		"`gh auth switch`",
+	} {
+		if !strings.Contains(start, want) {
+			t.Errorf("Start here does not say %q:\n%s", want, start)
+		}
+	}
+	if strings.Contains(start, "read which check it was") {
+		t.Errorf("Start here still asks the agent to judge each failing check:\n%s", start)
 	}
 }

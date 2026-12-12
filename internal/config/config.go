@@ -167,7 +167,11 @@ func (c Config) ProfileForRepo(owner, name string) (Profile, bool) {
 func (c Config) ProfileNamed(name string) (Profile, error) {
 	i := slices.IndexFunc(c.Profiles, func(p Profile) bool { return name != "" && p.Name == name })
 	if i < 0 {
-		return Profile{}, fmt.Errorf("no profile named %q", name)
+		names := make([]string, len(c.Profiles))
+		for i, p := range c.Profiles {
+			names[i] = p.Name
+		}
+		return Profile{}, fmt.Errorf("no profile named %q; the profiles are %s", name, strings.Join(names, ", "))
 	}
 	return c.Profiles[i], nil
 }

@@ -481,6 +481,37 @@ func TestAddCommentPostsTheBodyAndReturnsTheCommentURL(t *testing.T) {
 	}
 }
 
+func TestRemoveAssigneeResolvesTheLoginThenUnassigns(t *testing.T) {
+	rt := &pages{bodies: []string{
+		`{"data":{"user":{"id":"U_alice"}}}`,
+		`{"data":{"removeAssigneesFromAssignable":{"assignable":{"assignees":{"nodes":[{"login":"bob"}]}}}}}`,
+	}}
+	c := github.New(github.WithTransport(rt))
+
+	got, err := c.RemoveAssignee(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "alice")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"bob"}; !slices.Equal(got, want) {
+		t.Errorf("assignees = %v, want %v", got, want)
+	}
+	if len(rt.vars) != 2 || rt.vars[0]["login"] != "alice" || rt.vars[1]["assignable"] != "I_1" ||
+		!reflect.DeepEqual(rt.vars[1]["users"], []any{"U_alice"}) {
+		t.Errorf("request variables = %v", rt.vars)
+	}
+}
+
+func TestRemoveAssigneeReportsUnknownUser(t *testing.T) {
+	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"user":null}}`}))
+
+	_, err := c.RemoveAssignee(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "I_1", "nobody")
+
+	if err == nil || !strings.Contains(err.Error(), `no user "nobody"`) {
+		t.Fatalf("err = %v, want unknown user", err)
+	}
+}
+
 func TestAddAssigneeReportsUnknownUser(t *testing.T) {
 	c := github.New(github.WithTransport(&replay{status: 200, body: `{"data":{"user":null}}`}))
 

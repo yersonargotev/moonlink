@@ -41,7 +41,7 @@ go env -w GOPRIVATE=github.com/yersonargotev/moonlink
 go install github.com/yersonargotev/moonlink/cmd/moonlink@latest   # into $(go env GOPATH)/bin
 ```
 
-From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. A build from source prints `dev` for `moonlink version`; to stamp a version, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`.
+From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. `moonlink --version` prints the same as `moonlink version`. A build from source prints `dev` for it; to stamp a version, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`.
 
 ### Platforms
 
@@ -72,6 +72,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Before `1.0`, nothin
    ```sh
    moonlink doctor
    ```
+
+   It exits non-zero when any check fails. Each profile's git checks (SSH keys, git rewrites, commit signing, and the setup-only scopes) are listed under `Git over SSH`; only git over SSH needs them. `moonlink doctor --json` prints the same report with an `area` on each check, `api` or `git`, and `apiOk`, per profile and at the root: `true` when every `api` check passed, so MoonLink's reads and writes can work even while `ok` is `false` for a git check.
 
 5. Pin the projects you want in the sidebar:
 
@@ -146,7 +148,9 @@ moonlink issue parent <owner>/<repo>#<number> <parent owner>/<repo>#<number> [--
 moonlink issue status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink issue assign <owner>/<repo>#<number>
 moonlink issue comment <owner>/<repo>#<number>
+moonlink issue unassign <owner>/<repo>#<number> [--user <login>] [--json]
 moonlink pr assign <owner>/<repo>#<number> [--user <login>] [--json]
+moonlink pr unassign <owner>/<repo>#<number> [--user <login>] [--json]
 moonlink pr comment <owner>/<repo>#<number> --body "..." | --body-file <path> [--json]
 moonlink pr status <owner>/<repo>#<number> <status> --project <owner>/<number> [--json]
 moonlink project list [--json]
@@ -155,13 +159,15 @@ moonlink project link|unlink <owner>/<number> <owner>/<repo>
 moonlink project repos <owner>/<number> [--json]
 ```
 
-`pr assign` and `pr comment` work as `issue assign` and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. `pr status` works as `issue status` does, matching the Status by name without regard to case, but only on a pull request that is an item of the `--project` project: a related pull request is not an item and has no Status, so `pr status` on one fails and says so. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`; run it as `moonlink gh pr` to act as the profile that owns the repository.
+`unassign` undoes `assign`, with the same flags and `--json`; unassigning a login that is not assigned changes nothing and succeeds. `pr assign`, `pr unassign`, and `pr comment` work as `issue assign`, `issue unassign`, and `issue comment` do, with the same flags, output, and `--json`, on any pull request, in a project or not; `--body-file -` reads the comment from standard input. `pr status` works as `issue status` does, matching the Status by name without regard to case, but only on a pull request that is an item of the `--project` project: a related pull request is not an item and has no Status, so `pr status` on one fails and says so. Each write runs as the profile that owns the repository, whichever `gh` account is active. An `issue` command given a pull request, or a `pr` command given an issue, fails and names the right command. Reviewing, approving, and merging stay with `gh pr`; run it as `moonlink gh pr` to act as the profile that owns the repository.
 
 `issue list` and `pr list` print only open items by default. `--state closed` prints closed issues and closed or merged pull requests, and `--state all` prints every state. `--state` is independent of `--all`, which chooses between your items and everyone's. `today` and the TUI tabs are not affected.
 
 Without `--project`, `issue list` and `pr list` list across every project `project list` returns, one after another, each as its own profile's user; the table gains a `PROJECT` column. A related pull request has no Status, so `pr list` lists it once, under the first project that selects it (and under one profile's copy of a project two profiles reach); a pull request that is an item of two projects is listed for each. A project or owner that fails is a warning on stderr and the exit status is 1, after the rest is printed.
 
 `today` groups your open items in the pinned projects by Status into In progress and Up next, and puts what you finished since the previous working day under Done. The previous working day is the most recent Monday to Friday before today: yesterday from Tuesday to Friday, and Friday on Saturday, Sunday, and Monday. The group reads `Done since yesterday` when that is yesterday and `Done since Friday` otherwise; there is no holiday calendar. An open item whose Status maps to no group (or that has no Status) is left out, and the table ends with a notice that counts them, for example `3 items hidden: Status not mapped (Backlog 2, QA 1)`; the TUI's Today tab shows the same notice under its heading. Add a `status_mapping` entry to place them. `today --json` lists them in `unmapped`, as `{ "project", "status", "count" }` (`status` is `""` for no Status), and `[]` when none are hidden.
+
+The `today` table shows the same columns in every group, aligned as one table: key, title, profile, project, and marker. The profile column appears only when the config has more than one profile, and a column with no value in any row (no project when every item is My work, say) is left out. `today --json` always has every field.
 
 `issue list` and `pr list` read only the projects your profiles reach, and `today` only the pinned ones. They leave out a project's draft issues, which have no repository and no item reference, and every issue or pull request that is in none of those projects, except the related pull requests `pr list` adds from a project's repositories. An empty list means nothing in those projects, not nothing on GitHub.
 
@@ -201,9 +207,12 @@ moonlink gh <gh arguments>
 # e.g. moonlink gh pr create --fill
 #      moonlink gh pr checks 12
 #      moonlink gh issue list -R your-org/your-repo
+#      moonlink gh --profile work api user
 ```
 
-This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations` (or user) include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. An owner in no profile is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token. Every argument goes to `gh` unchanged, and the exit status is `gh`'s.
+This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations` (or user) include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. An owner in no profile is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token.
+
+For a `gh` command that names no repository (`gh api`, `gh search`) or names it only as an argument (`gh repo view <owner>/<repo>`), put `--profile <name>` first: `moonlink gh --profile work repo view your-org/your-repo` runs as the profile `work` from any directory. MoonLink reads `--profile` only as the first argument and never passes it to `gh`. It chooses the profile when no repository resolves or no profile includes the repository owner; when a profile includes that owner, that profile acts and `--profile` is refused. Every other argument goes to `gh` unchanged, and the exit status is `gh`'s.
 
 An organization your account reaches only as a collaborator, not as a member, is not found by `moonlink init`: add it to the profile's `organizations` by hand, then run `moonlink setup` to route its SSH remotes through the profile's alias. The design is in [ADR 0002](docs/adr/0002-pass-gh-through-with-the-profile-token.md).
 

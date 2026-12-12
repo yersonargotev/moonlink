@@ -611,6 +611,28 @@ func (g *GitHub) AddAssignee(_ context.Context, auth app.Auth, contentID, login 
 	return assignees, nil
 }
 
+// RemoveAssignee removes login (compared case-insensitively, as GitHub
+// resolves logins) from the assignees of content contentID in every board
+// scripted for token on host, so later reads reflect it.
+func (g *GitHub) RemoveAssignee(_ context.Context, auth app.Auth, contentID, login string) ([]string, error) {
+	g.awaitHolds("RemoveAssignee " + contentID + " " + login)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mutations = append(g.mutations, fmt.Sprintf("%s RemoveAssignee %s %s", auth.Token, contentID, login))
+	if err := g.failures["RemoveAssignee"]; err != nil {
+		return nil, err
+	}
+	var assignees []string
+	found := g.updateContent(auth, contentID, func(it *app.Item) {
+		it.Assignees = slices.DeleteFunc(slices.Clone(it.Assignees), func(a string) bool { return strings.EqualFold(a, login) })
+		assignees = slices.Clone(it.Assignees)
+	})
+	if !found {
+		return nil, fmt.Errorf("fake: %s not found on %s for this token", contentID, auth.Host)
+	}
+	return assignees, nil
+}
+
 // AddComment counts a comment on content contentID in every board scripted
 // for token on host and returns it with the URL
 // "<item URL>#issuecomment-<new count>", the ID "IC_<new count>", and Epoch
@@ -687,7 +709,7 @@ func (g *GitHub) Mutations() []string {
 }
 
 // FailMutation makes every later call to the mutation method (for example
-// "CreateIssue", "AddToProject", "AddAssignee", "AddComment", "LinkRepo", or
+// "CreateIssue", "AddToProject", "AddAssignee", "RemoveAssignee", "AddComment", "LinkRepo", or
 // "UnlinkRepo", or the read "Conversation") return err. For SetItemStatus use
 // FailStatusChanges.
 func (g *GitHub) FailMutation(method string, err error) {
@@ -696,10 +718,11 @@ func (g *GitHub) FailMutation(method string, err error) {
 	g.failures[method] = err
 }
 
-// HoldMutation makes later AddAssignee, AddComment, CreateIssue, LinkRepo,
-// UnlinkRepo, and Conversation calls whose "<Method> <args...>" starts with
-// prefix wait until release is called, so a test can observe the UI before
-// GitHub answers. Args are "<contentID> <login>" for AddAssignee,
+// HoldMutation makes later AddAssignee, RemoveAssignee, AddComment,
+// CreateIssue, LinkRepo, UnlinkRepo, and Conversation calls whose
+// "<Method> <args...>" starts with prefix wait until release is called, so a
+// test can observe the UI before GitHub answers. Args are
+// "<contentID> <login>" for AddAssignee and RemoveAssignee,
 // "<contentID>" for AddComment, "<repo>#<number>" for Conversation, and
 // "<repo>" for the others; a bare method name holds every call of it.
 func (g *GitHub) HoldMutation(prefix string) (release func()) {

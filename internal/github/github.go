@@ -608,17 +608,33 @@ func (c *Client) Item(ctx context.Context, auth app.Auth, repo string, number in
 
 const userIDQuery = `query($login: String!) { user(login: $login) { id } }`
 
-const addAssigneeMutation = `mutation($assignable: ID!, $users: [ID!]!) {
-  addAssigneesToAssignable(input: {assignableId: $assignable, assigneeIds: $users}) {
+// assigneesMutation is the mutation that runs field, addAssigneesToAssignable
+// or removeAssigneesFromAssignable, and reads the assignees afterwards.
+func assigneesMutation(field string) string {
+	return `mutation($assignable: ID!, $users: [ID!]!) {
+  ` + field + `(input: {assignableId: $assignable, assigneeIds: $users}) {
     assignable {
       ... on Issue { assignees(first: 20) { nodes { login } } }
       ... on PullRequest { assignees(first: 20) { nodes { login } } }
     }
   }
 }`
+}
 
 // AddAssignee resolves login to a user node ID, then assigns it.
 func (c *Client) AddAssignee(ctx context.Context, auth app.Auth, assignableID, login string) ([]string, error) {
+	return c.changeAssignees(ctx, auth, "addAssigneesToAssignable", assignableID, login)
+}
+
+// RemoveAssignee resolves login to a user node ID, then unassigns it.
+func (c *Client) RemoveAssignee(ctx context.Context, auth app.Auth, assignableID, login string) ([]string, error) {
+	return c.changeAssignees(ctx, auth, "removeAssigneesFromAssignable", assignableID, login)
+}
+
+// changeAssignees resolves login to a user node ID, then runs the assignees
+// mutation field (assigneesMutation) on assignableID with it, and returns
+// the assignees afterwards, read from that field of the response.
+func (c *Client) changeAssignees(ctx context.Context, auth app.Auth, field, assignableID, login string) ([]string, error) {
 	gql, err := c.graphQL(auth)
 	if err != nil {
 		return nil, err
@@ -633,19 +649,17 @@ func (c *Client) AddAssignee(ctx context.Context, auth app.Auth, assignableID, l
 	if err != nil {
 		return nil, err
 	}
-	var resp struct {
-		AddAssigneesToAssignable struct {
-			Assignable struct {
-				Assignees struct{ Nodes []struct{ Login string } }
-			}
+	var resp map[string]struct {
+		Assignable struct {
+			Assignees struct{ Nodes []struct{ Login string } }
 		}
 	}
 	vars := map[string]any{"assignable": assignableID, "users": []string{user.User.ID}}
-	if err := gql.DoWithContext(ctx, addAssigneeMutation, vars, &resp); err != nil {
+	if err := gql.DoWithContext(ctx, assigneesMutation(field), vars, &resp); err != nil {
 		return nil, err
 	}
 	var out []string
-	for _, n := range resp.AddAssigneesToAssignable.Assignable.Assignees.Nodes {
+	for _, n := range resp[field].Assignable.Assignees.Nodes {
 		out = append(out, n.Login)
 	}
 	return out, nil

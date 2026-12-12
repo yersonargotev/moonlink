@@ -88,8 +88,8 @@ Environment:
   MOONLINK_VERIFY_HOST     GitHub host (default github.com)
   MOONLINK_VERIFY_RUN_ID   the run to act on; setup prints it
   MOONLINK_VERIFY_ROOT     state root (default $TMPDIR/moonlink-verify)
-  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign,comment,create,link,parent
-  MOONLINK_VERIFY_PR       pull request that assign and comment may change, besides MOONLINK_VERIFY_ITEM
+  MOONLINK_VERIFY_ALLOW    extra mutations to permit in the sandbox: comma list of assign (also unassign),comment,create,link,parent
+  MOONLINK_VERIFY_PR       pull request that assign, unassign, and comment may change, besides MOONLINK_VERIFY_ITEM
   MOONLINK_VERIFY_CLAUDE_CONFIG_DIR
                            directory relative to the disposable HOME to pass as CLAUDE_CONFIG_DIR
                            (default: unset; the caller's own CLAUDE_CONFIG_DIR is never passed)
@@ -233,7 +233,7 @@ guard() {
   local mutation=""
   case "$sub/$verb" in
     issue/status | pr/status) mutation=status ;;
-    issue/assign | pr/assign) mutation=assign ;;
+    issue/assign | pr/assign | issue/unassign | pr/unassign) mutation=assign ;; # unassign undoes assign
     issue/comment | pr/comment) mutation=comment ;;
     issue/create) mutation=create ;;
     issue/parent) mutation=parent ;;
@@ -250,7 +250,7 @@ guard() {
   if [[ "$mutation" != status && ",${MOONLINK_VERIFY_ALLOW:-}," != *",$mutation,"* ]]; then
     die "refusing '$sub $verb': add $mutation to MOONLINK_VERIFY_ALLOW to permit it in $V_PROJECT"
   fi
-  # assign and comment take no --project: they are confined to the issue
+  # assign, unassign, and comment take no --project: they are confined to the issue
   # and the pull request the user offered for mutations. Either command
   # group may name either one, so the wrong-kind refusals can be driven.
   if [[ "$mutation" == assign || "$mutation" == comment ]]; then
@@ -315,6 +315,11 @@ create_repo_ok() {
 # profile, so a write would land outside the sandbox.
 guard_gh() {
   local a
+  # A leading --profile is MoonLink's and never reaches gh.
+  case "${1:-}" in
+    --profile=*) shift ;;
+    --profile) shift; shift || true ;;
+  esac
   case "${1:-}/${2:-}" in
     api/*)
       for a in "$@"; do
@@ -322,8 +327,8 @@ guard_gh() {
           -X* | --method* | -f* | -F* | --field* | --raw-field* | --input*) die "refusing 'moonlink gh api $*': only GET requests without fields" ;;
         esac
       done ;;
-    repo/view | pr/list | pr/view | pr/diff | pr/checks | pr/status | issue/list | issue/view | issue/status) ;;
-    *) die "refusing 'moonlink gh ${1:-} ${2:-}': only reads (api GET, repo view, pr list|view|diff|checks|status, issue list|view|status)" ;;
+    repo/view | pr/list | pr/view | pr/diff | pr/checks | pr/status | issue/list | issue/view | issue/status | search/*) ;;
+    *) die "refusing 'moonlink gh ${1:-} ${2:-}': only reads (api GET, repo view, pr list|view|diff|checks|status, issue list|view|status, search)" ;;
   esac
 }
 
