@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -50,18 +49,19 @@ func checkKind(key string, got, want app.ItemKind, verb string) error {
 }
 
 // getItem fetches ref as the profile that acts on it (actingProfile) and
-// fails unless it is of kind, naming `<other kind> <verb>`. as is the
-// profile to pass on to the write ("" when a profile owns the repository).
-func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kind app.ItemKind, verb, profile string) (it app.Item, as string, err error) {
-	as, err = actingProfile(ctx, a, cfg, ref, profile)
+// fails unless it is of kind, naming `<other kind> <verb>`.
+// fallbackProfile is the profile to pass on to the write ("" when a
+// profile owns the repository).
+func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kind app.ItemKind, verb, profile string) (it app.Item, fallbackProfile string, err error) {
+	fallbackProfile, err = actingProfile(ctx, a, cfg, ref, profile)
 	if err != nil {
 		return app.Item{}, "", err
 	}
-	it, err = issue.Get(ctx, a, cfg, ref, as)
+	it, err = issue.Get(ctx, a, cfg, ref, fallbackProfile)
 	if err != nil {
 		return app.Item{}, "", err
 	}
-	return it, as, checkKind(it.Key(), it.Kind, kind, verb)
+	return it, fallbackProfile, checkKind(it.Key(), it.Kind, kind, verb)
 }
 
 // actingProfile names the profile to act on item ref as when no profile's
@@ -74,10 +74,12 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 	if err != nil {
 		return "", nil // issue.Get reports it
 	}
-	if profile != "" && !slices.ContainsFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == profile }) {
-		return "", fmt.Errorf("no profile named %q", profile)
+	if profile != "" {
+		if _, err := cfg.ProfileNamed(profile); err != nil {
+			return "", err
+		}
 	}
-	owner, _, _ := strings.Cut(repo, "/")
+	owner, name, _ := strings.Cut(repo, "/")
 	if owning, ok := cfg.ProfileFor(owner); ok {
 		if profile != "" && profile != owning.Name {
 			return "", fmt.Errorf("%s is in profile %s, whose owners include %q; drop --profile", repo, owning.Name, owner)
@@ -87,8 +89,8 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 	if profile != "" {
 		return profile, nil
 	}
-	if i := slices.IndexFunc(cfg.PinnedRepos, func(r config.PinnedRepo) bool { return strings.EqualFold(r.Repo(), repo) }); i >= 0 && cfg.PinnedRepos[i].Profile != "" {
-		return cfg.PinnedRepos[i].Profile, nil
+	if saved, ok := cfg.ProfileForRepo(owner, name); ok { // no profile owns it, so the profile saved with its pin
+		return saved.Name, nil
 	}
 	prof, ok, err := board.FoundBy(ctx, a, cfg, ref)
 	switch {
@@ -114,11 +116,11 @@ func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			it, as, err := getItem(cmd.Context(), a, cfg, args[0], kind, "assign", profile)
+			it, fallbackProfile, err := getItem(cmd.Context(), a, cfg, args[0], kind, "assign", profile)
 			if err != nil {
 				return err
 			}
-			res, err := issue.Assign(cmd.Context(), a, cfg, it, user, as)
+			res, err := issue.Assign(cmd.Context(), a, cfg, it, user, fallbackProfile)
 			if err != nil {
 				return err
 			}
@@ -172,11 +174,11 @@ func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			it, as, err := getItem(cmd.Context(), a, cfg, args[0], kind, "comment", profile)
+			it, fallbackProfile, err := getItem(cmd.Context(), a, cfg, args[0], kind, "comment", profile)
 			if err != nil {
 				return err
 			}
-			_, c, err := issue.Comment(cmd.Context(), a, cfg, it, body, as)
+			_, c, err := issue.Comment(cmd.Context(), a, cfg, it, body, fallbackProfile)
 			if err != nil {
 				return err
 			}

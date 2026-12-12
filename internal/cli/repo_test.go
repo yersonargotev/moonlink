@@ -93,6 +93,7 @@ func TestRepoPinRejectsBadInput(t *testing.T) {
 	}{
 		{[]string{"acme"}, `invalid repository "acme": want <owner>/<name>`},
 		{[]string{"golang/go", "--profile", "nobody"}, `no profile named "nobody"`},
+		{[]string{"acme/web", "--profile", "nobody"}, `no profile named "nobody"`},
 		{[]string{"acme/web", "--profile", "personal"}, "acme/web is read as profile work"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
