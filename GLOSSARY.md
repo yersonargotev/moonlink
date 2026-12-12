@@ -5,7 +5,7 @@ A terminal UI and CLI for working GitHub Projects (v2), issues, and pull request
 ## Language
 
 **Profile**:
-A GitHub account on one host, together with the organizations whose projects are reached through that account and its collaborator owners.
+A GitHub account on one host, together with the organizations whose projects are reached through that account and the collaborator owners whose repositories it reaches.
 _Avoid_: Account, identity, login (when meaning the whole binding)
 
 **Acting profile**:

@@ -34,6 +34,8 @@ The research behind this is in [`docs/research/agents-multi-account.md`](../rese
   owner, and is refused when a profile includes it, even when it names that profile. Like them,
   `moonlink gh` without `--profile` falls back to the profile saved with a pinned repository;
   unlike them, not to the one whose My work has an item, since a gh command names no item.
+  (Until #106 it did not fall back to the pin either; that made every call on a repository of an
+  owner the account only collaborates on need `--profile`, which scripts then had to hardcode.)
 
 ## Consequences
 

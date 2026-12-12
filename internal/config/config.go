@@ -160,9 +160,9 @@ func (c Config) ProfileForRepo(owner, name string) (Profile, bool) {
 	return c.PinProfile(owner, name)
 }
 
-// PinProfile is the profile saved with the pin of repository owner/name,
-// which pinned_repos has only when no profile's owners include owner. It
-// reports false when the repository is not pinned with one.
+// PinProfile is the profile saved with the pin of repository owner/name
+// (repo pin saves one only for an owner no profile includes). It reports
+// false when the repository is not pinned with one.
 func (c Config) PinProfile(owner, name string) (Profile, bool) {
 	i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(owner, name) })
 	if i < 0 {
