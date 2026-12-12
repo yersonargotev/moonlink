@@ -22,7 +22,50 @@ type SSHResult struct {
 	KeyPath       string // private key file
 	PublicKeyPath string // KeyPath + ".pub"
 	PublicKey     string // "<type> <base64>", without a comment
+	Found         SSHFound
+	// IdentitiesOnly is whether the reused Host block (FoundNamed,
+	// FoundHost) sets "IdentitiesOnly yes".
+	IdentitiesOnly bool
+	// Unchecked is why the keys on disk were not compared with the
+	// account's (FindSSH's rules 2 and 3 were skipped), or nil.
+	Unchecked error
 }
+
+// SSHFound is how FindSSH found a profile's key and Host alias.
+type SSHFound int
+
+const (
+	// FoundNone: nothing identifies a key; Alias and KeyPath are MoonLink's
+	// own, and the key may not exist yet.
+	FoundNone SSHFound = iota
+	// FoundNamed: a Host block by MoonLink's naming, <host>-<profile> or one
+	// using ~/.ssh/id_ed25519_<profile>.
+	FoundNamed
+	// FoundHost: a Host block for the profile's host whose key is one of the
+	// account's authentication keys.
+	FoundHost
+	// FoundKey: a key pair in ~/.ssh that is one of the account's
+	// authentication keys, with no Host block yet; Alias is MoonLink's.
+	FoundKey
+)
+
+// Aliased reports whether r's Host alias already exists in the ssh config.
+func (r SSHResult) Aliased() bool { return r.Found == FoundNamed || r.Found == FoundHost }
+
+// Origin says where FindSSH found r's key, or "" for MoonLink's own key.
+func (r SSHResult) Origin() string {
+	switch r.Found {
+	case FoundNamed, FoundHost:
+		return "from Host " + r.Alias
+	case FoundKey:
+		return "an authentication key of the account"
+	}
+	return ""
+}
+
+// AliasIsHost reports whether r's alias is the profile's host itself, so
+// git URLs for the host already use r's key and need no rewrite.
+func (r SSHResult) AliasIsHost(p config.Profile) bool { return strings.EqualFold(r.Alias, p.Host) }
 
 // SSHAlias is the Host alias MoonLink writes for p: <host>-<profile>.
 func SSHAlias(p config.Profile) string { return p.Host + "-" + p.Name }
@@ -35,52 +78,142 @@ func SSHKeyPath(sys app.System, p config.Profile) string {
 // SSHConfigPath is the user's ssh config file, ~/.ssh/config.
 func SSHConfigPath(sys app.System) string { return filepath.Join(sys.Home(), ".ssh", "config") }
 
-// SSH makes sure p has an ed25519 key with a passphrase, loaded in the
-// agent (and the macOS keychain), uploaded to p's account as both an
-// authentication and a signing key, and reachable through a Host alias in
-// ~/.ssh/config. An alias that already points to p's host with an existing
-// key (named <host>-<profile>, or using p's key file) is reused as is.
-// missing are the required scopes p's gh account lacks (see Auth); without
-// the key scopes the upload is skipped and everything else still runs.
-func SSH(ctx context.Context, s *Session, p config.Profile, missing []string) (SSHResult, error) {
+// SSH makes sure p has an SSH key loaded in the agent (and the macOS
+// keychain), uploaded to p's account as both an authentication and a
+// signing key, and reachable through a Host alias in ~/.ssh/config. The key
+// and alias FindSSH resolves are reused; a found key without a Host block
+// gets MoonLink's <host>-<profile> block. When nothing identifies a key,
+// the user chooses one of the key pairs in ~/.ssh that no other profile
+// (of others) uses, or a new ed25519 key with a passphrase, which is what
+// --yes picks. missing are the required scopes p's gh account lacks (see
+// Auth); without the key scopes the upload is skipped and everything else
+// still runs.
+func SSH(ctx context.Context, s *Session, p config.Profile, others []config.Profile, missing []string) (SSHResult, error) {
 	sys := s.App.System
-	r, existing, err := FindSSH(sys, p)
+	account := ProfileKeys(sys, s.App.GitHub, p)
+	found, err := FindSSH(ctx, sys, p, account)
 	if err != nil {
 		return SSHResult{}, err
 	}
-
-	if err := ensureKey(ctx, s, p, r.KeyPath, existing); err != nil {
-		return SSHResult{}, err
-	}
-	if r.PublicKey, err = ReadPublicKey(sys, r); err != nil {
-		return SSHResult{}, err
-	}
-	if err := ensureAgent(ctx, s, r); err != nil {
-		return SSHResult{}, err
-	}
-	if err := ensureUploaded(ctx, s, p, r, missing); err != nil {
-		return SSHResult{}, err
+	if found.Unchecked != nil {
+		s.Printf("  ! existing keys: not compared with %s's GitHub keys (%v)\n", p.User, found.Unchecked)
 	}
 
-	if existing {
-		s.OK("ssh config", "reusing Host "+r.Alias)
-		return r, nil
+	var refused []string // existing keys GitHub refused as another account's
+	for {
+		r := found
+		chosen := false
+		if r.Found == FoundNone && !fileExists(sys, r.KeyPath) {
+			if r, chosen, err = chooseKey(ctx, s, p, others, r, refused); err != nil {
+				return SSHResult{}, err
+			}
+		}
+		if err := ensureKey(ctx, s, p, r); err != nil {
+			return SSHResult{}, err
+		}
+		if r.PublicKey, err = ReadPublicKey(sys, r); err != nil {
+			return SSHResult{}, err
+		}
+		if err := ensureAgent(ctx, s, r); err != nil {
+			return SSHResult{}, err
+		}
+		err := ensureUploaded(ctx, s, p, r, account, missing)
+		if chosen && err != nil && strings.Contains(err.Error(), "already in use") {
+			s.Printf("  ! %s is already an authentication key of another GitHub account; choose another key\n", s.Tilde(r.KeyPath))
+			refused = append(refused, r.KeyPath)
+			continue
+		}
+		if err != nil {
+			return SSHResult{}, err
+		}
+		return r, sshConfig(s, p, others, r)
 	}
-	block := hostBlockText(sys.Platform(), r.Alias, p.Host, s.Tilde(r.KeyPath))
-	if _, err := s.Edit(SSHConfigPath(sys), 0o600, func(old string) (string, error) {
-		return insertHostBlock(old, block), nil
-	}); err != nil {
-		return SSHResult{}, err
-	}
-	s.OK("ssh config", "Host "+r.Alias)
-	return r, nil
 }
 
-// findAlias picks the alias and key for p, reusing a matching ssh config
-// block when there is one.
-func findAlias(sys app.System, cfg string, p config.Profile) (SSHResult, bool, error) {
+// sshConfig writes r's Host block unless it exists. A reused hand-made
+// block without "IdentitiesOnly yes" on a host other profiles share can
+// sign in as another profile's account (ssh offers the agent's keys first),
+// so setup warns and offers to add it; declining keeps only the warning.
+func sshConfig(s *Session, p config.Profile, others []config.Profile, r SSHResult) error {
+	sys := s.App.System
+	if !r.Aliased() {
+		block := hostBlockText(sys.Platform(), r.Alias, p.Host, s.Tilde(r.KeyPath))
+		if _, err := s.Edit(SSHConfigPath(sys), 0o600, func(old string) (string, error) {
+			return insertHostBlock(old, block), nil
+		}); err != nil {
+			return err
+		}
+		s.OK("ssh config", "Host "+r.Alias)
+		return nil
+	}
+	s.OK("ssh config", "reusing Host "+r.Alias)
+	if !NeedsIdentitiesOnly(p, others, r) {
+		return nil
+	}
+	s.Printf("  ! ssh config: Host %s lacks \"IdentitiesOnly yes\"; other profiles use %s, so ssh may offer one of their keys from the agent and sign in as the wrong account\n", r.Alias, p.Host)
+	_, err := s.Edit(SSHConfigPath(sys), 0o600, func(old string) (string, error) {
+		return addIdentitiesOnly(old, r.Alias), nil
+	})
+	if errors.Is(err, ErrDeclined) {
+		s.Printf("  - IdentitiesOnly: skipped\n")
+		return nil
+	}
+	return err
+}
+
+// NeedsIdentitiesOnly reports whether r reuses a hand-made Host block
+// without "IdentitiesOnly yes" while another profile of others uses p's
+// host.
+func NeedsIdentitiesOnly(p config.Profile, others []config.Profile, r SSHResult) bool {
+	return r.Found == FoundHost && !r.IdentitiesOnly && slices.ContainsFunc(others, func(q config.Profile) bool {
+		return q.Name != p.Name && strings.EqualFold(q.Host, p.Host)
+	})
+}
+
+// chooseKey lets the user pick p's key when nothing identifies one: a key
+// pair in ~/.ssh that no profile of others uses and GitHub has not refused,
+// or a new key at r.KeyPath (the default, and the answer under --yes). With
+// no such key pair it asks nothing. chosen reports an existing key.
+func chooseKey(ctx context.Context, s *Session, p config.Profile, others []config.Profile, r SSHResult, refused []string) (SSHResult, bool, error) {
+	if s.Yes {
+		return r, false, nil
+	}
+	sys := s.App.System
+	taken := slices.Clone(refused)
+	for _, q := range others {
+		if q.Name == p.Name {
+			continue
+		}
+		qr, err := FindSSH(ctx, sys, q, ProfileKeys(sys, s.App.GitHub, q))
+		if err == nil && (qr.Found != FoundNone || fileExists(sys, qr.KeyPath)) {
+			taken = append(taken, qr.KeyPath)
+		}
+	}
+	var pairs []keyPair
+	var options []string
+	for _, k := range keyPairs(sys) {
+		if !slices.Contains(taken, k.path) {
+			pairs = append(pairs, k)
+			options = append(options, s.Tilde(k.path))
+		}
+	}
+	if len(pairs) == 0 {
+		return r, false, nil
+	}
+	options = append(options, "generate a new key at "+s.Tilde(r.KeyPath))
+	i, err := s.Choose(fmt.Sprintf("No key in ~/.ssh is on %s's GitHub account yet. Which key should %s use?", p.User, p.Name), options, len(pairs))
+	if err != nil || i == len(pairs) {
+		return r, false, err
+	}
+	k := pairs[i]
+	return SSHResult{Alias: r.Alias, KeyPath: k.path, PublicKeyPath: k.path + ".pub"}, true, nil
+}
+
+// namedBlock finds p's Host block by MoonLink's naming: named
+// <host>-<profile>, or for p's host using p's key file.
+func namedBlock(sys app.System, blocks []sshHostBlock, p config.Profile) (SSHResult, bool, error) {
 	alias, keyPath := SSHAlias(p), SSHKeyPath(sys, p)
-	for _, b := range parseSSHConfig(cfg) {
+	for _, b := range blocks {
 		named := b.hasPattern(alias)
 		if named && !strings.EqualFold(b.hostName(), p.Host) {
 			return SSHResult{}, false, fmt.Errorf("ssh config already has Host %s pointing to %s, not %s; fix or remove that block", alias, b.hostName(), p.Host)
@@ -104,22 +237,23 @@ func findAlias(sys app.System, cfg string, p config.Profile) (SSHResult, bool, e
 		}
 		for _, f := range files {
 			if _, err := sys.ReadFile(f); err == nil {
-				return SSHResult{Alias: b.alias(), KeyPath: f, PublicKeyPath: f + ".pub"}, true, nil
+				return SSHResult{Alias: b.alias(), KeyPath: f, PublicKeyPath: f + ".pub", Found: FoundNamed, IdentitiesOnly: b.identitiesOnly}, true, nil
 			}
 		}
 		return SSHResult{}, false, fmt.Errorf("ssh config Host %s uses %s, which does not exist; restore the key or remove the block", b.alias(), Tilde(sys, files[0]))
 	}
-	return SSHResult{Alias: alias, KeyPath: keyPath, PublicKeyPath: keyPath + ".pub"}, false, nil
+	return SSHResult{}, false, nil
 }
 
-// ensureKey generates p's key unless keyPath exists. A generated key must
+// ensureKey generates p's key unless r's key exists. A generated key must
 // have a passphrase; an existing one without is reused with a warning.
-func ensureKey(ctx context.Context, s *Session, p config.Profile, keyPath string, reused bool) error {
+func ensureKey(ctx context.Context, s *Session, p config.Profile, r SSHResult) error {
 	sys := s.App.System
+	keyPath := r.KeyPath
 	if _, err := sys.ReadFile(keyPath); err == nil {
 		detail := s.Tilde(keyPath)
-		if reused {
-			detail += " (from ssh config)"
+		if o := r.Origin(); o != "" {
+			detail += " (" + o + ")"
 		}
 		if !HasPassphrase(ctx, sys, keyPath) {
 			s.Printf("  ! key: %s has no passphrase; add one with: ssh-keygen -p -f %s\n", detail, keyPath)
@@ -193,7 +327,7 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 // missing on p's account. gh acts on the token in its environment, so the
 // upload goes to p's account even when another account is active. It is
 // skipped, saying so, while missing includes a scope the upload needs.
-func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, missing []string) error {
+func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, account *AccountKeys, missing []string) error {
 	var blocking []string
 	for _, scope := range gh.GitScopes {
 		if slices.Contains(missing, scope) {
@@ -204,15 +338,15 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 		s.Printf("  - GitHub keys: skipped until gh has %s; run the commands above, then re-run moonlink setup\n", strings.Join(blocking, ", "))
 		return nil
 	}
-	token, err := gh.Token(ctx, s.App.System, p.Host, p.User)
+	auth, err := account.Auth(ctx)
 	if err != nil {
 		return err
 	}
-	keys, err := s.App.GitHub.SSHKeys(ctx, app.Auth{Host: p.Host, Token: token})
+	keys, err := account.Uploads(ctx)
 	if err != nil {
 		return fmt.Errorf("list SSH keys of %s on %s: %w", p.User, p.Host, err)
 	}
-	env := gh.Env(p.Host, token)
+	env := gh.Env(p.Host, auth.Token)
 	missingUses := MissingUploads(keys, r.PublicKey)
 	for _, typ := range keyUses {
 		what := fmt.Sprintf("GitHub %s key", typ)

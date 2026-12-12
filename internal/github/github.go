@@ -167,8 +167,14 @@ func (c *Client) Organizations(ctx context.Context, auth app.Auth) ([]string, er
 	}
 }
 
-// SSHKeys reads the account's authentication and signing keys over REST.
-func (c *Client) SSHKeys(ctx context.Context, auth app.Auth) ([]app.SSHKey, error) {
+// SSHKeys reads the account's keys for use over REST: user/keys for
+// authentication, user/ssh_signing_keys for signing. Only the first 100 are
+// read.
+func (c *Client) SSHKeys(ctx context.Context, auth app.Auth, use app.SSHKeyType) ([]app.SSHKey, error) {
+	path := "user/keys?per_page=100"
+	if use == app.SSHKeySigning {
+		path = "user/ssh_signing_keys?per_page=100"
+	}
 	rest, err := api.NewRESTClient(api.ClientOptions{
 		Host:      auth.Host,
 		AuthToken: auth.Token,
@@ -178,23 +184,15 @@ func (c *Client) SSHKeys(ctx context.Context, auth app.Auth) ([]app.SSHKey, erro
 	if err != nil {
 		return nil, err
 	}
-	var keys []app.SSHKey
-	for _, l := range []struct {
-		path string
-		typ  app.SSHKeyType
-	}{
-		{"user/keys?per_page=100", app.SSHKeyAuthentication},
-		{"user/ssh_signing_keys?per_page=100", app.SSHKeySigning},
-	} {
-		var resp []struct {
-			Key string `json:"key"`
-		}
-		if err := rest.DoWithContext(ctx, http.MethodGet, l.path, nil, &resp); err != nil {
-			return nil, err
-		}
-		for _, k := range resp {
-			keys = append(keys, app.SSHKey{Key: k.Key, Type: l.typ})
-		}
+	var resp []struct {
+		Key string `json:"key"`
+	}
+	if err := rest.DoWithContext(ctx, http.MethodGet, path, nil, &resp); err != nil {
+		return nil, err
+	}
+	keys := make([]app.SSHKey, len(resp))
+	for i, k := range resp {
+		keys[i] = app.SSHKey{Key: k.Key, Type: use}
 	}
 	return keys, nil
 }

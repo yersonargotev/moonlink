@@ -103,6 +103,7 @@ type GitHub struct {
 	mu           sync.Mutex
 	orgAccess    map[orgKey]app.OrgAccess
 	sshKeys      map[app.Auth][]app.SSHKey
+	sshKeysErr   map[sshKeysKey]error // see FailSSHKeys
 	orgs         map[app.Auth][]string
 	orgsErr      map[app.Auth]error
 	projects     map[orgKey][]app.Project
@@ -250,10 +251,35 @@ func (g *GitHub) AddSSHKey(host, token string, key app.SSHKey) {
 	g.sshKeys[a] = append(g.sshKeys[a], key)
 }
 
-func (g *GitHub) SSHKeys(_ context.Context, auth app.Auth) ([]app.SSHKey, error) {
+// FailSSHKeys makes SSHKeys fail with err for use on the account of token
+// on host, as GitHub does when the token lacks the use's scope.
+func (g *GitHub) FailSSHKeys(host, token string, use app.SSHKeyType, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return slices.Clone(g.sshKeys[auth]), nil
+	if g.sshKeysErr == nil {
+		g.sshKeysErr = map[sshKeysKey]error{}
+	}
+	g.sshKeysErr[sshKeysKey{app.Auth{Host: host, Token: token}, use}] = err
+}
+
+type sshKeysKey struct {
+	auth app.Auth
+	use  app.SSHKeyType
+}
+
+func (g *GitHub) SSHKeys(_ context.Context, auth app.Auth, use app.SSHKeyType) ([]app.SSHKey, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.sshKeysErr[sshKeysKey{auth, use}]; err != nil {
+		return nil, err
+	}
+	var keys []app.SSHKey
+	for _, k := range g.sshKeys[auth] {
+		if k.Type == use {
+			keys = append(keys, k)
+		}
+	}
+	return keys, nil
 }
 
 // SetOrganizations scripts the organizations of the account of token on
@@ -1005,6 +1031,9 @@ func (s *System) CacheDir() string { return filepath.Join(s.home, ".cache") }
 
 // ReadFile reads from the real temp directory the System is rooted at.
 func (s *System) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
+
+// ReadDir lists the real temp directory the System is rooted at.
+func (s *System) ReadDir(name string) ([]fs.DirEntry, error) { return os.ReadDir(name) }
 
 // WriteFile writes into the real temp directory the System is rooted at,
 // creating parent directories. Writes outside the home fail, so a test can

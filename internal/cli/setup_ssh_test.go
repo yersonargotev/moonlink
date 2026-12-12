@@ -19,9 +19,10 @@ import (
 // Public keys built from fixed bytes (not real keys) and the fingerprints
 // `ssh-keygen -lf` reports for them.
 const (
-	workPub         = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFdXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dX"
-	workFingerprint = "SHA256:P6pbTpts0iTL84lSwGk5tgLqmjC+VAl4EAaVX2aAssQ"
-	personalPub     = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ"
+	workPub             = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFdXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dX"
+	workFingerprint     = "SHA256:P6pbTpts0iTL84lSwGk5tgLqmjC+VAl4EAaVX2aAssQ"
+	personalPub         = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ"
+	personalFingerprint = "SHA256:1J2Gx8trv6LbdEOgWnro59z8e3cA0MEq0+Gi6rMoaq0"
 )
 
 // sshMachine is a healthy machine on platform whose ssh-keygen, ssh-add, and
@@ -42,7 +43,7 @@ func newSSHMachine(t *testing.T, platform string) *sshMachine {
 	m := &sshMachine{sys: sys, gh: gh, ssh: filepath.Join(sys.Home(), ".ssh")}
 	sys.Respond("ssh-add -l", fake.Response{Stdout: []byte("The agent has no identities.\n"), Err: errors.New("exit status 1")})
 	m.scriptProfile(t, "work", "alice-acme", "tok-acme", workPub, workFingerprint)
-	m.scriptProfile(t, "personal", "alice", "tok-alice", personalPub, "SHA256:1J2Gx8trv6LbdEOgWnro59z8e3cA0MEq0+Gi6rMoaq0")
+	m.scriptProfile(t, "personal", "alice", "tok-alice", personalPub, personalFingerprint)
 	return m
 }
 
@@ -452,4 +453,274 @@ func TestSetupSSHLoadsTheAgentPerOS(t *testing.T) {
 			}
 		})
 	}
+}
+
+// handMadeSSHConfig is a per-account SSH setup made without MoonLink: the
+// personal account's key on the bare host, the work account's key behind
+// its own Host.
+const handMadeSSHConfig = `Host github.com
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentityFile ~/.ssh/id_ed25519
+
+Host work.github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_work
+  IdentitiesOnly yes
+`
+
+// seedKeyPair writes a key pair named name in ~/.ssh with public key pub.
+func (m *sshMachine) seedKeyPair(t *testing.T, name, pub string) string {
+	t.Helper()
+	key := filepath.Join(m.ssh, name)
+	m.sys.Seed(t, key, "fake private key\n")
+	m.sys.Seed(t, key+".pub", pub+" "+name+"\n")
+	return key
+}
+
+// handMade gives the machine handMadeSSHConfig, both key pairs, and each
+// key on its account as an authentication key, as a user who set up SSH by
+// hand has it. It returns the personal and work keys.
+func (m *sshMachine) handMade(t *testing.T) (personalKey, workKey string) {
+	t.Helper()
+	m.sys.Seed(t, filepath.Join(m.ssh, "config"), handMadeSSHConfig)
+	personalKey = m.seedKeyPair(t, "id_ed25519", personalPub)
+	workKey = m.seedKeyPair(t, "id_work", workPub)
+	m.scriptKey("personal", personalKey, "alice", "tok-alice", personalPub, personalFingerprint)
+	m.scriptKey("work", workKey, "alice-acme", "tok-acme", workPub, workFingerprint)
+	m.gh.AddSSHKey("github.com", "tok-alice", app.SSHKey{Key: personalPub, Type: app.SSHKeyAuthentication})
+	m.gh.AddSSHKey("github.com", "tok-acme", app.SSHKey{Key: workPub, Type: app.SSHKeyAuthentication})
+	return personalKey, workKey
+}
+
+func commandLines(sys *fake.System) []string {
+	var lines []string
+	for _, c := range sys.Commands() {
+		lines = append(lines, c.String())
+	}
+	return lines
+}
+
+// A Host block made by hand whose key is one of the account's
+// authentication keys is reused as is: no new key, no ssh config edit, and
+// only the missing signing upload.
+func TestSetupSSHReusesAHandMadeHostWhoseKeyIsOnTheAccount(t *testing.T) {
+	m := newSSHMachine(t, "darwin")
+	_, workKey := m.handMade(t)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+	before := snapshot(t, m.sys.Home())
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "work", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	want := []string{
+		"gh auth token -u alice-acme --hostname github.com",
+		passphraseCheck(workKey),
+		"ssh-add -l",
+		"ssh-add --apple-use-keychain " + workKey,
+		"gh ssh-key add " + workKey + ".pub --title moonlink-work --type signing",
+	}
+	if got := commandLines(m.sys); !slices.Equal(got, want) {
+		t.Errorf("commands =\n%v\nwant\n%v", got, want)
+	}
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("reusing the hand-made Host changed files:\nbefore %v\nafter  %v", before, after)
+	}
+	for _, w := range []string{"✓ key: ~/.ssh/id_work (from Host work.github.com)", "git remote: git@work.github.com:"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("stdout missing %q:\n%s", w, out)
+		}
+	}
+}
+
+// When the account's key sits behind both a real alias and the bare host
+// block, the alias wins.
+func TestSetupSSHPrefersAnAliasOverTheBareHostForTheSameKey(t *testing.T) {
+	m := newSSHMachine(t, "linux")
+	m.sys.Seed(t, filepath.Join(m.ssh, "config"), `Host github.com
+  IdentityFile ~/.ssh/id_ed25519
+
+Host gh-personal
+  HostName github.com
+  IdentityFile ~/.ssh/id_ed25519
+  IdentitiesOnly yes
+`)
+	key := m.seedKeyPair(t, "id_ed25519", personalPub)
+	m.scriptKey("personal", key, "alice", "tok-alice", personalPub, personalFingerprint)
+	m.gh.AddSSHKey("github.com", "tok-alice", app.SSHKey{Key: personalPub, Type: app.SSHKeyAuthentication})
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "personal", "--yes")
+
+	if code != 0 || !strings.Contains(out, "git remote: git@gh-personal:") {
+		t.Fatalf("exit %d, stderr %q; want Host gh-personal reused:\n%s", code, errOut, out)
+	}
+}
+
+// A key pair on the account with no Host block gets MoonLink's block and no
+// new key.
+func TestSetupSSHWritesAHostForAKeyOnTheAccount(t *testing.T) {
+	m := newSSHMachine(t, "linux")
+	key := m.seedKeyPair(t, "id_mine", workPub)
+	m.scriptKey("work", key, "alice-acme", "tok-acme", workPub, workFingerprint)
+	m.gh.AddSSHKey("github.com", "tok-acme", app.SSHKey{Key: workPub, Type: app.SSHKeyAuthentication})
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "work", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, line := range commandLines(m.sys) {
+		if strings.HasPrefix(line, "ssh-keygen -t") || strings.Contains(line, "--type authentication") {
+			t.Errorf("ran %q; the key is already on the account", line)
+		}
+	}
+	wantConfig := `Host github.com-work
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_mine
+  IdentitiesOnly yes
+  AddKeysToAgent yes
+`
+	if got := readFile(t, filepath.Join(m.ssh, "config")); got != wantConfig {
+		t.Errorf("ssh config =\n%s\nwant\n%s", got, wantConfig)
+	}
+}
+
+// keyChoiceMachine has, besides personal's MoonLink key, a key pair
+// id_old that is on no account yet, so setup asks which key work should use.
+func keyChoiceMachine(t *testing.T) (m *sshMachine, old string) {
+	t.Helper()
+	m = newSSHMachine(t, "linux")
+	m.seedKeyPair(t, "id_ed25519_personal", personalPub)
+	old = m.seedKeyPair(t, "id_old", workPub)
+	m.scriptKey("work", old, "alice-acme", "tok-acme", workPub, workFingerprint)
+	return m, old
+}
+
+func TestSetupSSHLetsTheUserChooseAnExistingKey(t *testing.T) {
+	m, old := keyChoiceMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	// choose id_old; ssh-add, two uploads, ssh config
+	code, out, errOut := runAppIn(t, a, "1\ny\ny\ny\ny\n", "setup", "ssh", "--profile", "work")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	wantMenu := "    1) ~/.ssh/id_old\n    2) generate a new key at ~/.ssh/id_ed25519_work\n  Choose 1-2 [2] "
+	if !strings.Contains(out, wantMenu) {
+		t.Errorf("want the key menu without personal's key:\n%s", out)
+	}
+	for _, want := range []string{
+		"gh ssh-key add " + old + ".pub --title moonlink-work --type authentication",
+		"gh ssh-key add " + old + ".pub --title moonlink-work --type signing",
+	} {
+		if !slices.Contains(commandLines(m.sys), want) {
+			t.Errorf("did not run %q; ran %v", want, commandLines(m.sys))
+		}
+	}
+	if cfg := readFile(t, filepath.Join(m.ssh, "config")); !strings.Contains(cfg, "Host github.com-work\n") || !strings.Contains(cfg, "IdentityFile ~/.ssh/id_old\n") {
+		t.Errorf("want Host github.com-work using ~/.ssh/id_old:\n%s", cfg)
+	}
+}
+
+func TestSetupSSHGeneratesAKeyWhenChosenOrUnattended(t *testing.T) {
+	for _, tc := range []struct{ name, stdin string }{
+		{"chosen", "2\ny\ny\ny\ny\ny\n"},
+		{"default answer", "\ny\ny\ny\ny\ny\n"},
+		{"--yes", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := keyChoiceMachine(t)
+			a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+			args := []string{"setup", "ssh", "--profile", "work"}
+			if tc.stdin == "" {
+				args = append(args, "--yes")
+			}
+
+			code, out, errOut := runAppIn(t, a, tc.stdin, args...)
+
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+			}
+			key := filepath.Join(m.ssh, "id_ed25519_work")
+			if !slices.Contains(commandLines(m.sys), "ssh-keygen -t ed25519 -C alice-acme@github.com -f "+key) {
+				t.Errorf("did not generate %s; ran %v", key, commandLines(m.sys))
+			}
+			if tc.stdin == "" && strings.Contains(out, "Choose") {
+				t.Errorf("--yes asked which key to use:\n%s", out)
+			}
+		})
+	}
+}
+
+// GitHub refuses a key another account already uses for authentication:
+// setup says so and asks again without that key.
+func TestSetupSSHOffersTheKeysAgainWhenGitHubRefusesOne(t *testing.T) {
+	m, old := keyChoiceMachine(t)
+	m.sys.Respond("gh ssh-key add "+old+".pub --title moonlink-work --type authentication", fake.Response{
+		Err: errors.New("gh ssh-key add: exit status 1: HTTP 422: Validation Failed (key is already in use)"),
+	})
+	m.seedKeyPair(t, "id_spare", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFNTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NT")
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	// choose id_old, ssh-add, refused upload; then generate: keygen, ssh-add, two uploads, ssh config
+	code, out, errOut := runAppIn(t, a, "1\ny\ny\n2\ny\ny\ny\ny\ny\n", "setup", "ssh", "--profile", "work")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	refusal := strings.Index(out, "~/.ssh/id_old is already an authentication key of another GitHub account; choose another key")
+	if refusal < 0 || !strings.Contains(out[refusal:], "    1) ~/.ssh/id_spare\n    2) generate a new key") {
+		t.Errorf("want the refusal, then the menu without id_old:\n%s", out)
+	}
+	if cfg := readFile(t, filepath.Join(m.ssh, "config")); !strings.Contains(cfg, "IdentityFile ~/.ssh/id_ed25519_work\n") {
+		t.Errorf("want the generated key in the ssh config:\n%s", cfg)
+	}
+}
+
+// The bare host block lacks IdentitiesOnly while two profiles share
+// github.com: setup warns and offers to add it, and declining keeps only
+// the warning.
+func TestSetupSSHOffersIdentitiesOnlyForASharedBareHost(t *testing.T) {
+	t.Run("declined", func(t *testing.T) {
+		m := newSSHMachine(t, "darwin")
+		m.handMade(t)
+		a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+		// ssh-add, signing upload, then decline the ssh config edit
+		code, out, errOut := runAppIn(t, a, "y\ny\nn\n", "setup", "ssh", "--profile", "personal")
+
+		if code != 0 {
+			t.Fatalf("declining IdentitiesOnly should not abort: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+		}
+		for _, want := range []string{`! ssh config: Host github.com lacks "IdentitiesOnly yes"`, "+  IdentitiesOnly yes", "- IdentitiesOnly: skipped"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout missing %q:\n%s", want, out)
+			}
+		}
+		if got := readFile(t, filepath.Join(m.ssh, "config")); got != handMadeSSHConfig {
+			t.Errorf("ssh config changed after declining:\n%s", got)
+		}
+	})
+	t.Run("accepted", func(t *testing.T) {
+		m := newSSHMachine(t, "darwin")
+		m.handMade(t)
+		a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+		code, out, errOut := runAppIn(t, a, "", "setup", "ssh", "--profile", "personal", "--yes")
+
+		if code != 0 {
+			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+		}
+		want := strings.Replace(handMadeSSHConfig, "Host github.com\n", "Host github.com\n  IdentitiesOnly yes\n", 1)
+		if got := readFile(t, filepath.Join(m.ssh, "config")); got != want {
+			t.Errorf("ssh config =\n%s\nwant\n%s", got, want)
+		}
+	})
 }

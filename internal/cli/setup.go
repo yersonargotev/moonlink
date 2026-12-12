@@ -23,10 +23,12 @@ scopes, guide SAML SSO, set up the profile's SSH key and host alias, route the
 profile's organizations through that alias with git URL rewrites, and sign
 commits with the key. Optionally install apm (for moonlink packages install)
 and add the mlk alias. Every file change is previewed and backed up, and
-re-running changes nothing. Ends with doctor.`,
+re-running changes nothing. Ends with doctor.
+
+` + sshReuseHelp,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			profiles, err := selectProfiles(a, profile)
+			profiles, all, err := selectProfiles(a, profile)
 			if err != nil {
 				return err
 			}
@@ -45,7 +47,7 @@ re-running changes nothing. Ends with doctor.`,
 			}
 			for _, p := range profiles {
 				s.Printf("\n%s (%s on %s)\n", p.Name, p.User, p.Host)
-				if err := setupProfile(cmd, s, p); err != nil {
+				if err := setupProfile(cmd, s, p, all); err != nil {
 					return stop(fmt.Errorf("profile %s: %w", p.Name, err))
 				}
 			}
@@ -81,14 +83,15 @@ re-running changes nothing. Ends with doctor.`,
 	return cmd
 }
 
-// setupProfile runs the per-profile steps once gh is installed.
-func setupProfile(cmd *cobra.Command, s *setup.Session, p config.Profile) error {
+// setupProfile runs the per-profile steps once gh is installed. all are
+// every configured profile.
+func setupProfile(cmd *cobra.Command, s *setup.Session, p config.Profile, all []config.Profile) error {
 	ctx := cmd.Context()
 	missing, err := setup.Auth(ctx, s, p)
 	if err != nil {
 		return err
 	}
-	r, err := setup.SSH(ctx, s, p, missing)
+	r, err := setup.SSH(ctx, s, p, all, missing)
 	if err != nil {
 		return err
 	}
@@ -102,10 +105,15 @@ func newSetupSSHCmd(a *app.App, yes *bool) *cobra.Command {
 	var profile string
 	cmd := &cobra.Command{
 		Use:   "ssh",
-		Short: "Create, load, and upload a per-profile SSH key and write its host alias",
-		Args:  cobra.NoArgs,
+		Short: "Find or create, load, and upload a per-profile SSH key and write its host alias",
+		Long: `Make sure each profile has an SSH key loaded in the agent, uploaded to its
+account for authentication and signing, and reachable through a Host in
+~/.ssh/config.
+
+` + sshReuseHelp,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			profiles, err := selectProfiles(a, profile)
+			profiles, all, err := selectProfiles(a, profile)
 			if err != nil {
 				return err
 			}
@@ -115,7 +123,7 @@ func newSetupSSHCmd(a *app.App, yes *bool) *cobra.Command {
 					s.Printf("\n")
 				}
 				s.Printf("%s (%s on %s)\n", p.Name, p.User, p.Host)
-				r, err := setup.SSH(cmd.Context(), s, p, nil)
+				r, err := setup.SSH(cmd.Context(), s, p, all, nil)
 				if errors.Is(err, setup.ErrDeclined) {
 					s.Printf("\nAborted; nothing else was changed.\n")
 					return exitCode(1)
@@ -138,19 +146,30 @@ func newSetupSSHCmd(a *app.App, yes *bool) *cobra.Command {
 	return cmd
 }
 
-// selectProfiles returns every configured profile, or only the named one.
-func selectProfiles(a *app.App, name string) ([]config.Profile, error) {
+// sshReuseHelp explains, for setup and setup ssh, which key a profile gets.
+const sshReuseHelp = `An existing key is reused: a Host named <host>-<profile> or using
+~/.ssh/id_ed25519_<profile>, else a Host for the profile's host whose key is
+one of the account's authentication keys (GitHub allows such a key on one
+account only), else such a key pair in ~/.ssh, which gets a <host>-<profile>
+Host. A Host that is the bare host (Host github.com) needs no git URL
+rewrite. When no key is on the account yet, setup offers the key pairs in
+~/.ssh that no other profile uses, or a new ~/.ssh/id_ed25519_<profile>;
+--yes makes the new key. Files the ssh config Includes are not read.`
+
+// selectProfiles returns every configured profile, or only the named one,
+// and every configured profile.
+func selectProfiles(a *app.App, name string) (selected, all []config.Profile, err error) {
 	cfg, err := config.Load(a.System)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if name == "" {
-		return cfg.Profiles, nil
+		return cfg.Profiles, cfg.Profiles, nil
 	}
 	for _, p := range cfg.Profiles {
 		if p.Name == name {
-			return []config.Profile{p}, nil
+			return []config.Profile{p}, cfg.Profiles, nil
 		}
 	}
-	return nil, fmt.Errorf("no profile named %q in %s", name, config.Path(a.System))
+	return nil, nil, fmt.Errorf("no profile named %q in %s", name, config.Path(a.System))
 }

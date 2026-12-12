@@ -130,7 +130,7 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 	for _, p := range cfg.Profiles {
 		pr := ProfileReport{Name: p.Name, Host: p.Host, User: p.User, OK: true, APIOK: true}
 		checks, auth := checkGH(ctx, a, p, version, versionErr, hosts, statusErr)
-		pr.Checks = append(checks, checkSetup(ctx, a, p, auth)...)
+		pr.Checks = append(checks, checkSetup(ctx, a, p, cfg.Profiles, auth)...)
 		for i := range pr.Checks {
 			c := &pr.Checks[i]
 			c.Area = checkInfo[c.ID].area
@@ -285,15 +285,25 @@ func findAccount(accts []gh.Account, user string) (acct gh.Account, active strin
 }
 
 // checkSetup checks what `moonlink setup` prepares for p, with setup's own
-// read-only detection. Each failure is fixed by re-running setup for p.
-func checkSetup(ctx context.Context, a *app.App, p config.Profile, auth *app.Auth) []Check {
+// read-only detection: the same key resolution (setup.FindSSH), with the
+// account's keys listed once for both finding the key and checking its
+// upload. Without auth only MoonLink's own naming is used, and the SSH key
+// check says so. Each failure is fixed by re-running setup for p. all are
+// every profile checked.
+func checkSetup(ctx context.Context, a *app.App, p config.Profile, all []config.Profile, auth *app.Auth) []Check {
 	sys := a.System
 	fix := []string{"moonlink setup --profile " + p.Name}
 	fail := func(id, detail string) Check { return Check{ID: id, Status: Fail, Detail: detail, Fix: fix} }
 	pass := func(id, detail string) Check { return Check{ID: id, Status: Pass, Detail: detail} }
 	skip := func(id, reason string) Check { return Check{ID: id, Status: Skip, Detail: reason} }
 
-	r, aliased, err := setup.FindSSH(sys, p)
+	account := setup.NewAccountKeys(a.GitHub, func(context.Context) (app.Auth, error) {
+		if auth == nil {
+			return app.Auth{}, errors.New("not logged in")
+		}
+		return *auth, nil
+	})
+	r, err := setup.FindSSH(ctx, sys, p, account)
 	if err != nil {
 		return []Check{fail(CheckSSHKey, err.Error()), skip(CheckSSHAlias, "ssh config needs fixing"),
 			skip(CheckSSHUpload, "ssh config needs fixing"), skip(CheckRewrites, "ssh config needs fixing"),
@@ -301,18 +311,32 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, auth *app.Aut
 	}
 	var checks []Check
 	_, keyErr := sys.ReadFile(r.KeyPath)
-	if keyErr == nil {
-		checks = append(checks, pass(CheckSSHKey, setup.Tilde(sys, r.KeyPath)))
-	} else {
-		checks = append(checks, fail(CheckSSHKey, "no key at "+setup.Tilde(sys, r.KeyPath)))
+	keyDetail := setup.Tilde(sys, r.KeyPath)
+	if o := r.Origin(); o != "" && r.Found != setup.FoundNamed {
+		keyDetail += " (" + o + ")"
 	}
-	if aliased {
-		checks = append(checks, pass(CheckSSHAlias, "Host "+r.Alias))
+	if keyErr != nil {
+		keyDetail = "no key at " + keyDetail
+	}
+	if r.Unchecked != nil {
+		keyDetail += "; keys in ~/.ssh not compared with the account's: " + r.Unchecked.Error()
+	}
+	if keyErr == nil {
+		checks = append(checks, pass(CheckSSHKey, keyDetail))
 	} else {
+		checks = append(checks, fail(CheckSSHKey, keyDetail))
+	}
+	switch {
+	case setup.NeedsIdentitiesOnly(p, all, r):
+		checks = append(checks, Check{ID: CheckSSHAlias, Status: Warn, Fix: fix,
+			Detail: fmt.Sprintf("Host %s lacks \"IdentitiesOnly yes\"; other profiles use %s, so ssh may sign in as the wrong account", r.Alias, p.Host)})
+	case r.Aliased():
+		checks = append(checks, pass(CheckSSHAlias, "Host "+r.Alias))
+	default:
 		checks = append(checks, fail(CheckSSHAlias, fmt.Sprintf("no Host alias for %s with the profile's key in %s", p.Host, setup.Tilde(sys, setup.SSHConfigPath(sys)))))
 	}
 	upload := Check{ID: CheckSSHUpload}
-	upload.Status, upload.Detail = checkUpload(ctx, a, r, keyErr == nil, auth)
+	upload.Status, upload.Detail = checkUpload(ctx, a, r, keyErr == nil, account, auth != nil)
 	if upload.Status == Fail {
 		upload.Fix = fix
 	}
@@ -322,6 +346,8 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, auth *app.Aut
 		checks = append(checks, fail(CheckRewrites, err.Error()))
 	} else if len(missing) > 0 {
 		checks = append(checks, fail(CheckRewrites, "no insteadOf rule for "+strings.Join(missing, ", ")))
+	} else if len(all) == 0 {
+		checks = append(checks, pass(CheckRewrites, "not needed, Host "+r.Alias+" uses "+setup.Tilde(sys, r.KeyPath)))
 	} else {
 		checks = append(checks, pass(CheckRewrites, strings.Join(all, ", ")+" via "+r.Alias))
 	}
@@ -338,18 +364,18 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, auth *app.Aut
 
 // checkUpload checks that GitHub has r's key for authentication and
 // signing on auth's account.
-func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists bool, auth *app.Auth) (Status, string) {
+func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists bool, account *setup.AccountKeys, loggedIn bool) (Status, string) {
 	switch {
 	case !keyExists:
 		return Skip, "no key"
-	case auth == nil:
+	case !loggedIn:
 		return Skip, "not logged in"
 	}
 	pub, err := setup.ReadPublicKey(a.System, r)
 	if err != nil {
 		return Fail, err.Error()
 	}
-	keys, err := a.GitHub.SSHKeys(ctx, *auth)
+	keys, err := account.Uploads(ctx)
 	if err != nil {
 		return Fail, err.Error()
 	}

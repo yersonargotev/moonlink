@@ -1,15 +1,18 @@
 package setup
 
 import (
+	"slices"
 	"strings"
 )
 
 // sshHostBlock is one `Host` block of an ssh config file. Only the keywords
 // the SSH step needs are kept. Include directives are not followed.
 type sshHostBlock struct {
-	patterns      []string
-	hostNameValue string
-	identityFiles []string
+	patterns       []string
+	hostNameValue  string
+	identityFiles  []string
+	identitiesOnly bool
+	line           int // index of the Host line in the file
 }
 
 func (b sshHostBlock) hasPattern(p string) bool {
@@ -68,11 +71,13 @@ func unquoteFields(value string) []string {
 func parseSSHConfig(text string) []sshHostBlock {
 	var blocks []sshHostBlock
 	var cur *sshHostBlock
+	i := -1
 	for line := range strings.SplitSeq(text, "\n") {
+		i++
 		kw, v := sshKeyword(line)
 		switch kw {
 		case "host":
-			blocks = append(blocks, sshHostBlock{patterns: unquoteFields(v)})
+			blocks = append(blocks, sshHostBlock{patterns: unquoteFields(v), line: i})
 			cur = &blocks[len(blocks)-1]
 		case "match":
 			cur = nil
@@ -83,6 +88,10 @@ func parseSSHConfig(text string) []sshHostBlock {
 		case "identityfile":
 			if cur != nil {
 				cur.identityFiles = append(cur.identityFiles, strings.Trim(v, `"`))
+			}
+		case "identitiesonly":
+			if cur != nil && strings.EqualFold(strings.Trim(v, `"`), "yes") {
+				cur.identitiesOnly = true
 			}
 		}
 	}
@@ -117,4 +126,24 @@ func insertHostBlock(cfg, block string) string {
 		offset += len(line)
 	}
 	return appendBlock(cfg, block)
+}
+
+// addIdentitiesOnly adds "IdentitiesOnly yes" under the Host line of the
+// first block named alias. A block that already has it is left alone.
+func addIdentitiesOnly(cfg, alias string) string {
+	for _, b := range parseSSHConfig(cfg) {
+		if !b.hasPattern(alias) {
+			continue
+		}
+		if b.identitiesOnly {
+			return cfg
+		}
+		lines := strings.SplitAfter(cfg, "\n")
+		if !strings.HasSuffix(lines[b.line], "\n") {
+			lines[b.line] += "\n"
+		}
+		lines = slices.Insert(lines, b.line+1, "  IdentitiesOnly yes\n")
+		return strings.Join(lines, "")
+	}
+	return cfg
 }

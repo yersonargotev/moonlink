@@ -8,6 +8,8 @@
 //     edit that changes nothing is skipped silently.
 //   - Session.Do shows a mutating command, asks for confirmation, and runs
 //     it through the app.System port.
+//   - Session.Choose asks for one of several options, such as which key a
+//     profile uses; end of input picks the default.
 //   - Session.OK reports something already in place.
 //
 // Steps decide what is missing by reading state first, so a second run
@@ -32,6 +34,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	udiff "github.com/aymanbagabas/go-udiff"
@@ -91,6 +94,36 @@ func (s *Session) Confirm(question string) error {
 		return nil
 	}
 	return ErrDeclined
+}
+
+// Choose asks question with numbered options and returns the index of the
+// chosen one. An empty answer or end of input chooses def, as does Yes. An
+// answer that is not an option's number asks again.
+func (s *Session) Choose(question string, options []string, def int) (int, error) {
+	if s.Yes {
+		return def, nil
+	}
+	s.Printf("  %s\n", question)
+	for i, o := range options {
+		s.Printf("    %d) %s\n", i+1, o)
+	}
+	for {
+		s.Printf("  Choose 1-%d [%d] ", len(options), def+1)
+		line, err := s.in.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return 0, err
+		}
+		if errors.Is(err, io.EOF) {
+			s.Printf("\n")
+		}
+		answer := strings.TrimSpace(line)
+		if n, convErr := strconv.Atoi(answer); convErr == nil && n >= 1 && n <= len(options) {
+			return n - 1, nil
+		}
+		if answer == "" || errors.Is(err, io.EOF) {
+			return def, nil
+		}
+	}
 }
 
 // Do describes c, confirms, and runs it. Interactive commands take over the

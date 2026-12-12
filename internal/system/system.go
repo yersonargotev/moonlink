@@ -50,6 +50,8 @@ func (o *OS) CacheDir() string { return o.cacheDir }
 
 func (o *OS) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
 
+func (o *OS) ReadDir(name string) ([]fs.DirEntry, error) { return os.ReadDir(name) }
+
 // WriteFile writes data to a temp file beside name and renames it into
 // place, so a crash never leaves a half-written file.
 func (o *OS) WriteFile(name string, data []byte, perm fs.FileMode) error {
