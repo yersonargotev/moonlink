@@ -230,7 +230,7 @@ func (s *Service) refresh(ctx context.Context, cfg config.Config) (*flight, erro
 func (s *Service) run(ctx context.Context, cfg config.Config, f *flight, gen int, base board.Snapshot) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 	defer cancel()
-	snap, failed := board.Refresh(ctx, s.app, cfg, base)
+	snap, failed := board.Refresh(ctx, s.app, cfg, base, board.Everything)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

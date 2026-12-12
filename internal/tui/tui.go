@@ -270,7 +270,7 @@ func (m *Model) startRefresh() tea.Cmd {
 func (m Model) refresh() tea.Cmd {
 	a, cfg, prev, gen := m.app, m.cfg, m.replay.Base(), m.replay.Generation()
 	return func() tea.Msg {
-		s, failed := board.Refresh(context.Background(), a, cfg, prev)
+		s, failed := board.Refresh(context.Background(), a, cfg, prev, board.Everything)
 		return refreshMsg{gen: gen, snap: s, failed: failed, saveErr: board.SaveCache(a.System, s)}
 	}
 }

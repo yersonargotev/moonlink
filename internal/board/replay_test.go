@@ -50,7 +50,7 @@ pinned:
 func (w *replayWorld) refresh() (land func()) {
 	w.t.Helper()
 	gen := w.replay.StartRefresh()
-	s, failed := board.Refresh(context.Background(), w.app, w.cfg, w.replay.Base())
+	s, failed := board.Refresh(context.Background(), w.app, w.cfg, w.replay.Base(), board.Everything)
 	if failed != nil {
 		w.t.Fatalf("refresh failed: %v", failed)
 	}

@@ -57,13 +57,27 @@ func (s Snapshot) Board(ref string) (Board, bool) {
 	return Board{}, false
 }
 
-// Refresh loads the board of every pinned project, then of every pinned
-// repository, in pin order, then searches the My work of every profile, in
-// profile order. A project, repository, or My work search that fails keeps
-// its data from prev, if any, and its error is returned keyed by the pin's
-// ref (a repository's "<owner>/<name>") or by MyWorkKey; failed is nil
-// when everything loaded. One refresh asks gh for a profile's token once.
-func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot) (s Snapshot, failed map[string]error) {
+// Sources says what Refresh reads.
+type Sources int
+
+const (
+	// Everything is every pinned project, every pinned repository, and the
+	// My work of every profile: what the TUI and the desktop app show.
+	Everything Sources = iota
+	// ForToday is every pinned project and the My work of every profile:
+	// Today leaves the pinned repositories out, so reading them would only
+	// cost requests.
+	ForToday
+)
+
+// Refresh loads the board of every pinned project, then, for Everything,
+// of every pinned repository, in pin order, then searches the My work of
+// every profile, in profile order. A project, repository, or My work
+// search that fails keeps its data from prev, if any, and its error is
+// returned keyed by the pin's ref (a repository's "<owner>/<name>") or by
+// MyWorkKey; failed is nil when everything loaded. One refresh asks gh for
+// a profile's token once.
+func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot, sources Sources) (s Snapshot, failed map[string]error) {
 	loader := NewLoader(a, app.WithRelated)
 	fail := func(key string, err error) {
 		if failed == nil {
@@ -82,7 +96,11 @@ func Refresh(ctx context.Context, a *app.App, cfg config.Config, prev Snapshot) 
 		}
 		s.Boards = append(s.Boards, b)
 	}
-	for _, r := range cfg.PinnedRepos {
+	var repos []config.PinnedRepo
+	if sources == Everything {
+		repos = cfg.PinnedRepos
+	}
+	for _, r := range repos {
 		b, err := loader.LoadRepo(ctx, cfg, r)
 		if err != nil {
 			fail(r.Repo(), err)
