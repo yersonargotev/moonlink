@@ -41,7 +41,7 @@ func (s Snapshot) myWorkOf(p config.Profile) (MyWork, bool) {
 func (l Loader) MyWork(ctx context.Context, prof config.Profile, state app.StateFilter) (MyWork, error) {
 	auth, err := l.auths.Auth(ctx, prof)
 	if err != nil {
-		return MyWork{}, fmt.Errorf("search my work (profile %s): %w", prof.Name, err)
+		return MyWork{}, err // as a board of the profile reports it, so warnings print it once
 	}
 	found, err := l.app.GitHub.MyWork(ctx, auth, state)
 	if pe, ok := project.ScopeFailure(prof.Name, err); ok {
