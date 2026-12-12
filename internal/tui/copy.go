@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/yersonargotev/moonlink/internal/app"
 	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/config"
 )
 
 // Copying (`y`): on a list tab, `y` opens the copy menu for the highlighted
@@ -45,9 +47,23 @@ func (m Model) openCopyMenu() Model {
 }
 
 // copyProject copies the URL of the project under the sidebar cursor, or
-// of the project repository under it (taken from one of its items' URLs).
+// of the project repository under it (taken from one of its items' URLs),
+// or of the pinned repository under it (on its profile's host).
 func (m Model) copyProject() (Model, tea.Cmd) {
-	if len(m.pins) == 0 {
+	n := m.cursorNode()
+	switch {
+	case n.kind == nodeRepo:
+		owner, _, _ := strings.Cut(n.repo, "/")
+		saved := ""
+		if i := slices.IndexFunc(m.repos, func(r config.PinnedRepo) bool { return sameRepo(r.Repo(), n.repo) }); i >= 0 {
+			saved = m.repos[i].Profile
+		}
+		host := config.DefaultHost
+		if p, ok := m.cfg.RepoProfile(owner, saved); ok {
+			host = p.Host
+		}
+		return m, m.copy("https://" + host + "/" + n.repo)
+	case len(m.pins) == 0:
 		return m, nil
 	}
 	ref := m.pins[m.cursor.pin].Ref()

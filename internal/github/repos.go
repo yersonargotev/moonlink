@@ -3,9 +3,12 @@ package github
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/yersonargotev/moonlink/internal/app"
 )
@@ -67,6 +70,67 @@ func (c *Client) Repositories(ctx context.Context, auth app.Auth, owner string) 
 // sortRepos sorts "<owner>/<name>" case-insensitively.
 func sortRepos(repos []string) {
 	slices.SortFunc(repos, func(x, y string) int { return cmp.Compare(strings.ToLower(x), strings.ToLower(y)) })
+}
+
+const repoItemsQuery = `query($owner: String!, $name: String!, $first: Int!) {
+  repository(owner: $owner, name: $name) {
+    issues(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      totalCount
+      nodes {
+        __typename id number title url state closedAt updatedAt
+        repository { nameWithOwner }
+        author { login }
+        assignees(first: 20) { nodes { login } }
+        comments { totalCount }
+        linkedBranches(first: 5) { nodes { ref { name } } }
+        closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
+        parent { number repository { nameWithOwner } }
+        subIssuesSummary { total completed }
+      }
+    }
+    pullRequests(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      totalCount
+      nodes { ...pull }
+    }
+  }
+}` + pullFragment
+
+// RepoItems reads the repository's most recently updated open issues and
+// pull requests in one request, with the same fields as a board item.
+func (c *Client) RepoItems(ctx context.Context, auth app.Auth, repo string, limit int) (app.RepoItems, error) {
+	gql, err := c.graphQL(auth)
+	if err != nil {
+		return app.RepoItems{}, err
+	}
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok {
+		return app.RepoItems{}, fmt.Errorf("repository %q: want <owner>/<name>", repo)
+	}
+	type page struct {
+		TotalCount int
+		Nodes      []boardContent
+	}
+	var resp struct {
+		Repository *struct{ Issues, PullRequests page }
+	}
+	err = gql.DoWithContext(ctx, repoItemsQuery, map[string]any{"owner": owner, "name": name, "first": limit}, &resp)
+	var gqlErr *api.GraphQLError
+	if errors.As(err, &gqlErr) && gqlErr.Match("NOT_FOUND", "repository") || err == nil && resp.Repository == nil {
+		return app.RepoItems{}, fmt.Errorf("repository %s not found on %s", repo, auth.Host)
+	}
+	if err != nil {
+		return app.RepoItems{}, err
+	}
+	r := resp.Repository
+	out := app.RepoItems{Issues: r.Issues.TotalCount, PullRequests: r.PullRequests.TotalCount}
+	for _, p := range []page{r.Issues, r.PullRequests} {
+		for i := range p.Nodes {
+			if it, ok := toItem(&p.Nodes[i]); ok {
+				out.Items = append(out.Items, it)
+			}
+		}
+	}
+	return out, nil
 }
 
 const repositoryIDQuery = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }`

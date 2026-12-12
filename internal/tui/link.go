@@ -45,7 +45,7 @@ type linkedMsg struct {
 }
 
 func (m Model) openLinkPicker() (tea.Model, tea.Cmd) {
-	if m.board == nil {
+	if m.board == nil || m.board.Repo != nil {
 		m.showOutcome("Select a project first")
 		return m, nil
 	}

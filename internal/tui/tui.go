@@ -13,10 +13,12 @@
 // the whole screen (conversation.go), and esc returns to the list. In
 // the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
 // the highlighted pin the current project (shown with a row background), or
-// narrows it to the highlighted project repository, and moves the focus to
-// the list. On start the first pin in sidebar order is the current project.
+// narrows it to the highlighted project repository, or makes the
+// highlighted pinned repository current, and moves the focus to the list.
+// On start the first pin in sidebar order is the current project.
 //
-// Boards come from a board.Snapshot of every pinned project: the cached one
+// Boards come from a board.Snapshot of every pinned project and pinned
+// repository: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
 // config.RefreshInterval via app.Clock). A request while a refresh runs is
 // coalesced into it. The status line shows "Refreshing" (with the spinner;
@@ -31,7 +33,10 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
 // the highlighted item through app.System, and `s` to change its project
-// Status through a picker (see status.go). The Issues tab nests sub-issues
+// Status through a picker (see status.go). A pinned repository's lists show
+// its open items (at most board.RepoLimit per kind; the heading says "100
+// of 1.2k" when cut); an item that is also in a pinned project shows as
+// that project's item, with its Status. The Issues tab nests sub-issues
 // under their parent issue, and l/h expand and collapse parents (tree.go).
 //
 // l/→ and h/← fold what is under the cursor and, with nothing to fold,
@@ -57,6 +62,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -126,14 +132,16 @@ type Model struct {
 	settingStatus int  // Status changes in flight
 	relinking     int  // repository links and unlinks in flight
 
-	cfg      config.Config
-	pins     []config.Pin    // grouped by owner
-	cfgErr   error           // config present but unreadable or invalid
-	noCfg    bool            // no config file yet
-	cursor   node            // highlighted sidebar node (sidebar.go)
-	current  int             // index in pins of the current project, or -1
-	narrow   string          // project repository the current project is narrowed to, or ""
-	expanded map[string]bool // pin refs expanded in the sidebar tree
+	cfg         config.Config
+	pins        []config.Pin        // grouped by owner
+	cfgErr      error               // config present but unreadable or invalid
+	noCfg       bool                // no config file yet
+	cursor      node                // highlighted sidebar node (sidebar.go)
+	current     int                 // index in pins of the current project, or -1
+	narrow      string              // project repository the current project is narrowed to, or ""
+	repos       []config.PinnedRepo // pinned repositories, grouped by owner
+	currentRepo string              // the current pinned repository ("<owner>/<name>"), or "" (then current is -1)
+	expanded    map[string]bool     // pin refs expanded in the sidebar tree
 
 	collapsed map[string]bool // issues collapsed in the Issues tree, by foldKey (tree.go)
 
@@ -190,6 +198,7 @@ func New(a *app.App) Model {
 	default:
 		m.cfg = cfg
 		m.pins = cfg.PinsByOwner()
+		m.repos = cfg.ReposByOwner()
 		m.all = cfg.AllByDefault()
 	}
 	m.replay = board.NewReplay(board.LoadCache(a.System))
@@ -266,14 +275,24 @@ func (m Model) tick() tea.Cmd {
 	}
 }
 
-// syncBoard points m.board at the current project's board in the snapshot.
+// syncBoard points m.board at the current project's or pinned
+// repository's board in the snapshot.
 func (m *Model) syncBoard() {
 	m.board, m.loading, m.loadErr = nil, false, nil
-	if m.current < 0 {
+	var ref string
+	var b board.Board
+	var ok bool
+	switch {
+	case m.currentRepo != "":
+		ref = m.currentRepo
+		b, ok = m.replay.Snapshot().RepoBoard(ref)
+	case m.current >= 0:
+		ref = m.pins[m.current].Ref()
+		b, ok = m.replay.Snapshot().Board(ref)
+	default:
 		return
 	}
-	ref := m.pins[m.current].Ref()
-	if b, ok := m.replay.Snapshot().Board(ref); ok {
+	if ok {
 		m.board = &b
 		return
 	}
@@ -286,7 +305,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 	m.failed = msg.failed
 	m.replay.Refreshed(msg.gen, msg.snap)
 	m.updated = m.app.Clock.Now()
-	errs := m.failures()
+	errs := m.failures(true)
 	m.refreshErr = nil
 	switch {
 	case len(errs) > 1:
@@ -440,7 +459,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveCursor(-1)
 	case inSidebar && key.Matches(msg, m.keys.Down):
 		m.moveCursor(1)
-	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
+	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.nodes()) > 0:
 		m.selectNode(m.cursor)
 		m.focus = focusList
 	case m.focus == focusList && key.Matches(msg, m.keys.Select):
@@ -488,7 +507,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Status):
 		if r, ok := m.highlighted(); ok {
 			if !r.Item.InProject() {
-				m.showOutcome(r.Item.Key() + " is not in project " + r.Board.Ref() + ", so it has no Status")
+				m.showOutcome(r.Item.Key() + " is not in " + notInWhat(r.Board) + ", so it has no Status")
 				return m, nil
 			}
 			return m.openStatusPicker(r.Board, r.Item), nil
@@ -655,14 +674,46 @@ func (m Model) statusLine() string {
 	return left + strings.Repeat(" ", max(m.width-ansi.StringWidth(left)-ansi.StringWidth(state), 1)) + state
 }
 
-// title is the list heading: the tab and the current project.
+// title is the list heading: the tab and the current project, or the
+// current pinned repository followed, on an item tab whose kind has more
+// open items than its board holds, by how many it shows of how many
+// ("100 of 1.2k").
 func (m Model) title() string {
 	title := tabs[m.tab].title
-	if m.current >= 0 {
+	switch {
+	case m.currentRepo != "":
+		title += " · " + m.text(m.currentRepo)
+		if kind := tabs[m.tab].kind; m.board != nil && m.board.Repo != nil && kind != "" {
+			if total, held := m.board.Repo.Total(kind), len(m.board.Select(board.Query{Kind: kind, All: true})); total > held {
+				title += fmt.Sprintf(" · %d of %s", held, count(total))
+			}
+		}
+	case m.current >= 0:
 		p := m.pins[m.current]
 		title += " · " + m.text(p.Ref()+" "+p.Title)
 	}
 	return title
+}
+
+// count is n for a heading: as is below 1000, else in thousands with one
+// decimal, rounded down ("1.2k", "12k" from 10,000 on).
+func count(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 10000:
+		return strings.TrimSuffix(fmt.Sprintf("%d.%d", n/1000, n%1000/100), ".0") + "k"
+	}
+	return fmt.Sprintf("%dk", n/1000)
+}
+
+// notInWhat names what a row of b whose item is not in a project is not
+// in: b's project, or on a pinned repository's board any pinned project.
+func notInWhat(b board.Board) string {
+	if b.Repo != nil {
+		return "a pinned project"
+	}
+	return "project " + b.Ref()
 }
 
 // narrowing is " › <repo>" while the lists are narrowed to a project
@@ -708,14 +759,23 @@ func (m Model) viewTabs() string {
 }
 
 // failures are the errors of the pinned projects that failed to load, in
-// pin order. Errors with the same text count once: every project of a
+// pin order, then with repos those of the pinned repositories. Errors with the same text count once: every project of a
 // profile whose token lacks a scope fails with the same
 // project.ProfileError.
-func (m Model) failures() []error {
+func (m Model) failures(repos bool) []error {
 	var errs []error
 	seen := map[string]bool{}
+	refs := make([]string, 0, len(m.cfg.Pinned)+len(m.cfg.PinnedRepos))
 	for _, p := range m.cfg.Pinned {
-		if err := m.failed[p.Ref()]; err != nil && !seen[err.Error()] {
+		refs = append(refs, p.Ref())
+	}
+	if repos {
+		for _, r := range m.cfg.PinnedRepos {
+			refs = append(refs, r.Repo())
+		}
+	}
+	for _, ref := range refs {
+		if err := m.failed[ref]; err != nil && !seen[err.Error()] {
 			seen[err.Error()] = true
 			errs = append(errs, err)
 		}
