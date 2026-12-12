@@ -4,7 +4,7 @@ MoonLink (`moonlink`) reads and changes GitHub Projects (v2), their issues, and 
 
 ## Start here
 
-Run `moonlink doctor --json` first. It lists each profile (a GitHub account and the organizations reached through it) and whether its login works. MoonLink picks the profile from the owner in the reference you pass, so there is no profile flag. A non-zero exit means some check failed; reads can still work when only SSH or git checks fail, so read which check it was.
+Run `moonlink doctor --json` first. It lists each profile (a GitHub account and the organizations reached through it) and whether its login works. MoonLink picks the profile from the owner in the reference you pass, so commands take no profile flag; the one exception is `repo pin --profile`, for a repository whose owner no profile includes. A non-zero exit means some check failed; reads can still work when only SSH or git checks fail, so read which check it was.
 
 Running `moonlink` with no command opens a terminal UI that needs a person at the keyboard. Always pass a command. `moonlink init` and `moonlink setup` are assistants for the person to run; if doctor reports no config or a broken login, ask them to run those.
 
@@ -19,6 +19,7 @@ Run these freely. Each takes `--json`; use it and parse the result.
 
 - `moonlink project list --json`: the open projects each profile can reach.
 - `moonlink project repos <owner>/<number> --json`: the repositories linked to a project.
+- `moonlink repo list --json`: the pinned repositories (`repo`, `owner`, `name`), each with the `profile` that reads it, its `host`, and its `url`.
 - `moonlink today --json`: the daily view of the pinned projects and My work (the user's items anywhere on GitHub, for every profile at once): in-progress, up-next, and recently done items.
 - `moonlink issue list --json`: the user's open issues across every project `project list` returns. Each item names its `project`. Use this to answer what the user has to do.
 - `moonlink pr list --json`: the same for pull requests.
@@ -52,11 +53,12 @@ These change GitHub, where other people see the result, or change the user's con
 - `moonlink pr status <owner>/<repo>#<number> <status> --project <owner>/<number> --json`: the same for a pull request that is an item of the project, printing it as `pr list --json` does. A related pull request is not an item and has no Status, so it fails. Use it instead of `gh project item-edit`.
 - `moonlink project link <owner>/<number> <owner>/<repo>` and `moonlink project unlink <owner>/<number> <owner>/<repo>`: link or unlink a repository.
 - `moonlink project pin <owner>/<number>` and `moonlink project unpin <owner>/<number>`: change which projects the user's terminal UI and `today` show.
+- `moonlink repo pin <owner>/<repo>` and `moonlink repo unpin <owner>/<repo>`: change which repositories the user's terminal UI shows. A pinned repository is read as the profile whose organizations or user include its owner; when none does, `repo pin` fails and asks for `--profile <name>`, which the config then keeps for that repository. Pinning an already pinned repository changes nothing.
 - `moonlink packages install`: in the directory that holds a repository's `apm.yml`, runs `apm install` with each profile's token and writes the declared packages' files into that repository. Flags for `apm` go after `--`. It has no `--json`, shows `apm`'s own output, and exits with `apm`'s status.
 
 Each `issue` command takes only issues and each `pr` command only pull requests: given the other kind, it fails and names the command to use, for example `moonlink pr comment` for a pull request given to `issue comment`. Reviewing, approving, and merging pull requests are not MoonLink commands; run them as `moonlink gh pr review` and `moonlink gh pr merge`.
 
-The `project` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed. A write that fails prints nothing on standard output.
+The `project` and `repo` writes have no `--json`. Exit status 0 means the change was made; they print one line saying what changed. A write that fails prints nothing on standard output.
 
 ## gh in a repository
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `moonlink repo pin <owner>/<repo>`, `repo unpin`, and `repo list` (with `--json`) manage pinned repositories, kept in the new `pinned_repos` config list. A repository is read as the profile that owns its owner; for one no profile covers, `repo pin --profile <name>` saves the profile to use.
 - My work in `today`: for every profile at once, your items anywhere on GitHub (issues and pull requests assigned to you, pull requests you wrote, and open pull requests with a review request for you by name), found with GitHub search, so `today` works with no pinned project. An item in a pinned project is shown once, with its project Status; any other item is grouped by its own state. My work is cached with the pinned projects.
 - `today --json` names the `profile` each item was read as.
 

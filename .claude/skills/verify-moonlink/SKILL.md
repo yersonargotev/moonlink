@@ -131,6 +131,8 @@ scripts/moonlink-verify packages cli <label> -- packages install       # moonlin
 scripts/moonlink-verify packages apm <label> -- install                # bare apm there, without MoonLink's tokens
 ```
 
+`scripts/moonlink-verify config show <label>` prints the run's config as the binary left it and copies it to `<label>.yaml` in the evidence dir, the second view of a config write such as `repo pin`.
+
 To drive a first run, `scripts/moonlink-verify config clear` moves the run's config into the run dir, so `moonlink init` and the no-config paths can run. Only the disposable HOME changes.
 
 MoonLink picks a profile by the item's owner, so a read-only command about an item outside the sandbox (`pr view <owner>/<repo>#<n>`) fails with `no profile includes "<owner>"`. `scripts/moonlink-verify config org <owner>` adds that owner to the run profile's `organizations` (and refreshes the evidence copy of the config). Use it only for reads, never to aim a mutation outside the sandbox.
@@ -207,7 +209,7 @@ Run it after every attempt, failed ones included. A `FAIL` line means an item's 
 
 ## Helpers
 
-- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|token expired|valid|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|state|log|frame|set-frame|click|menu|key|type|ax|sheet|clipboard|stop`, `config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
+- `scripts/moonlink-verify` is a bash script that works with macOS bash 3.2. Run `scripts/moonlink-verify help` for its subcommands. It never kills processes by name and never writes outside `$ROOT` (plus the macOS keychain symlink inside the disposable HOME, and `desktop build`'s git-ignored `desktop/frontend/node_modules` and `dist` in the checkout, which the desktop binary embeds). Its subcommands are `setup`, `doctor`, `cli`, `gh-status`, `snapshot`, `gh-links`, `snapshot-links`, `tui start [--ssh]|keys|click|wheel|wait|capture [--all]|clipboard|token expired|valid|stop`, `packages init|cli|apm`, `desktop build|start [--finder]|open|pw|window|screenshot|state|log|frame|set-frame|click|menu|key|type|ax|sheet|clipboard|stop`, `config clear|show <label>|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin`, and `cleanup`.
 
 ## Maintenance
 
