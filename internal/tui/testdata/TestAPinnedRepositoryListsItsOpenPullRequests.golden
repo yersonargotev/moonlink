@@ -1,21 +1,21 @@
    Issues  [ PRs ]  Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ PRs · acme/api                                            [mine 1/1] ┃
-│ acme                     │┃ › #42  Paginate search                                     open   1h ┃
+│   My work                │┃ PRs · acme/api                                            [mine 1/1] ┃
+│                          │┃ › #42  Paginate search                                     open   1h ┃
+│ Projects                 │┃                                                                      ┃
+│ acme                     │┃                                                                      ┃
 │   ▾ Roadmap #12          │┃                                                                      ┃
 │   ├── api              4 │┃                                                                      ┃
 │   └── web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│ Repositories             │┃                                                                      ┃
-│ acme                     │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│ ›   api                  │╭──────────────────────────────────────────────────────────────────────╮
-│ bob                      ││ Paginate search                                                      │
-│     tools                ││ acme/api#42 · open · not in project · 0 comments                     │
-│                          ││ Project    —                                                         │
-│                          ││ Repo       acme/api                                                  │
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ Repositories             │╭──────────────────────────────────────────────────────────────────────╮
+│ acme                     ││ Paginate search                                                      │
+│ ›   api                  ││ acme/api#42 · open · not in project · 0 comments                     │
+│ bob                      ││ Project    —                                                         │
+│     tools                ││ Repo       acme/api                                                  │
 │                          ││ Assignees  —                                                         │
 │                          ││ Branch     —                                                         │
 │                          ││ Author     alice                                                     │

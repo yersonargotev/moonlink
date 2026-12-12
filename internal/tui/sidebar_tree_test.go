@@ -137,7 +137,7 @@ func TestEnterOnACollapsedProjectExpandsIt(t *testing.T) {
 func TestClickingAProjectRepositoryNarrowsLikeEnter(t *testing.T) {
 	tm := startTree(t)
 	press(tm, "l")  // focus the list first, so the click must move it back
-	click(tm, 6, 6) // acme/web
+	click(tm, 6, 8) // acme/web
 	press(tm, "m")
 	quitAndGolden(t, tm)
 }

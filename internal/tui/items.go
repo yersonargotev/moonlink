@@ -24,7 +24,7 @@ func (m Model) listTab() bool { return tabs[m.tab].kind != "" || m.tab == tabTod
 
 // query is the current narrowing, scope, and filter.
 func (m Model) query() board.Query {
-	return board.Query{All: m.all, Text: m.filter.Value(), Repo: m.narrow}
+	return board.Query{All: m.all && m.scoped(), Text: m.filter.Value(), Repo: m.narrow}
 }
 
 // itemQuery is query for the current item tab's kind.
@@ -56,6 +56,14 @@ func (m Model) rows() []today.Row {
 // the items, flat.
 func (m Model) listRows() []listRow {
 	q := m.itemQuery()
+	if m.myWork && q.Kind != "" {
+		rows := m.workRows(q)
+		out := make([]listRow, len(rows))
+		for i, r := range rows {
+			out[i] = listRow{Row: r, up: -1}
+		}
+		return out
+	}
 	if m.board == nil || q.Kind == "" {
 		return nil
 	}
@@ -70,11 +78,24 @@ func (m Model) listRows() []listRow {
 	return out
 }
 
-// inProject is r, a row of a pinned repository's board, as the row of the
-// pinned project that has its item, if one does, so the item shows and
-// changes its project Status there. Other rows are left as they are.
+// workRows are My work's rows for q: the open items of every profile's
+// My work that q selects, each once (board.Snapshot.Work), flat, in
+// profile order and then search order, each as inProject leaves it.
+func (m Model) workRows(q board.Query) []today.Row {
+	q.State = board.StateOpen
+	var rows []today.Row
+	for _, w := range m.replay.Snapshot().Work(func(board.Board) board.Query { return q }) {
+		rows = append(rows, m.inProject(today.Row{Board: w.Board, Item: w.Item}))
+	}
+	return rows
+}
+
+// inProject is r, a row of a pinned repository's board or of My work, as
+// the row of the pinned project that has its item, if one does, so the
+// item shows and changes its project Status there. Other rows are left as
+// they are.
 func (m Model) inProject(r today.Row) today.Row {
-	if r.Board.Repo == nil {
+	if r.Board.Repo == nil && r.Board.Ref() != "" { // already a project's row
 		return r
 	}
 	if b, it, ok := m.replay.Snapshot().InProject(r.Board.Profile.Host, r.Item); ok {
@@ -95,7 +116,7 @@ func (m Model) highlighted() (today.Row, bool) {
 // tag is the list heading's "[<scope> <shown>/<total>]".
 func (m Model) tag(shown, total int) string {
 	scope := "mine"
-	if m.all {
+	if m.query().All {
 		scope = "all"
 	}
 	return fmt.Sprintf("[%s %d/%d]", scope, shown, total)
@@ -193,7 +214,7 @@ func (m Model) listContent(inner int) listContent {
 // emptyLines explain an empty list tab: when the mine scope hides every
 // one of total items, how to show them; otherwise the tab's empty text.
 func (m Model) emptyLines(total, width int) []string {
-	if m.all || m.filtered() || total == 0 {
+	if m.query().All || m.filtered() || total == 0 {
 		return []string{muted.Render(tabs[m.tab].empty)}
 	}
 	hint := fmt.Sprintf("None of the %d %s are yours. Press m to show all.", total, tabs[m.tab].noun)
@@ -207,7 +228,14 @@ func (m Model) emptyLines(total, width int) []string {
 func (m Model) itemTabContent(inner int) listContent {
 	rows := m.listRows()
 	tag, total := "", 0
-	if m.board != nil {
+	switch {
+	case m.myWork:
+		q := m.itemQuery()
+		shown := len(rows)
+		q.Text = ""
+		total = len(m.workRows(q))
+		tag = m.tag(shown, total)
+	case m.board != nil:
 		q := m.itemQuery()
 		shown := len(m.board.Select(q)) // folding hides rows, not items: they still count
 		q.All, q.Text = true, ""
@@ -230,8 +258,19 @@ func (m Model) itemTabContent(inner int) listContent {
 			c.rowOf[i] = i
 		}
 		c.selLine = min(m.sel[m.tab], len(rows)-1)
-		ref := m.board.Ref()
-		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now(), m.board.ReviewLabel,
+		var ref string
+		var review, profile func(app.Item) string
+		if m.myWork { // each row is read as its own profile
+			of := map[string]board.Board{}
+			for _, r := range rows {
+				of[itemKey(r.Item)] = r.Board
+			}
+			review = func(it app.Item) string { return of[itemKey(it)].ReviewLabel(it) }
+			profile = func(it app.Item) string { return m.text(of[itemKey(it)].Profile.Name) }
+		} else {
+			ref, review = m.board.Ref(), m.board.ReviewLabel
+		}
+		c.body = itemRows(items, m.treeDecos(rows), c.selLine, inner, m.app.Clock.Now(), review, profile,
 			func(status string) app.StatusGroup { return today.GroupOf(m.cfg, ref, status) })
 	}
 	return c
@@ -250,18 +289,19 @@ func styleState(cell, value string) string { return paint(theme.State(value), ce
 // styleReview styles a review cell in its theme.Review color.
 func styleReview(cell, value string) string { return paint(theme.Review(value), cell) }
 
-// itemRows lays rows out in columns: number, title, repo, then (pull
+// itemRows lays rows out in columns: number, title, repo, profile (when
+// profile is not nil: the profile each row is read as), then (pull
 // requests only) state and review, then status, then updated (each row's
 // age at now, right-aligned and muted). The title takes the space the
-// other columns leave; fitColumns hides Updated, then Repo, then Review,
-// then State to keep it usable, and Status shrinks to 8 cells but is never
-// hidden. Repo is hidden too when every row shares it. State, Review, and
+// other columns leave; fitColumns hides Updated, then Profile, then Repo,
+// then Review, then State to keep it usable, and Status shrinks to 8 cells
+// but is never hidden. Repo is hidden too when every row shares it. State, Review, and
 // Status are colored (Status by group, its project Status group; nil
 // leaves it plain); the highlighted row leaves cell colors to viewList.
 // Review is each row's review label, as review returns it (the board's
 // ReviewLabel). decos, when not nil, decorate each row's title (see
 // decorate in tree.go).
-func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time, review func(app.Item) string, group func(status string) app.StatusGroup) []string {
+func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time, review, profile func(app.Item) string, group func(status string) app.StatusGroup) []string {
 	type itemColumn struct {
 		column
 		cap   int // widest the column grows
@@ -276,11 +316,14 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 	}
 	var cols []itemColumn
 	if !allSame(repos) {
-		cols = append(cols, itemColumn{column: column{drop: 2}, cap: 20, value: func(it app.Item) string { return it.Repo }})
+		cols = append(cols, itemColumn{column: column{drop: 3}, cap: 20, value: func(it app.Item) string { return it.Repo }})
+	}
+	if profile != nil {
+		cols = append(cols, itemColumn{column: column{drop: 2}, cap: 12, value: profile, style: func(cell, _ string) string { return paint(muted, cell) }})
 	}
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
-		cols = append(cols, itemColumn{column: column{drop: 4}, cap: 6, value: app.Item.StateLabel, style: styleState},
-			itemColumn{column: column{drop: 3}, cap: len(app.ReviewRequested), value: review, style: styleReview})
+		cols = append(cols, itemColumn{column: column{drop: 5}, cap: 6, value: app.Item.StateLabel, style: styleState},
+			itemColumn{column: column{drop: 4}, cap: len(app.ReviewRequested), value: review, style: styleReview})
 	}
 	var styleStatus func(cell, value string) string
 	if group != nil {
@@ -418,6 +461,9 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		project = []string{strings.TrimSpace(b.Ref() + " " + b.Project.Title)}
 	}
 	lines = append(lines, field("Project", project)...)
+	if b.Repo == nil && b.Ref() == "" { // a My work item, read as the profile whose search found it
+		lines = append(lines, field("Profile", []string{m.text(b.Profile.Name)})...)
+	}
 	lines = append(lines, field("Repo", []string{it.Repo})...)
 	if p := it.Parent; p != nil {
 		name := m.text(p.Key())

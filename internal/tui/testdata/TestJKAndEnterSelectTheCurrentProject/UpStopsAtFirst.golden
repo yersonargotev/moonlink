@@ -1,24 +1,24 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 2/4] ┃
-│ acme                     │┃ › #18  Fix login                               acme/web  In Progress ┃
-│ › ▾ Roadmap #12          │┃   #2   Login audit log                         acme/api  Done        ┃
+│ › My work                │┃ Issues · My work                                          [mine 0/0] ┃
+│                          │┃ No issues                                                            ┃
+│ Projects                 │┃                                                                      ┃
+│ acme                     │┃                                                                      ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
 │   ├── api              4 │┃                                                                      ┃
 │   └── web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 │                          │╭──────────────────────────────────────────────────────────────────────╮
-│                          ││ Fix login                                                            │
-│                          ││ acme/web#18 · open · In Progress · 0 comments                        │
-│                          ││ Project    acme/12 Roadmap                                           │
-│                          ││ Repo       acme/web                                                  │
-│                          ││ Assignees  Alice, carol                                              │
-│                          ││ Branch     18-fix-login                                              │
-│                          ││ PRs        acme/web#21                                               │
+│                          ││ No item selected                                                     │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
+│                          ││                                                                      │
 ╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
 Updated 09:00                                                                                       
-→ detail • ← sidebar • s status • a assign me • c comment • o open • y copy • / f… • ? more • q quit
+← sidebar • / filter • ? more • q quit                                                              

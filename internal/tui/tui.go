@@ -3,9 +3,9 @@
 // Tests build it through the composition root with fakes and drive it with
 // teatest: tui.New(fake.NewApp(t)). See internal/tui/tui_test.go.
 //
-// Layout: a sidebar tree of pinned projects (from config) grouped by owner,
-// each expandable into its project repositories (sidebar.go), and the tab
-// list. l/→ and h/← move the focus between them (see below). The focused pane has a
+// Layout: a sidebar of My work, then a tree of pinned projects (from
+// config) grouped by owner, each expandable into its project repositories,
+// then the pinned repositories (sidebar.go), and the tab list. l/→ and h/← move the focus between them (see below). The focused pane has a
 // thick blue border. Below 100 columns the sidebar shows only while focused, and below
 // 60x16 the screen says the terminal is too small (see layout.go). In the
 // list, enter focuses the highlighted item's detail pane, where j/k and
@@ -15,10 +15,13 @@
 // the highlighted pin the current project (shown with a row background), or
 // narrows it to the highlighted project repository, or makes the
 // highlighted pinned repository current, and moves the focus to the list.
-// On start the first pin in sidebar order is the current project.
+// On start the first pin in sidebar order is the current project or, with
+// none pinned, My work: its Issues and PRs tabs list the open My work items
+// of every profile, each with the profile it was read as, always in the
+// mine scope (no `m`), and offer no `n` or `L`.
 //
 // Boards come from a board.Snapshot of every pinned project and pinned
-// repository: the cached one
+// repository, and every profile's My work: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
 // config.RefreshInterval via app.Clock). A request while a refresh runs is
 // coalesced into it. The status line shows "Refreshing" (with the spinner;
@@ -55,7 +58,9 @@
 //
 // `a` assigns the profile user to the highlighted item (on an item tab or
 // Today) and `c` writes a comment on it (assign_comment.go); both go
-// through internal/issue.
+// through internal/issue, as the profile that owns the item's repository,
+// else the profile the row is read as (for My work, the one whose search
+// found it).
 package tui
 
 import (
@@ -141,6 +146,7 @@ type Model struct {
 	narrow      string              // project repository the current project is narrowed to, or ""
 	repos       []config.PinnedRepo // pinned repositories, grouped by owner
 	currentRepo string              // the current pinned repository ("<owner>/<name>"), or "" (then current is -1)
+	myWork      bool                // My work is current (then current is -1 and currentRepo "")
 	expanded    map[string]bool     // pin refs expanded in the sidebar tree
 
 	collapsed map[string]bool // issues collapsed in the Issues tree, by foldKey (tree.go)
@@ -207,10 +213,13 @@ func New(a *app.App) Model {
 		m.replay.StartRefresh()
 		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
 	}
-	if len(m.pins) > 0 {
+	switch {
+	case len(m.pins) > 0:
 		m.current = 0 // the first pin in sidebar order, so work shows at once
 		m.expanded[m.pins[0].Ref()] = true
 		m.syncBoard()
+	case m.canRefresh():
+		m.selectNode(myWorkNode()) // with nothing pinned, the user's own items
 	}
 	m.syncDetail()
 	return m
@@ -276,13 +285,25 @@ func (m Model) tick() tea.Cmd {
 }
 
 // syncBoard points m.board at the current project's or pinned
-// repository's board in the snapshot.
+// repository's board in the snapshot. My work has no board: its lists come
+// from every profile's My work (workRows); until one is in the snapshot it
+// is loading, or failed with its first profile's error.
 func (m *Model) syncBoard() {
 	m.board, m.loading, m.loadErr = nil, false, nil
 	var ref string
 	var b board.Board
 	var ok bool
 	switch {
+	case m.myWork:
+		if len(m.replay.Snapshot().MyWork) == 0 {
+			m.loading = m.refreshing
+			for _, p := range m.cfg.Profiles {
+				if err := m.failed[board.MyWorkKey(p)]; err != nil && m.loadErr == nil {
+					m.loadErr = err
+				}
+			}
+		}
+		return
 	case m.currentRepo != "":
 		ref = m.currentRepo
 		b, ok = m.replay.Snapshot().RepoBoard(ref)
@@ -484,7 +505,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):
 		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.rows())-1), 0)
-	case listTab && key.Matches(msg, m.keys.Scope):
+	case listTab && m.scoped() && key.Matches(msg, m.keys.Scope):
 		m.all = !m.all
 		m.sel[m.tab] = 0
 	case listTab && key.Matches(msg, m.keys.Filter):
@@ -492,7 +513,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
-	case key.Matches(msg, m.keys.New):
+	case !m.myWork && key.Matches(msg, m.keys.New):
 		return m.openCreate()
 	case key.Matches(msg, m.keys.Link):
 		return m.openLinkPicker()
@@ -681,6 +702,8 @@ func (m Model) statusLine() string {
 func (m Model) title() string {
 	title := tabs[m.tab].title
 	switch {
+	case m.myWork:
+		title += " · My work"
 	case m.currentRepo != "":
 		title += " · " + m.text(m.currentRepo)
 		if kind := tabs[m.tab].kind; m.board != nil && m.board.Repo != nil && kind != "" {
@@ -695,6 +718,10 @@ func (m Model) title() string {
 	return title
 }
 
+// scoped reports whether the mine/all scope (`m`) applies to the current
+// tab: everywhere but My work's item tabs, which are always mine.
+func (m Model) scoped() bool { return !m.myWork || tabs[m.tab].kind == "" }
+
 // count is n for a heading: as is below 1000, else in thousands with one
 // decimal, rounded down ("1.2k", "12k" from 10,000 on).
 func count(n int) string {
@@ -708,9 +735,10 @@ func count(n int) string {
 }
 
 // notInWhat names what a row of b whose item is not in a project is not
-// in: b's project, or on a pinned repository's board any pinned project.
+// in: b's project, or on a pinned repository's board or My work any pinned
+// project.
 func notInWhat(b board.Board) string {
-	if b.Repo != nil {
+	if b.Repo != nil || b.Ref() == "" {
 		return "a pinned project"
 	}
 	return "project " + b.Ref()

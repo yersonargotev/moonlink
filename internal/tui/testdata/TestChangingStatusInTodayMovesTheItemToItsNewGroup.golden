@@ -1,14 +1,14 @@
    Issues    PRs  [ Today ]                                                                         
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Today · since Fri Jan 2                                   [mine 5/6] ┃
-│ acme                     │┃ In progress (1)                                                      ┃
-│ › ▾ Roadmap #12          │┃ › alice/notes#7  Read DDIA                          alice/4  Cooking ┃
-│   ├── api              4 │┃ Up next (2)                                                          ┃
-│   └── web              2 │┃   acme/web#18    Fix login                          acme/12  Todo    ┃
-│ alice                    │┃   acme/api#5     Rate limit search                  acme/12  Todo    ┃
-│     Reading list #4      │┃ Done since Friday (2)                                                ┃
-│                          │┃   acme/api#2     Login audit log                    acme/12  done    ┃
-│                          │┃   acme/api#19    Cache search results               acme/12  merged  ┃
+│   My work                │┃ Today · since Fri Jan 2                                   [mine 5/6] ┃
+│                          │┃ In progress (1)                                                      ┃
+│ Projects                 │┃ › alice/notes#7  Read DDIA                          alice/4  Cooking ┃
+│ acme                     │┃ Up next (2)                                                          ┃
+│ › ▾ Roadmap #12          │┃   acme/web#18    Fix login                          acme/12  Todo    ┃
+│   ├── api              4 │┃   acme/api#5     Rate limit search                  acme/12  Todo    ┃
+│   └── web              2 │┃ Done since Friday (2)                                                ┃
+│ alice                    │┃   acme/api#2     Login audit log                    acme/12  done    ┃
+│     Reading list #4      │┃   acme/api#19    Cache search results               acme/12  merged  ┃
 │                          │┃                                                                      ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 │                          │╭──────────────────────────────────────────────────────────────────────╮

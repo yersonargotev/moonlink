@@ -1,12 +1,12 @@
  [ Issues ]  PRs    Today                                                                           
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
-┃ Projects                 ┃│ Issues                                                               │
-┃ No pinned projects.      ┃│ No issues                                                            │
+┃ › My work                ┃│ Issues · My work                                          [mine 0/0] │
+┃                          ┃│ No issues                                                            │
+┃ Projects                 ┃│                                                                      │
+┃ No pinned projects.      ┃│                                                                      │
 ┃ Pin one with:            ┃│                                                                      │
 ┃ moonlink project pin     ┃│                                                                      │
 ┃   <owner>/<number>       ┃│                                                                      │
-┃                          ┃│                                                                      │
-┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
 ┃                          ┃│                                                                      │
@@ -21,4 +21,4 @@
 ┃                          ┃│                                                                      │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 Updated 09:00                                                                                       
-enter select project • y copy project link • L link repos • n new issue • ? more • q quit           
+enter select my work • → list • ? more • q quit                                                     

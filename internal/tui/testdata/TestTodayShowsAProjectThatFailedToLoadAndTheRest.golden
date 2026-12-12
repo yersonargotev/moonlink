@@ -1,14 +1,14 @@
    Issues    PRs  [ Today ]                                                                         
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
-┃ Projects                 ┃│ Today · since Fri Jan 2                                   [mine 4/5] │
-┃ acme                     ┃│ Error: load alice/4 (profile work): fake: project alice/4 not found… │
-┃ › ▾ Roadmap #12          ┃│ In progress (1)                                                      │
-┃   ├── api              4 ┃│ › acme/web#18  Fix login                                 In Progress │
-┃   └── web              2 ┃│ Up next (1)                                                          │
-┃ alice                    ┃│   acme/api#5   Rate limit search                         Todo        │
-┃     Reading list #4      ┃│ Done since Friday (2)                                                │
-┃                          ┃│   acme/api#2   Login audit log                           done        │
-┃                          ┃│   acme/api#19  Cache search results                      merged      │
+┃   My work                ┃│ Today · since Fri Jan 2                                   [mine 4/5] │
+┃                          ┃│ Error: load alice/4 (profile work): fake: project alice/4 not found… │
+┃ Projects                 ┃│ In progress (1)                                                      │
+┃ acme                     ┃│ › acme/web#18  Fix login                                 In Progress │
+┃ › ▾ Roadmap #12          ┃│ Up next (1)                                                          │
+┃   ├── api              4 ┃│   acme/api#5   Rate limit search                         Todo        │
+┃   └── web              2 ┃│ Done since Friday (2)                                                │
+┃ alice                    ┃│   acme/api#2   Login audit log                           done        │
+┃     Reading list #4      ┃│   acme/api#19  Cache search results                      merged      │
 ┃                          ┃│                                                                      │
 ┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
 ┃                          ┃╭──────────────────────────────────────────────────────────────────────╮

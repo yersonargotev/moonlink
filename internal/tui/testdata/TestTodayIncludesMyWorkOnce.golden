@@ -1,0 +1,24 @@
+   Issues    PRs  [ Today ]                                                                         
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
+┃   My work                ┃│ Today · since Fri Jan 2                                   [mine 6/7] │
+┃                          ┃│ 1 item hidden: Status not mapped (no Status 1)                       │
+┃ Projects                 ┃│ In progress (3)                                                      │
+┃ acme                     ┃│ › acme/web#18  Fix login                        acme/12  In Progress │
+┃ › ▾ Roadmap #12          ┃│   acme/web#22  Dark mode toggle                 acme/12  In Progress │
+┃   ├── api              4 ┃│   oss/lib#9    Faster parser                                         │
+┃   └── web              5 ┃│ Up next (2)                                                          │
+┃     Platform with a tit… ┃│   acme/api#40  Retry webhooks                                        │
+┃ alice                    ┃│   oss/tool#7   Speed up the lexer                        requested   │
+┃     Reading list #4      ┃│ Done since Friday (1)                                                │
+┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
+┃                          ┃╭──────────────────────────────────────────────────────────────────────╮
+┃                          ┃│ Fix login                                                            │
+┃                          ┃│ acme/web#18 · open · In Progress · 0 comments                        │
+┃                          ┃│ Project    acme/12 Roadmap                                           │
+┃                          ┃│ Repo       acme/web                                                  │
+┃                          ┃│ Assignees  Alice, carol                                              │
+┃                          ┃│ Branch     18-fix-login                                              │
+┃                          ┃│ PRs        acme/web#21                                               │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+enter select project • → list • ← collapse • y copy project link • L link repos •… • ? more • q quit

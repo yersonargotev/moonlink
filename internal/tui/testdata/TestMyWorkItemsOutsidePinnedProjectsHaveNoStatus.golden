@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ › My work                │┃ Issues · My work                                          [mine 2/2] ┃
+│                          │┃ › #18  Fix login                    acme/web  work  In Progress      ┃
+│ Projects                 │┃   #40  Retry webhooks               acme/api  work                2h ┃
+│ acme                     │┃                                                                      ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
+│   ├── api              4 │┃                                                                      ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│                          │╭──────────────────────────────────────────────────────────────────────╮
+│                          ││ Fix login                                                            │
+│                          ││ acme/web#18 · open · In Progress · 0 comments                        │
+│                          ││ Project    acme/12 Roadmap                                           │
+│                          ││ Repo       acme/web                                                  │
+│                          ││ Assignees  Alice, carol                                              │
+│                          ││ Branch     18-fix-login                                              │
+│                          ││ PRs        acme/web#21                                               │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+→ detail • ← sidebar • s status • a assign me • c comment • o open • y copy • / f… • ? more • q quit

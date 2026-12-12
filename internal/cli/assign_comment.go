@@ -46,7 +46,7 @@ func checkKind(key string, got, want app.ItemKind, verb string) error {
 // getItem fetches ref as the profile that owns its repository and fails
 // unless it is of kind, naming `<other kind> <verb>`.
 func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kind app.ItemKind, verb string) (app.Item, error) {
-	it, err := issue.Get(ctx, a, cfg, ref)
+	it, err := issue.Get(ctx, a, cfg, ref, "")
 	if err != nil {
 		return app.Item{}, err
 	}
@@ -71,7 +71,7 @@ func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := issue.Assign(cmd.Context(), a, cfg, it, user)
+			res, err := issue.Assign(cmd.Context(), a, cfg, it, user, "")
 			if err != nil {
 				return err
 			}
@@ -128,7 +128,7 @@ func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, c, err := issue.Comment(cmd.Context(), a, cfg, it, body)
+			_, c, err := issue.Comment(cmd.Context(), a, cfg, it, body, "")
 			if err != nil {
 				return err
 			}
