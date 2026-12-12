@@ -1,21 +1,21 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/api                                          [all 3/3] ┃
-│ acme                     │┃   #40  Retry webhooks                                             2h ┃
-│   ▾ Roadmap #12          │┃   #41  Document the API                                           1d ┃
-│   ├── api              4 │┃ › #5   Rate limit search                                   Todo      ┃
+│   My work                │┃ Issues · acme/api                                          [all 3/3] ┃
+│                          │┃   #40  Retry webhooks                                             2h ┃
+│ Projects                 │┃   #41  Document the API                                           1d ┃
+│ acme                     │┃ › #5   Rate limit search                                   Todo      ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
+│   ├── api              4 │┃                                                                      ┃
 │   └── web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│ Repositories             │┃                                                                      ┃
-│ acme                     │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│ ›   api                  │╭──────────────────────────────────────────────────────────────────────╮
-│ bob                      ││ Rate limit search                                                    │
-│     tools                ││ acme/api#5 · open · Todo · 0 comments                                │
-│                          ││ Project    acme/12 Roadmap                                           │
-│                          ││ Repo       acme/api                                                  │
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ Repositories             │╭──────────────────────────────────────────────────────────────────────╮
+│ acme                     ││ Rate limit search                                                    │
+│ ›   api                  ││ acme/api#5 · open · Todo · 0 comments                                │
+│ bob                      ││ Project    acme/12 Roadmap                                           │
+│     tools                ││ Repo       acme/api                                                  │
 │                          ││ Assignees  bob                                                       │
 │                          ││ Branch     —                                                         │
 │                          ││ PRs        —                                                         │

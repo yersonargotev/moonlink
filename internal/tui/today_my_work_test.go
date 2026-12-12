@@ -40,6 +40,6 @@ func TestAFailedMyWorkSearchFailsTheRefresh(t *testing.T) {
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Refresh failed")
 	press(tm, "3")
-	waitText(t, tm, "Error: search my work (profile work): secondary rate limit")
+	waitText(t, tm, "Today · since") // the error line is where My work's Issues tab showed it
 	quitAndGolden(t, tm)
 }

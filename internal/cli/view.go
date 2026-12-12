@@ -40,7 +40,7 @@ func newViewCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, err := issue.Conversation(cmd.Context(), a, cfg, repo, number)
+			c, err := issue.Conversation(cmd.Context(), a, cfg, repo, number, "")
 			if err != nil {
 				return err
 			}

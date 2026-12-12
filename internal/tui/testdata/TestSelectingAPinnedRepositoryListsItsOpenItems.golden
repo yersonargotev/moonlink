@@ -1,21 +1,21 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/api                                         [mine 1/3] ┃
-│ acme                     │┃ › #40  Retry webhooks                                             2h ┃
+│   My work                │┃ Issues · acme/api                                         [mine 1/3] ┃
+│                          │┃ › #40  Retry webhooks                                             2h ┃
+│ Projects                 │┃                                                                      ┃
+│ acme                     │┃                                                                      ┃
 │   ▾ Roadmap #12          │┃                                                                      ┃
 │   ├── api              4 │┃                                                                      ┃
 │   └── web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│ Repositories             │┃                                                                      ┃
-│ acme                     │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│ ›   api                  │╭──────────────────────────────────────────────────────────────────────╮
-│ bob                      ││ Retry webhooks                                                       │
-│     tools                ││ acme/api#40 · open · not in project · 0 comments                     │
-│                          ││ Project    —                                                         │
-│                          ││ Repo       acme/api                                                  │
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ Repositories             │╭──────────────────────────────────────────────────────────────────────╮
+│ acme                     ││ Retry webhooks                                                       │
+│ ›   api                  ││ acme/api#40 · open · not in project · 0 comments                     │
+│ bob                      ││ Project    —                                                         │
+│     tools                ││ Repo       acme/api                                                  │
 │                          ││ Assignees  alice                                                     │
 │                          ││ Branch     —                                                         │
 │                          ││ PRs        —                                                         │

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -57,6 +58,34 @@ func (l Loader) MyWork(ctx context.Context, prof config.Profile, state app.State
 		}
 	}
 	return w, nil
+}
+
+// FoundBy is the profile whose My work has item ref
+// ("<owner>/<repo>#<number>", compared case-insensitively): in the cached
+// snapshot (LoadCache), else searched now, profile after profile in config
+// order. ok is false when none has it; err is the first failed search's
+// when none has it and a search failed.
+func FoundBy(ctx context.Context, a *app.App, cfg config.Config, ref string) (prof config.Profile, ok bool, err error) {
+	has := func(items []app.Item) bool {
+		return slices.ContainsFunc(items, func(it app.Item) bool { return strings.EqualFold(it.Key(), ref) })
+	}
+	cached := LoadCache(a.System)
+	for _, p := range cfg.Profiles {
+		if w, found := cached.myWorkOf(p); found && has(w.Items) {
+			return p, true, nil
+		}
+	}
+	loader := NewLoader(a, app.WithoutRelated)
+	for _, p := range cfg.Profiles {
+		w, serr := loader.MyWork(ctx, p, app.AllItems)
+		switch {
+		case serr != nil:
+			err = cmp.Or(err, serr)
+		case has(w.Items):
+			return p, true, nil
+		}
+	}
+	return config.Profile{}, false, err
 }
 
 // WorkItem is an item of My work as one list across profiles: found by

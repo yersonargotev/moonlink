@@ -43,20 +43,21 @@ func newComposer() textarea.Model {
 	return ta
 }
 
-// assign assigns the owning profile's user to row r's item through the
-// domain layer.
+// assign assigns the acting profile's user to row r's item through the
+// domain layer: the profile that owns its repository, else the profile its
+// board is read as (for a My work item, the profile whose search found it).
 func (m Model) assign(r today.Row) tea.Cmd {
-	a, cfg, ref, it := m.app, m.cfg, r.Board.Ref(), r.Item
+	a, cfg, ref, it, as := m.app, m.cfg, r.Board.Ref(), r.Item, r.Board.Profile.Name
 	return func() tea.Msg {
-		res, err := issue.Assign(context.Background(), a, cfg, it, "")
+		res, err := issue.Assign(context.Background(), a, cfg, it, "", as)
 		return assignedMsg{ref: ref, key: it.Key(), res: res, err: err}
 	}
 }
 
 func (m Model) comment(r today.Row, body string) tea.Cmd {
-	a, cfg, ref, it := m.app, m.cfg, r.Board.Ref(), r.Item
+	a, cfg, ref, it, as := m.app, m.cfg, r.Board.Ref(), r.Item, r.Board.Profile.Name
 	return func() tea.Msg {
-		updated, c, err := issue.Comment(context.Background(), a, cfg, it, body)
+		updated, c, err := issue.Comment(context.Background(), a, cfg, it, body, as)
 		return commentedMsg{ref: ref, item: updated, url: c.URL, err: err}
 	}
 }

@@ -254,6 +254,7 @@ guard() {
   # and the pull request the user offered for mutations. Either command
   # group may name either one, so the wrong-kind refusals can be driven.
   if [[ "$mutation" == assign || "$mutation" == comment ]]; then
+    blank_comment "$@" && return 0
     [[ -n "${MOONLINK_VERIFY_ITEM:-}" && "${3:-}" == "$MOONLINK_VERIFY_ITEM" ]] ||
       [[ -n "${MOONLINK_VERIFY_PR:-}" && "${3:-}" == "$MOONLINK_VERIFY_PR" ]] ||
       die "refusing '$sub $verb' on ${3:-?}: only MOONLINK_VERIFY_ITEM (${MOONLINK_VERIFY_ITEM:-unset}) or MOONLINK_VERIFY_PR (${MOONLINK_VERIFY_PR:-unset})"
@@ -278,6 +279,24 @@ guard() {
     die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
   fi
   if [[ "$mutation" == status ]]; then snapshot_status "$3"; fi
+}
+
+# blank_comment succeeds for `<issue|pr> comment <ref> --body <blank>`
+# without --body-file: MoonLink refuses a blank comment after reading the
+# item and before any write (and GitHub refuses one too), so it may name
+# any item, to prove which profile reads it.
+blank_comment() {
+  [[ "${2:-}" == comment ]] || return 1
+  local a body="" has=0 prev=""
+  for a in "${@:4}"; do
+    case "$prev/$a" in
+      --body/*) body="$a"; has=1 ;;
+      */--body=*) body="${a#--body=}"; has=1 ;;
+      */--body-file* | --body-file/*) return 1 ;;
+    esac
+    prev="$a"
+  done
+  [[ "$has" == 1 && -z "${body//[[:space:]]/}" ]]
 }
 
 # create_repo_ok succeeds when `issue create` args name --repo <owner>/<name>

@@ -1,21 +1,21 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/api                                         [mine 2/4] ┃
-│ acme                     │┃   #40   Retry webhooks                                            2h ┃
-│   ▾ Roadmap #12          │┃ › #100  Rotate keys                                                  ┃
+│   My work                │┃ Issues · acme/api                                         [mine 2/4] ┃
+│                          │┃   #40   Retry webhooks                                            2h ┃
+│ Projects                 │┃ › #100  Rotate keys                                                  ┃
+│ acme                     │┃                                                                      ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
 │   ├── api              4 │┃                                                                      ┃
 │   └── web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│ Repositories             │┃                                                                      ┃
-│ acme                     │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│ ›   api                  │╭──────────────────────────────────────────────────────────────────────╮
-│ bob                      ││ Rotate keys                                                          │
-│     tools                ││ acme/api#100 · open · not in project · 0 comments                    │
-│                          ││ Project    —                                                         │
-│                          ││ Repo       acme/api                                                  │
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ Repositories             │╭──────────────────────────────────────────────────────────────────────╮
+│ acme                     ││ Rotate keys                                                          │
+│ ›   api                  ││ acme/api#100 · open · not in project · 0 comments                    │
+│ bob                      ││ Project    —                                                         │
+│     tools                ││ Repo       acme/api                                                  │
 │                          ││ Assignees  alice                                                     │
 │                          ││ Branch     —                                                         │
 │                          ││ PRs        —                                                         │

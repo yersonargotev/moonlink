@@ -1,14 +1,14 @@
    Issues    PRs  [ Today ]                                                                         
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓╭──────────────────────────────────────────────────────────────────────╮
-┃ Projects                 ┃│ Today · since Fri Jan 2                                    [all 6/6] │
-┃ acme                     ┃│ In progress (2)                                                      │
-┃ › ▾ Roadmap #12          ┃│ › acme/web#18    Fix login                      acme/12  In Progress │
-┃   ├── api              4 ┃│   alice/notes#7  Read DDIA                      alice/4  Cooking     │
-┃   └── web              2 ┃│ Up next (2)                                                          │
-┃ alice                    ┃│   acme/api#5     Rate limit search              acme/12  Todo        │
-┃     Reading list #4      ┃│   acme/web#30    Dark mode                      acme/12  Todo        │
-┃                          ┃│ Done since Friday (2)                                                │
-┃                          ┃│   acme/api#2     Login audit log                acme/12  done        │
+┃   My work                ┃│ Today · since Fri Jan 2                                    [all 6/6] │
+┃                          ┃│ In progress (2)                                                      │
+┃ Projects                 ┃│ › acme/web#18    Fix login                      acme/12  In Progress │
+┃ acme                     ┃│   alice/notes#7  Read DDIA                      alice/4  Cooking     │
+┃ › ▾ Roadmap #12          ┃│ Up next (2)                                                          │
+┃   ├── api              4 ┃│   acme/api#5     Rate limit search              acme/12  Todo        │
+┃   └── web              2 ┃│   acme/web#30    Dark mode                      acme/12  Todo        │
+┃ alice                    ┃│ Done since Friday (2)                                                │
+┃     Reading list #4      ┃│   acme/api#2     Login audit log                acme/12  done        │
 ┃                          ┃│   acme/api#19    Cache search results           acme/12  merged      │
 ┃                          ┃╰──────────────────────────────────────────────────────────────────────╯
 ┃                          ┃╭──────────────────────────────────────────────────────────────────────╮

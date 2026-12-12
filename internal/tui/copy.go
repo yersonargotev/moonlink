@@ -63,7 +63,7 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 			host = p.Host
 		}
 		return m, m.copy("https://" + host + "/" + n.repo)
-	case len(m.pins) == 0:
+	case n.kind == nodeMyWork || len(m.pins) == 0: // My work has no link of its own
 		return m, nil
 	}
 	ref := m.pins[m.cursor.pin].Ref()

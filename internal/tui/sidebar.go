@@ -12,7 +12,9 @@ import (
 	"github.com/yersonargotev/moonlink/internal/config"
 )
 
-// The sidebar is a tree: owner headings (not selectable), the pinned
+// The sidebar starts with My work, whenever there is a config: enter on
+// it makes it current, so Issues and PRs list the open My work items of
+// every profile (Model.workRows). Then it is a tree: owner headings (not selectable), the pinned
 // projects under them, and under an expanded project its project
 // repositories (board.ProjectRepos of its board in the snapshot), each with
 // its item count. A project with at most one project repository has no
@@ -41,6 +43,7 @@ const (
 	nodeProject     nodeKind = iota // a pinned project; the zero node is the first pin's
 	nodeProjectRepo                 // one of a pinned project's project repositories
 	nodeRepo                        // a pinned repository
+	nodeMyWork                      // My work, the first entry
 )
 
 // node is a selectable sidebar entry of some kind. count is a project's
@@ -49,7 +52,7 @@ const (
 // identity (see is).
 type node struct {
 	kind  nodeKind
-	pin   int    // index in Model.pins of the project, or of the project repository's project; -1 for nodeRepo
+	pin   int    // index in Model.pins of the project, or of the project repository's project; -1 for nodeRepo and nodeMyWork
 	repo  string // the project repository, for nodeProjectRepo, or the pinned repository, for nodeRepo
 	count int
 }
@@ -77,9 +80,17 @@ func (m Model) projectRepos(i int) []board.ProjectRepo {
 	return nil
 }
 
-// nodes are the sidebar's selectable entries in display order.
+// myWorkNode is the node of My work.
+func myWorkNode() node { return node{kind: nodeMyWork, pin: -1} }
+
+// nodes are the sidebar's selectable entries in display order: My work
+// (when there is a config to search it with), the pinned projects with
+// their expanded project repositories, then the pinned repositories.
 func (m Model) nodes() []node {
 	var out []node
+	if m.canRefresh() {
+		out = append(out, myWorkNode())
+	}
 	for i, p := range m.pins {
 		repos := m.projectRepos(i)
 		out = append(out, node{kind: nodeProject, pin: i, count: len(repos)})
@@ -130,10 +141,13 @@ func (m *Model) moveCursor(step int) {
 }
 
 // selectNode makes n's project current, narrowed to n's repository if it
-// has one, or n's pinned repository; selecting a project also expands it.
+// has one, or n's pinned repository, or My work; selecting a project also
+// expands it.
 func (m *Model) selectNode(n node) {
-	m.cursor, m.current, m.narrow, m.currentRepo = n, n.pin, n.repo, ""
+	m.cursor, m.current, m.narrow, m.currentRepo, m.myWork = n, n.pin, n.repo, "", false
 	switch n.kind {
+	case nodeMyWork:
+		m.myWork = true
 	case nodeProject:
 		m.expanded[m.pins[n.pin].Ref()] = true
 	case nodeRepo:
@@ -145,9 +159,11 @@ func (m *Model) selectNode(n node) {
 
 // isCurrent reports whether n is what the lists show: the current project,
 // the project repository it is narrowed to, or the current pinned
-// repository.
+// repository, or My work.
 func (m Model) isCurrent(n node) bool {
 	switch n.kind {
+	case nodeMyWork:
+		return m.myWork
 	case nodeRepo:
 		return sameRepo(n.repo, m.currentRepo) && m.currentRepo != ""
 	case nodeProjectRepo:
@@ -254,7 +270,8 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 }
 
 // sidebarLines are the sidebar's lines, truncated to width, and for each
-// line its index in nodes(), or -1 for headings and help text. A project
+// line its index in nodes(), or -1 for headings and help text. The first
+// line is My work, when there is one, then a blank line. A project
 // line is the cursor mark, the fold marker (▾ expanded,
 // ▸ collapsed, blank without children), then "<title> #<number>". A
 // project repository line is the cursor mark, a four-cell tree guide
@@ -272,26 +289,31 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 		lines = append(lines, s)
 		nodeOf = append(nodeOf, n)
 	}
-	add(heading.Render("Projects"), -1)
-	switch {
-	case m.cfgErr != nil:
-		add(muted.Render("Config error; run moonlink doctor"), -1)
-	case m.noCfg:
-		for _, l := range []string{muted.Render("No config file."), muted.Render("Create it with:"), "moonlink init"} {
-			add(l, -1)
-		}
-	case len(m.pins) == 0:
-		for _, l := range []string{muted.Render("No pinned projects."), muted.Render("Pin one with:"), "moonlink project pin", "  <owner>/<number>"} {
-			add(l, -1)
+	projects := func() {
+		add(heading.Render("Projects"), -1)
+		switch {
+		case m.cfgErr != nil:
+			add(muted.Render("Config error; run moonlink doctor"), -1)
+		case m.noCfg:
+			for _, l := range []string{muted.Render("No config file."), muted.Render("Create it with:"), "moonlink init"} {
+				add(l, -1)
+			}
+		case len(m.pins) == 0:
+			for _, l := range []string{muted.Render("No pinned projects."), muted.Render("Pin one with:"), "moonlink project pin", "  <owner>/<number>"} {
+				add(l, -1)
+			}
 		}
 	}
 	nodes := m.nodes()
+	if len(nodes) == 0 || nodes[0].kind != nodeMyWork {
+		projects()
+	}
 	cursor := m.cursorIndex(nodes)
 	sidebarFocused := m.visibleFocus() == focusSidebar
 	lastOwner := ""
 	for i, n := range nodes {
 		var p config.Pin
-		if n.kind != nodeRepo {
+		if n.kind == nodeProject || n.kind == nodeProjectRepo {
 			p = m.pins[n.pin]
 		}
 		prefix := "  "
@@ -300,6 +322,8 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 		}
 		var line string
 		switch n.kind {
+		case nodeMyWork:
+			line = ansi.Truncate(prefix+"My work", width, "…")
 		case nodeProject:
 			if n.pin == 0 || !strings.EqualFold(p.Owner, m.pins[n.pin-1].Owner) {
 				add(heading.Render(m.text(p.Owner)), -1)
@@ -348,6 +372,10 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			line = selectedRow.Bold(true).Width(width).Render(line)
 		}
 		add(line, i)
+		if n.kind == nodeMyWork {
+			add("", -1)
+			projects()
+		}
 	}
 	return lines, nodeOf
 }

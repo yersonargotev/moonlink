@@ -90,7 +90,7 @@ func (s *Service) Conversation(ctx context.Context, project, ref string) (Conver
 	if err != nil {
 		return Conversation{}, err
 	}
-	c, err := issue.Conversation(ctx, s.app, cfg, repo, number)
+	c, err := issue.Conversation(ctx, s.app, cfg, repo, number, "")
 	if err != nil {
 		return Conversation{}, err
 	}

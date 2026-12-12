@@ -47,8 +47,8 @@ func (r Replay) Base() Snapshot { return r.base }
 
 // Edit shows apply on the board whose Ref is ref (a project's
 // "<owner>/<number>" or a pinned repository's "<owner>/<name>", compared
-// case-insensitively) and returns the edit's id for Settle. The
-// edit is pending until settled.
+// case-insensitively), or with ref "" on the My work of every profile, and
+// returns the edit's id for Settle. The edit is pending until settled.
 func (r *Replay) Edit(ref string, apply func(Board) Board) int {
 	r.last++
 	r.edits = append(slices.Clone(r.edits), edit{id: r.last, ref: ref, apply: apply})
@@ -94,7 +94,7 @@ func (r *Replay) Refreshed(gen int, s Snapshot) {
 // rebuild recomputes snap from base and the edits. It copies the boards
 // slices because a running refresh may be reading base.
 func (r *Replay) rebuild() {
-	boards, repos := slices.Clone(r.base.Boards), slices.Clone(r.base.Repos)
+	boards, repos, work := slices.Clone(r.base.Boards), slices.Clone(r.base.Repos), slices.Clone(r.base.MyWork)
 	for _, e := range r.edits {
 		for _, bs := range [][]Board{boards, repos} {
 			for i, b := range bs {
@@ -103,6 +103,11 @@ func (r *Replay) rebuild() {
 				}
 			}
 		}
+		for i, w := range work {
+			if strings.EqualFold(w.Ref(), e.ref) {
+				work[i].Board = e.apply(w.Board)
+			}
+		}
 	}
-	r.snap = Snapshot{Boards: boards, Repos: repos, MyWork: r.base.MyWork}
+	r.snap = Snapshot{Boards: boards, Repos: repos, MyWork: work}
 }
