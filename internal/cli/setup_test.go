@@ -470,3 +470,62 @@ func TestSetupCarriesOnWithoutApm(t *testing.T) {
 		}
 	})
 }
+
+// A machine with a hand-made SSH setup per account keeps it: no new keys,
+// no rewrite for the profile whose key is on the bare host, rewrites to its
+// own Host for the other, a passing doctor, and a second run that changes
+// nothing.
+func TestSetupReusesHandMadeHostsForTwoProfiles(t *testing.T) {
+	m, a := newSetupMachine(t)
+	m.handMade(t)
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, line := range commandLines(m.sys) {
+		if strings.HasPrefix(line, "ssh-keygen -t") {
+			t.Errorf("generated a key: %q", line)
+		}
+	}
+	git := readFile(t, filepath.Join(m.sys.Home(), ".gitconfig"))
+	for _, unwanted := range []string{"insteadOf = git@github.com:alice-labs/", "insteadOf = git@github.com:alice/", "hasconfig:remote.*.url:git@github.com:**"} {
+		if strings.Contains(git, unwanted) {
+			t.Errorf("~/.gitconfig has %q:\n%s", unwanted, git)
+		}
+	}
+	for _, want := range []string{
+		"[url \"git@work.github.com:acme/\"]\n\tinsteadOf = git@github.com:acme/\n",
+		"[includeIf \"hasconfig:remote.*.url:git@work.github.com:**\"]",
+		"[includeIf \"hasconfig:remote.*.url:git@github.com:alice-labs/**\"]",
+	} {
+		if !strings.Contains(git, want) {
+			t.Errorf("~/.gitconfig missing %q:\n%s", want, git)
+		}
+	}
+	for _, want := range []string{"✓ git rewrite: not needed, Host github.com uses ~/.ssh/id_ed25519", "All checks passed."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
+	}
+
+	before := snapshot(t, m.sys.Home())
+	ran := len(m.sys.Commands())
+	code, out, errOut = runAppIn(t, a, "", "setup")
+
+	if code != 0 {
+		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, c := range m.sys.Commands()[ran:] {
+		if !readOnly(readOnlySetup, c.String()) {
+			t.Errorf("second run ran %q", c)
+		}
+	}
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("second run changed the home:\nbefore %v\nafter  %v", before, after)
+	}
+	if strings.Contains(out, "[y/N]") || !strings.Contains(out, "No changes") {
+		t.Errorf("second run should neither ask nor change:\n%s", out)
+	}
+}

@@ -46,9 +46,10 @@ type GitHub interface {
 	// Organizations lists the logins of the organizations auth's account
 	// belongs to.
 	Organizations(ctx context.Context, auth Auth) ([]string, error)
-	// SSHKeys lists the authentication and signing SSH keys of auth's
-	// account.
-	SSHKeys(ctx context.Context, auth Auth) ([]SSHKey, error)
+	// SSHKeys lists the SSH keys auth's account has for one use
+	// (authentication or signing). Each use needs its own token scope, so
+	// one can be listed while the other fails.
+	SSHKeys(ctx context.Context, auth Auth, use SSHKeyType) ([]SSHKey, error)
 	// Projects lists every Project (v2) owned by owner, an organization or
 	// user login, that auth can read, including closed ones.
 	Projects(ctx context.Context, auth Auth, owner string) ([]Project, error)
@@ -658,6 +659,9 @@ type System interface {
 	// ReadFile reads the named file. A missing file yields an error
 	// matching fs.ErrNotExist.
 	ReadFile(name string) ([]byte, error)
+	// ReadDir lists the named directory, sorted by file name. A missing
+	// directory yields an error matching fs.ErrNotExist.
+	ReadDir(name string) ([]fs.DirEntry, error)
 	// WriteFile replaces the named file with data, creating parent
 	// directories as needed. Production writes atomically (temp + rename).
 	WriteFile(name string, data []byte, perm fs.FileMode) error

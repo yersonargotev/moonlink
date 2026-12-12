@@ -67,6 +67,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Before `1.0`, nothin
    moonlink setup
    ```
 
+   An SSH key that is already one of the account's authentication keys is reused, with its `~/.ssh/config` Host when it has one, so a hand-made per-account setup is kept: no new key, and no git URL rewrite when that Host is the bare host (`Host github.com`). When no key is on the account yet, setup lists the key pairs in `~/.ssh` that no other profile uses and offers them or a new key; `--yes` makes a new one. Keys referenced only from files the ssh config `Include`s are not looked at.
+
 4. Check that every profile works. `doctor` changes nothing:
 
    ```sh

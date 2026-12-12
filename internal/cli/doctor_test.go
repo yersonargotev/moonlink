@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -499,5 +500,109 @@ func TestDoctorWarnsAboutMissingApmWithoutFailing(t *testing.T) {
 				t.Errorf("code=%d ok=%v optional=%+v; want a passing report with apm_installed as warn", code, r.OK, r.Optional)
 			}
 		})
+	}
+}
+
+// handMadeDoctorMachine is the hand-made SSH setup with each key on its
+// account for authentication and signing, before setup ever ran.
+func handMadeDoctorMachine(t *testing.T) *sshMachine {
+	t.Helper()
+	m := newSSHMachine(t, "darwin")
+	m.handMade(t)
+	m.gh.AddSSHKey("github.com", "tok-alice", app.SSHKey{Key: personalPub, Type: app.SSHKeySigning})
+	m.gh.AddSSHKey("github.com", "tok-acme", app.SSHKey{Key: workPub, Type: app.SSHKeySigning})
+	return m
+}
+
+type checkRow struct{ profile, id, status, detail string }
+
+func gitChecks(r jsonReport) []checkRow {
+	var rows []checkRow
+	for _, p := range r.Profiles {
+		for _, c := range p.Checks {
+			if c.Area == "git" && c.ID != "git_scopes" {
+				rows = append(rows, checkRow{p.Name, c.ID, c.Status, c.Detail})
+			}
+		}
+	}
+	return rows
+}
+
+// Doctor finds hand-made keys and Hosts the way setup does: the key whose
+// public half is one of the account's authentication keys.
+func TestDoctorRecognizesAHandMadeSSHSetup(t *testing.T) {
+	m := handMadeDoctorMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+	before := snapshot(t, m.sys.Home())
+
+	_, r := doctorJSON(t, a)
+
+	want := []checkRow{
+		{"personal", "ssh_key", "pass", "~/.ssh/id_ed25519 (from Host github.com)"},
+		{"personal", "ssh_alias", "warn", `Host github.com lacks "IdentitiesOnly yes"; other profiles use github.com, so ssh may sign in as the wrong account`},
+		{"personal", "ssh_upload", "pass", "authentication and signing"},
+		{"personal", "git_rewrites", "pass", "not needed, Host github.com uses ~/.ssh/id_ed25519"},
+		{"personal", "commit_signing", "fail", "SSH commit signing is not set up for personal's repositories"},
+		{"work", "ssh_key", "pass", "~/.ssh/id_work (from Host work.github.com)"},
+		{"work", "ssh_alias", "pass", "Host work.github.com"},
+		{"work", "ssh_upload", "pass", "authentication and signing"},
+		{"work", "git_rewrites", "fail", "no insteadOf rule for git@github.com:acme/, git@github.com:acme-oss/, git@github.com:alice-acme/"},
+		{"work", "commit_signing", "fail", "SSH commit signing is not set up for work's repositories"},
+	}
+	if got := gitChecks(r); !slices.Equal(got, want) {
+		t.Errorf("git checks =\n%v\nwant\n%v", got, want)
+	}
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("doctor changed the home")
+	}
+}
+
+// Without the account's key list, doctor falls back to MoonLink's own
+// naming and says why it did not look further.
+func TestDoctorFallsBackToMoonLinkNamingWithoutTheAccountsKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name, detail string
+		degrade      func(m *sshMachine)
+	}{
+		{"no token", "not logged in", func(m *sshMachine) {
+			m.sys.Respond("gh auth token -u alice-acme --hostname github.com", fake.Response{Err: errors.New("no oauth token found")})
+		}},
+		{"no key scope", "HTTP 404: Not Found", func(m *sshMachine) {
+			m.gh.FailSSHKeys("github.com", "tok-acme", app.SSHKeyAuthentication, errors.New("HTTP 404: Not Found"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := handMadeDoctorMachine(t)
+			tc.degrade(m)
+			a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+			_, r := doctorJSON(t, a)
+
+			got := gitChecks(r)[5]
+			want := checkRow{"work", "ssh_key", "fail", "no key at ~/.ssh/id_ed25519_work; keys in ~/.ssh not compared with the account's: " + tc.detail}
+			if got != want {
+				t.Errorf("work ssh_key = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Listing the signing keys needs another scope; failing it still finds the
+// key, and only the upload check fails.
+func TestDoctorFindsTheKeyWhenOnlyTheSigningKeysCannotBeListed(t *testing.T) {
+	m := handMadeDoctorMachine(t)
+	m.gh.FailSSHKeys("github.com", "tok-acme", app.SSHKeySigning, errors.New("HTTP 404: Not Found"))
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	_, r := doctorJSON(t, a)
+
+	rows := gitChecks(r)
+	want := []checkRow{
+		{"work", "ssh_key", "pass", "~/.ssh/id_work (from Host work.github.com)"},
+		{"work", "ssh_alias", "pass", "Host work.github.com"},
+		{"work", "ssh_upload", "fail", "HTTP 404: Not Found"},
+	}
+	if !slices.Equal(rows[5:8], want) {
+		t.Errorf("work checks =\n%v\nwant\n%v", rows[5:8], want)
 	}
 }

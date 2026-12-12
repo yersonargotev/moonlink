@@ -41,8 +41,13 @@ func fileExists(sys app.System, path string) bool {
 // Rewrites adds a `url.<alias>.insteadOf` rule to the global git config for
 // each owner of p (its organizations and its user), so that
 // git@<host>:<owner>/ goes through p's SSH alias. A prefix the config
-// already rewrites is left as it is.
+// already rewrites is left as it is. When the alias is the host itself, p's
+// URLs already use its key and no rule is needed.
 func Rewrites(s *Session, p config.Profile, r SSHResult) error {
+	if r.AliasIsHost(p) {
+		s.OK("git rewrite", "not needed, Host "+r.Alias+" uses "+s.Tilde(r.KeyPath))
+		return nil
+	}
 	var rules []rewrite
 	_, err := s.Edit(GitConfigPath(s.App.System), 0o644, func(old string) (string, error) {
 		cfg := parseGitConfig(old)
@@ -99,8 +104,12 @@ func Signing(s *Session, p config.Profile, r SSHResult) error {
 // a rule the config already has for from.
 type rewrite struct{ from, to, kept string }
 
-// rewrites are the rules routing each of p's owners through alias.
+// rewrites are the rules routing each of p's owners through alias; none
+// when alias is p's host, which would rewrite a prefix to itself.
 func rewrites(p config.Profile, alias string) []rewrite {
+	if strings.EqualFold(alias, p.Host) {
+		return nil
+	}
 	var rules []rewrite
 	for _, owner := range p.Owners() {
 		rules = append(rules, rewrite{from: "git@" + p.Host + ":" + owner + "/", to: "git@" + alias + ":" + owner + "/"})
@@ -122,8 +131,12 @@ func signingFor(sys app.System, p config.Profile, r SSHResult) signing {
 		file: file,
 		content: fmt.Sprintf("# Written by moonlink setup: SSH commit signing for profile %s.\n[user]\n\tsigningkey = %s\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n",
 			p.Name, gitValue(filepath.ToSlash(r.PublicKeyPath))),
-		include:    filepath.ToSlash(Tilde(sys, file)),
-		conditions: []string{"hasconfig:remote.*.url:git@" + r.Alias + ":**"},
+		include: filepath.ToSlash(Tilde(sys, file)),
+	}
+	// An alias that is the host itself would match every repository on the
+	// host, other profiles' too; the owner conditions cover p's.
+	if !r.AliasIsHost(p) {
+		sg.conditions = append(sg.conditions, "hasconfig:remote.*.url:git@"+r.Alias+":**")
 	}
 	for _, owner := range p.Owners() {
 		sg.conditions = append(sg.conditions,

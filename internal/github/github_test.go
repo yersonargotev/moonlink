@@ -102,27 +102,33 @@ func (r *routes) RoundTrip(req *http.Request) (*http.Response, error) {
 	}, nil
 }
 
-func TestSSHKeysListsAuthenticationAndSigningKeys(t *testing.T) {
+// Each use is listed on its own, so an account whose token cannot read its
+// signing keys still lists its authentication keys.
+func TestSSHKeysListsOneUseOfKeys(t *testing.T) {
 	rt := &routes{bodies: map[string]string{
 		"/api/v3/user/keys":             `[{"id":1,"key":"ssh-ed25519 AAAAauth","title":"laptop"}]`,
 		"/api/v3/user/ssh_signing_keys": `[{"id":2,"key":"ssh-ed25519 AAAAsign","title":"laptop"}]`,
 	}}
 	c := github.New(github.WithTransport(rt))
+	auth := app.Auth{Host: "ghe.example.com", Token: "tok-1"}
 
-	got, err := c.SSHKeys(context.Background(), app.Auth{Host: "ghe.example.com", Token: "tok-1"})
-
+	authKeys, err := c.SSHKeys(context.Background(), auth, app.SSHKeyAuthentication)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []app.SSHKey{
-		{Key: "ssh-ed25519 AAAAauth", Type: app.SSHKeyAuthentication},
-		{Key: "ssh-ed25519 AAAAsign", Type: app.SSHKeySigning},
+	signKeys, err := c.SSHKeys(context.Background(), auth, app.SSHKeySigning)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("SSHKeys = %v, want %v", got, want)
+
+	if want := []app.SSHKey{{Key: "ssh-ed25519 AAAAauth", Type: app.SSHKeyAuthentication}}; !slices.Equal(authKeys, want) {
+		t.Errorf("authentication keys = %v, want %v", authKeys, want)
+	}
+	if want := []app.SSHKey{{Key: "ssh-ed25519 AAAAsign", Type: app.SSHKeySigning}}; !slices.Equal(signKeys, want) {
+		t.Errorf("signing keys = %v, want %v", signKeys, want)
 	}
 	if len(rt.seen) != 2 {
-		t.Fatalf("requests = %v, want 2", rt.seen)
+		t.Fatalf("requests = %v, want one per use", rt.seen)
 	}
 	for _, s := range rt.seen {
 		if !strings.HasPrefix(s, "token tok-1 https://ghe.example.com/api/v3/user/") {
