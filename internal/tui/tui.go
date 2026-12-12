@@ -708,14 +708,22 @@ func (m Model) viewTabs() string {
 }
 
 // failures are the errors of the pinned projects that failed to load, in
-// pin order. Errors with the same text count once: every project of a
+// pin order, then of the My work searches that failed, in profile order.
+// Errors with the same text count once: every project of a
 // profile whose token lacks a scope fails with the same
 // project.ProfileError.
 func (m Model) failures() []error {
 	var errs []error
 	seen := map[string]bool{}
+	keys := make([]string, 0, len(m.cfg.Pinned)+len(m.cfg.Profiles))
 	for _, p := range m.cfg.Pinned {
-		if err := m.failed[p.Ref()]; err != nil && !seen[err.Error()] {
+		keys = append(keys, p.Ref())
+	}
+	for _, p := range m.cfg.Profiles {
+		keys = append(keys, board.MyWorkKey(p))
+	}
+	for _, k := range keys {
+		if err := m.failed[k]; err != nil && !seen[err.Error()] {
 			seen[err.Error()] = true
 			errs = append(errs, err)
 		}

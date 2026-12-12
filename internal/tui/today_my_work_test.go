@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -27,5 +28,18 @@ func TestTodayStartsFromTheCachedMyWorkWhileRefreshing(t *testing.T) {
 	tm = newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(held)))
 	press(tm, "3")
 	waitText(t, tm, "In progress (1)") // its open closing pull request, cached too, places it
+	quitAndGolden(t, tm)
+}
+
+// A My work search that fails is a failed refresh, as a project that fails
+// to load is, and Today names it.
+func TestAFailedMyWorkSearchFailsTheRefresh(t *testing.T) {
+	sys := pinnedSystem(t, "profiles:\n  - name: work\n    user: alice\n")
+	gh := fake.NewGitHub()
+	gh.FailMyWork("github.com", "tok-alice", errors.New("secondary rate limit"))
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
+	waitText(t, tm, "Refresh failed")
+	press(tm, "3")
+	waitText(t, tm, "Error: search my work (profile work): secondary rate limit")
 	quitAndGolden(t, tm)
 }
