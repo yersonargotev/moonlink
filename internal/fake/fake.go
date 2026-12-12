@@ -126,6 +126,7 @@ type GitHub struct {
 	myWork       map[app.Auth]app.MyWork // see SetMyWork
 	myWorkErrs   map[app.Auth]error      // see FailMyWork
 	myWorkCalls  []app.StateFilter       // see MyWorkCalls
+	myWorkHold   chan struct{}           // while non-nil, MyWork waits for it to close
 }
 
 type createdIssue struct {
@@ -457,8 +458,24 @@ func (g *GitHub) FailMyWork(host, token string, err error) {
 	g.myWorkErrs[app.Auth{Host: host, Token: token}] = err
 }
 
+// HoldMyWork makes MyWork calls wait until release is called, simulating
+// a slow search. Calling release more than once is harmless.
+func (g *GitHub) HoldMyWork() (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := make(chan struct{})
+	g.myWorkHold = h
+	return sync.OnceFunc(func() { close(h) })
+}
+
 // MyWork serves the scripted My work of auth in state.
 func (g *GitHub) MyWork(_ context.Context, auth app.Auth, state app.StateFilter) (app.MyWork, error) {
+	g.mu.Lock()
+	hold := g.myWorkHold
+	g.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.myWorkCalls = append(g.myWorkCalls, state)

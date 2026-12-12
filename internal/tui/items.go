@@ -400,7 +400,7 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		status = muted.Render("not in project")
 	}
 	lines = append(lines, wrap(strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "), width)...)
-	lines = append(lines, field("Project", []string{b.Ref() + " " + b.Project.Title})...)
+	lines = append(lines, field("Project", []string{strings.TrimSpace(b.Ref() + " " + b.Project.Title)})...)
 	lines = append(lines, field("Repo", []string{it.Repo})...)
 	if p := it.Parent; p != nil {
 		name := m.text(p.Key())
