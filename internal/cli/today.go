@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -36,7 +38,7 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			if asJSON {
 				err = writeTodayJSON(cmd.OutOrStdout(), s)
 			} else {
-				err = writeTodayTable(cmd.OutOrStdout(), s)
+				err = writeTodayTable(cmd.OutOrStdout(), s, len(cfg.Profiles) > 1)
 			}
 			if err != nil {
 				return err
@@ -60,19 +62,49 @@ func newTodayCmd(a *app.App) *cobra.Command {
 	return cmd
 }
 
-func writeTodayTable(w io.Writer, s today.Summary) error {
+// writeTodayTable prints every group under its heading as one table: the
+// same columns in every group (key, title, profile, project, marker),
+// aligned across groups. The profile column is shown only with several
+// profiles, and the project and marker columns only when some row of the
+// whole summary has one; within a shown column, "-" marks an empty cell.
+func writeTodayTable(w io.Writer, s today.Summary, profiles bool) error {
+	var project, marker bool
+	for _, r := range s.Rows() {
+		project = project || r.Board.Ref() != ""
+		marker = marker || r.Marker != ""
+	}
+	// One tabwriter aligns the rows of every group; the headings, which
+	// would end tabwriter's column blocks, are put back between them after.
+	var buf bytes.Buffer
+	tw := tabwriter.NewWriter(&buf, 0, 4, 2, ' ', 0)
+	for _, g := range s.Groups {
+		for _, r := range g.Rows {
+			cells := []string{"  " + display.Clean(r.Item.Key()), display.Clean(r.Item.Title)}
+			if profiles {
+				cells = append(cells, display.Clean(r.Board.Profile.Name))
+			}
+			if project {
+				cells = append(cells, orDash(display.Clean(r.Board.Ref())))
+			}
+			if marker {
+				cells = append(cells, orDash(display.Clean(r.Marker)))
+			}
+			fmt.Fprintln(tw, strings.Join(cells, "\t"))
+		}
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	lines := strings.SplitAfter(buf.String(), "\n")
 	for i, g := range s.Groups {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
 		fmt.Fprintf(w, "%s (%d)\n", g.Title, len(g.Rows))
-		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-		for _, r := range g.Rows {
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", display.Clean(r.Item.Key()), display.Clean(r.Item.Title), orDash(display.Clean(r.Board.Ref())), orDash(display.Clean(r.Marker)))
+		for _, l := range lines[:len(g.Rows)] {
+			io.WriteString(w, l)
 		}
-		if err := tw.Flush(); err != nil {
-			return err
-		}
+		lines = lines[len(g.Rows):]
 	}
 	if n := s.Notice(); n != "" {
 		fmt.Fprintf(w, "\n%s\n", n)
