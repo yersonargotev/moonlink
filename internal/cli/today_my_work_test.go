@@ -96,6 +96,31 @@ func TestTodayPlacesAPinnedProjectsItemByStatusAndOthersByDerivedState(t *testin
 	}
 }
 
+// An item of a pinned project that My work finds, but that the project's
+// scope leaves out because the project is read as another profile, is
+// still shown once: as the project's item, placed by its project Status.
+func TestTodayPlacesAMyWorkItemItsPinnedProjectLeftOutByItsStatus(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", todayConfig(""))
+	b := todayBoard()
+	b.Items[3].Assignees = []string{"alice"} // acme/web#6, Ready on acme/12 (read as alice-acme), is alice's
+	gh.SetBoard("github.com", "tok-acme", b)
+	gh.SetBoard("github.com", "tok-alice", sideBoard())
+	gh.SetMyWork("github.com", "tok-alice", app.Item{Kind: app.KindIssue, Repo: "acme/web", Number: 6, Title: "Not mine",
+		State: app.StateOpen, Assignees: []string{"alice"}})
+	a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+	got := runToday(t, a)
+
+	want := "up_next 2: acme/api#5 todo, acme/web#6 Ready"
+	if g := groupKeys(got); g[1] != want {
+		t.Fatalf("up next = %q, want %q", g[1], want)
+	}
+	if it := got.Groups[1].Items[1]; it.Project != "acme/12" {
+		t.Errorf("acme/web#6 project = %q, want acme/12", it.Project)
+	}
+}
+
 // Two profiles on one pull request: alice-acme authored it and alice's
 // review is requested. It is shown once, In progress for the author; and a
 // pull request whose review is requested from the second profile only

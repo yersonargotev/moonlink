@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `issue list` and `pr list` without `--project` now add My work after the projects' items: your issues or pull requests anywhere on GitHub, for every profile, that no listed project has. In `--json` such an item has `inProject: false`, an empty `project` and `status`, and the `profile` whose search found it; the table prints `-` as its project. Scripts that took `inProject: false` to mean a related pull request should also check `project`. `--state closed` and `--state all` include closed My work items, the 100 most recent of each kind per profile. A failed My work search is a warning and exits 1, like a project that fails to load. With `--project`, the output is unchanged.
+- `issue list` and `pr list` without `--project` now add My work after the projects' items: your issues or pull requests anywhere on GitHub, for every profile, that no listed project prints (an item a project's scope leaves out, such as one of a project read as another profile, is printed from My work). In `--json` such an item has `inProject: false`, an empty `project` and `status`, and the `profile` whose search found it; the table prints `-` as its project. Scripts that took `inProject: false` to mean a related pull request should also check `project`. `--state closed` and `--state all` include closed My work items, the 100 most recent of each kind per profile. A failed My work search is a warning and exits 1, like a project that fails to load. With `--project`, the output is unchanged.
 
 ## [0.1.0] - 2026-11-14
 

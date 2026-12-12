@@ -17,10 +17,11 @@ import (
 // clock. q's narrowing applies to the current project's board only.
 func (m Model) summary(q board.Query) today.Summary {
 	return today.Build(m.cfg, m.replay.Snapshot(), m.app.Clock.Now(), func(b board.Board) board.Query {
+		bq := q
 		if m.current < 0 || !strings.EqualFold(b.Ref(), m.pins[m.current].Ref()) {
-			q.Repo = ""
+			bq.Repo = ""
 		}
-		return q
+		return bq
 	})
 }
 

@@ -204,7 +204,7 @@ func newItemListCmd(a *app.App, kind app.ItemKind, short string) *cobra.Command 
 		Long: short + ".\n" +
 			"Only open ones are listed unless --state says closed (for pull requests, closed or merged) or all.\n" +
 			"Without --project, list across every project `moonlink project list` returns, each as its own profile's user,\n" +
-			"then add My work: your items anywhere on GitHub, for every profile, that no listed project has, with no project\n" +
+			"then add My work: your items anywhere on GitHub, for every profile, that no listed project prints, with no project\n" +
 			"(inProject false in --json). Closed My work items are the 100 most recent of each kind per profile.\n" +
 			"A related pull request, which has no Status, is listed once, under the first project that selects it.\n" +
 			"Owners that cannot be listed, projects that fail to load, and failed My work searches are reported on stderr\n" +
@@ -311,34 +311,30 @@ type listedRow struct {
 }
 
 // listRows is what q selects from each board, in board order, then the
-// My work items (work) that no board has as an item and no board row
-// lists, in work order. A related pull request has no Status, so across
-// boards it is listed once, under the first board that selects it; an item
-// of two projects is listed for each.
+// My work items (work) that no board row lists, in work order: an item of a
+// board that q leaves out there (one read as another profile, say) is
+// still listed from My work. A related pull request has no Status, so
+// across boards it is listed once, under the first board that selects it;
+// an item of two projects is listed for each.
 func listRows(boards []board.Board, work []board.WorkItem, q board.Query) []listedRow {
 	var rows []listedRow
-	listedRelated := map[string]bool{} // host and item reference
-	shown := map[string]bool{}         // host and lower-cased item reference of every project item and listed row
-	id := func(host string, it app.Item) string { return host + " " + strings.ToLower(it.Key()) }
+	listed := map[string]bool{}        // board.ItemKey of every listed row
+	listedRelated := map[string]bool{} // board.ItemKey of every listed related pull request
 	for _, b := range boards {
-		for _, it := range b.Items {
-			shown[id(b.Profile.Host, it)] = true
-		}
 		for _, it := range b.Select(q) {
-			shown[id(b.Profile.Host, it)] = true
+			k := board.ItemKey(b.Profile.Host, it)
 			if !it.InProject() {
-				id := b.Profile.Host + " " + it.Key()
-				if listedRelated[id] {
+				if listedRelated[k] {
 					continue
 				}
-				listedRelated[id] = true
+				listedRelated[k] = true
 			}
+			listed[k] = true
 			rows = append(rows, listedRow{b, it})
 		}
 	}
 	for _, w := range work {
-		if k := id(w.Board.Profile.Host, w.Item); !shown[k] {
-			shown[k] = true
+		if !listed[board.ItemKey(w.Board.Profile.Host, w.Item)] {
 			rows = append(rows, listedRow{w.Board, w.Item})
 		}
 	}
