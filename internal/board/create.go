@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/gh"
 	"github.com/yersonargotev/moonlink/internal/issue"
 )
@@ -98,6 +99,48 @@ func Create(ctx context.Context, a *app.App, b Board, n IssueDraft) (app.Item, e
 		it = attached
 	}
 	return it, nil
+}
+
+// CreateInRepo opens an issue in repository n.Repo ("<owner>/<name>"),
+// outside any project, as the profile that writes to it
+// (config.Config.ProfileForRepo), assigned to that profile's user, and
+// attaches it to n.Parent when given. Only a project item has a Status,
+// so n.Status is refused. Input is validated before anything is created;
+// a failed attach is a *PartialError and the created issue is still
+// returned. It returns the profile the issue was created as.
+func CreateInRepo(ctx context.Context, a *app.App, cfg config.Config, n IssueDraft) (app.Item, config.Profile, error) {
+	repo, err := ParseRepo(n.Repo)
+	if err != nil {
+		return app.Item{}, config.Profile{}, err
+	}
+	title := strings.TrimSpace(n.Title)
+	if title == "" {
+		return app.Item{}, config.Profile{}, fmt.Errorf("title is empty")
+	}
+	if n.Status != "" {
+		return app.Item{}, config.Profile{}, fmt.Errorf("an issue outside a project has no Status")
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	prof, ok := cfg.ProfileForRepo(owner, name)
+	if !ok {
+		return app.Item{}, config.Profile{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s, or pin %s with --profile <name>", owner, config.Path(a.System), repo)
+	}
+	auth, err := gh.Auth(ctx, a.System, prof)
+	if err != nil {
+		return app.Item{}, prof, err
+	}
+	it, err := a.GitHub.CreateIssue(ctx, auth, app.NewIssue{Repo: repo, Title: title, Body: n.Body, Assignees: []string{prof.User}})
+	if err != nil {
+		return app.Item{}, prof, fmt.Errorf("create issue in %s (profile %s): %w", repo, prof.Name, err)
+	}
+	if p := n.Parent; p != nil {
+		attached, err := p.Attach(ctx, a, it)
+		if err != nil {
+			return it, prof, &PartialError{Issue: it, Step: "attach it to " + p.Key(), Err: err}
+		}
+		it = attached
+	}
+	return it, prof, nil
 }
 
 // repo resolves name against Repos: the full "<owner>/<name>" or a unique

@@ -100,7 +100,7 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		case nodeProjectRepo:
 			keys[0], more[0] = hint(k.Select, "narrow to repo"), hint(k.Copy, "copy repo link")
 		case nodeRepo:
-			keys[0], more = hint(k.Select, "select repo"), []key.Binding{hint(k.Copy, "copy repo link")}
+			keys[0], more = hint(k.Select, "select repo"), []key.Binding{hint(k.Copy, "copy repo link"), k.New}
 		case nodeMyWork:
 			keys[0], more = hint(k.Select, "select my work"), nil
 		}

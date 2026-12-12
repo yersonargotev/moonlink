@@ -267,6 +267,13 @@ guard() {
       die "refusing 'issue parent ${3:-?} ${4:-?}': each side must be an issue titled \"verify $MOONLINK_VERIFY_RUN_ID …\", a pull request, or not exist"
     return 0
   fi
+  # create without --project files an issue in a repository only: it must be
+  # a repository of the sandbox project's owner, titled as this run's own.
+  if [[ "$mutation" == create && "$args" != *" --project "* && "$args" != *" --project="* ]]; then
+    create_repo_ok "$@" ||
+      die "refusing 'issue create' without --project: --repo must be a repository of ${V_PROJECT%%/*} and --title must start \"verify $MOONLINK_VERIFY_RUN_ID\""
+    return 0
+  fi
   local p1=" --project $V_PROJECT " p2=" --project=$V_PROJECT "
   if [[ "$args" != *"$p1"* && "$args" != *"$p2"* ]]; then
     die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
@@ -290,6 +297,18 @@ blank_comment() {
     prev="$a"
   done
   [[ "$has" == 1 && -z "${body//[[:space:]]/}" ]]
+}
+
+# create_repo_ok succeeds when `issue create` args name --repo <owner>/<name>
+# with the sandbox project's owner and a --title starting "verify <run id>".
+create_repo_ok() {
+  local a prev="" repo="" title=""
+  for a in "$@"; do
+    case "$prev" in --repo) repo="$a" ;; --title) title="$a" ;; esac
+    case "$a" in --repo=*) repo="${a#--repo=}" ;; --title=*) title="${a#--title=}" ;; esac
+    prev="$a"
+  done
+  [[ "$repo" == */* && "${repo%%/*}" == "${V_PROJECT%%/*}" && "$title" == "verify $MOONLINK_VERIFY_RUN_ID"* ]]
 }
 
 # guard_gh allows `moonlink gh` only for reads: it runs the real gh as a

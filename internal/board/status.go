@@ -75,10 +75,11 @@ func (b Board) WithContent(id string, set func(*app.Item)) Board {
 	return b
 }
 
-// WithItem returns b with it among its items, unless it already is, for
-// showing an issue just created and added to the project.
+// WithItem returns b with it among its items, unless it already is (by
+// item reference), for showing an issue just created in the project or
+// the pinned repository.
 func (b Board) WithItem(it app.Item) Board {
-	if !slices.ContainsFunc(b.Items, func(x app.Item) bool { return x.ID == it.ID }) {
+	if !slices.ContainsFunc(b.Items, func(x app.Item) bool { return strings.EqualFold(x.Key(), it.Key()) }) {
 		b.Items = append(slices.Clone(b.Items), it)
 	}
 	return b

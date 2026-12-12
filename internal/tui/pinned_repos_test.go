@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -187,13 +188,37 @@ func TestTheSidebarCopiesAPinnedRepositorysLink(t *testing.T) {
 	quitAndGolden(t, tm)
 }
 
-// n and L act on a project, which a pinned repository is not.
-func TestNewIssueAndLinkReposNeedAProject(t *testing.T) {
-	for _, key := range []string{"n", "L"} {
-		t.Run(key, func(t *testing.T) {
-			tm := startRepos(t, reposGitHub())
-			press(tm, selectAPI+key)
-			waitText(t, tm, "Select a project first")
-		})
+// L links repositories to a project, which a pinned repository is not.
+func TestLinkReposNeedsAProject(t *testing.T) {
+	tm := startRepos(t, reposGitHub())
+	press(tm, selectAPI+"L")
+	waitText(t, tm, "Select a project first")
+}
+
+// n in a pinned repository opens the form for an issue in that
+// repository: no other repository to choose and no Status, which only a
+// project item has.
+func TestNInAPinnedRepositoryOpensTheNewIssueFormForIt(t *testing.T) {
+	tm := startRepos(t, reposGitHub())
+	press(tm, selectAPI+"n")
+	waitText(t, tm, "New issue · acme/api")
+	ctrlCAndGolden(t, tm)
+}
+
+// The issue is created in the repository as the profile that reads it,
+// assigned to its user, and is listed and highlighted at once.
+func TestSubmittingTheFormInAPinnedRepositoryCreatesTheIssueThere(t *testing.T) {
+	gh := reposGitHub()
+	tm := startRepos(t, gh)
+	press(tm, selectAPI+"n\tRotate keys\tEvery 90 days.")
+	ctrlS(tm)
+	waitText(t, tm, "Created acme/api#100")
+
+	if got, want := gh.Mutations(), []string{"tok-alice CreateIssue acme/api"}; !slices.Equal(got, want) {
+		t.Errorf("mutations = %q, want %q", got, want)
 	}
+	if body := gh.IssueBody("acme/api", 100); body != "Every 90 days." {
+		t.Errorf("issue body = %q", body)
+	}
+	quitAndGolden(t, tm)
 }
