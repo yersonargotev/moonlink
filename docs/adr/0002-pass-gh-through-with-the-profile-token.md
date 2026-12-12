@@ -29,9 +29,11 @@ The research behind this is in [`docs/research/agents-multi-account.md`](../rese
 - **`GH_REPO` as the only way to choose a profile without a repository.** Rejected: commands that
   name no repository (`gh api`, `gh search`) or name it only positionally (`gh repo view
   <owner>/<repo>`) take no `-R`, and an environment variable is undocumented and easy to miss. A
-  leading `moonlink gh --profile <name>` chooses the profile instead, by the same Acting profile rule
-  as `assign` and `comment`: it decides when no repository resolves or no profile includes the
-  owner, and is refused when a profile includes it.
+  leading `moonlink gh --profile <name>` chooses the profile instead, with the `--profile` rule of
+  `assign` and `comment`: it decides when no repository resolves or no profile includes the
+  owner, and is refused when a profile includes it, even when it names that profile. Unlike them,
+  `moonlink gh` without `--profile` does not fall back to the profile saved with a pinned
+  repository or to the one whose My work has an item: an owner in no profile still fails.
 
 ## Consequences
 

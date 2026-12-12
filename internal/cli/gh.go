@@ -106,7 +106,7 @@ func leadingProfile(args []string) (name string, rest []string, err error) {
 
 // ghProfile is the profile gh runs as, and the owner of the repository it
 // acts on ("" when none resolves). The profile that includes that owner on
-// its host acts, and refuses a chosen (--profile) profile. With no
+// its host acts, and refuses a chosen (--profile) profile (owningProfile). With no
 // repository, or an owner no profile includes, the chosen profile acts, and
 // without one it is an error, never the active account.
 func ghProfile(ctx context.Context, sys app.System, cfg config.Config, args []string, chosen *config.Profile) (config.Profile, string, error) {
@@ -118,10 +118,10 @@ func ghProfile(ctx context.Context, sys app.System, cfg config.Config, args []st
 	if err != nil {
 		return config.Profile{}, "", err
 	}
-	owning, ok := cfg.ProfileOn(host, owner)
+	owning, ok, err := owningProfile(cfg, host, owner, chosen != nil)
 	switch {
-	case ok && chosen != nil:
-		return config.Profile{}, "", fmt.Errorf("the repository owner %q is in profile %s, which acts on it; drop --profile", owner, owning.Name)
+	case err != nil:
+		return config.Profile{}, "", err
 	case ok:
 		return owning, owner, nil
 	case chosen == nil:

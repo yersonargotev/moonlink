@@ -41,7 +41,7 @@ go env -w GOPRIVATE=github.com/yersonargotev/moonlink
 go install github.com/yersonargotev/moonlink/cmd/moonlink@latest   # into $(go env GOPATH)/bin
 ```
 
-From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. A build from source prints `dev` for `moonlink version`; to stamp a version, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`.
+From a clone, `go install ./cmd/moonlink` does the same, and `go run ./cmd/moonlink` runs it without installing. `moonlink --version` prints the same as `moonlink version`. A build from source prints `dev` for it; to stamp a version, pass `-ldflags "-X github.com/yersonargotev/moonlink/internal/app.Version=v1.2.3"`.
 
 ### Platforms
 
@@ -72,6 +72,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Before `1.0`, nothin
    ```sh
    moonlink doctor
    ```
+
+   It exits non-zero when any check fails. Each profile's git checks (SSH keys, git rewrites, commit signing, and the setup-only scopes) are listed under `Git over SSH`; only git over SSH needs them. `moonlink doctor --json` prints the same report with an `area` on each check, `api` or `git`, and `apiOk`, per profile and at the root: `true` when every `api` check passed, so MoonLink's reads and writes can work even while `ok` is `false` for a git check.
 
 5. Pin the projects you want in the sidebar:
 

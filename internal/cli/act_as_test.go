@@ -113,7 +113,11 @@ func TestProfileFlagErrors(t *testing.T) {
 		{"UnknownProfile", []string{"issue", "assign", "oss/tool#5", "--profile", "nope"}, `no profile named "nope"`},
 		{"UnknownProfileOnAnOwnedRepository", []string{"issue", "assign", "acme/web#30", "--profile", "nope"}, `no profile named "nope"`},
 		{"OwnerHasAProfile", []string{"issue", "comment", "acme/web#30", "--body", "hi", "--profile", "personal"},
-			`acme/web is in profile work, whose owners include "acme"; drop --profile`},
+			`the owner "acme" is in profile work, which acts on its repositories; drop --profile`},
+		// The owning profile acts whatever --profile names, so naming it
+		// is refused too, as moonlink gh refuses it.
+		{"OwnerHasThatProfile", []string{"issue", "assign", "acme/web#30", "--profile", "work"},
+			`the owner "acme" is in profile work, which acts on its repositories; drop --profile`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _, gh := outsideApp(t)

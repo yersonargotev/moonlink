@@ -1,13 +1,17 @@
 package cli_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/cli"
 	"github.com/yersonargotev/moonlink/internal/fake"
 )
 
@@ -334,6 +338,21 @@ func TestTodayTableAlignsOneColumnSetAcrossGroups(t *testing.T) {
 }
 
 // With one profile, the table has no profile column.
+// brokenStdout fails every write, as a closed pipe does.
+type brokenStdout struct{}
+
+func (brokenStdout) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+// A table that cannot be written fails the command instead of exiting 0.
+func TestTodayTableReportsAFailedWrite(t *testing.T) {
+	var errb bytes.Buffer
+	code := cli.Run(context.Background(), todayApp(t, ""), []string{"today"}, strings.NewReader(""), brokenStdout{}, &errb)
+
+	if code == 0 || !strings.Contains(errb.String(), "broken pipe") {
+		t.Fatalf("exit %d, stderr %q; want the write error", code, errb.String())
+	}
+}
+
 func TestTodayTableWithOneProfileHasNoProfileColumn(t *testing.T) {
 	sys, gh := healthyMachine(t)
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", `profiles:
