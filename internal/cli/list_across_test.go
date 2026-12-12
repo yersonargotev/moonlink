@@ -250,12 +250,12 @@ func TestListWithAnEmptyProjectIsAnError(t *testing.T) {
 	}
 }
 
-// The commands that act on one project still require --project.
+// The commands that act on one project still require --project. (issue
+// create without it creates in the repository only.)
 func TestProjectStaysRequiredOutsideTheListCommands(t *testing.T) {
 	a := acrossApp(t)
 	for _, args := range [][]string{
 		{"issue", "status", "acme/web#18", "Done"},
-		{"issue", "create", "--repo", "acme/web", "--title", "x"},
 	} {
 		if code, _, errOut := runApp(t, a, args...); code == 0 || !strings.Contains(errOut, `required flag(s) "project" not set`) {
 			t.Errorf("%v: exit %d, stderr %q; want the required-flag error", args, code, errOut)

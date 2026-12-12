@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - My work in `today`: for every profile at once, your items anywhere on GitHub (issues and pull requests assigned to you, pull requests you wrote, and open pull requests with a review request for you by name), found with GitHub search, so `today` works with no pinned project. An item in a pinned project is shown once, with its project Status; any other item is grouped by its own state. My work is cached with the pinned projects.
 - `today --json` names the `profile` each item was read as.
 - The TUI sidebar ends with a Repositories section of the pinned repositories, grouped by owner. Selecting one lists its 100 most recently updated open issues and as many open pull requests in Issues and PRs, whether or not they are in a project, with `m` for `mine` or `all`, and the heading says when a list was cut (`100 of 1.2k`). An item that is also in a pinned project keeps its Status there; the others show `not in project`. Pinned repositories are cached and refreshed like pinned projects, and leave Today unchanged.
+- `issue create` without `--project` creates the issue in `--repo` (as `<owner>/<repo>`) only, assigned to you, as the profile that owns the repository owner or the profile saved with its pin; `--status` needs `--project`, and `--parent` works either way. In the TUI, `n` in a pinned repository creates an issue in that repository.
 
 ## [0.1.0] - 2026-11-14
 
