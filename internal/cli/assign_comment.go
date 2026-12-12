@@ -74,6 +74,9 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 	if err != nil {
 		return "", nil // issue.Get reports it
 	}
+	if profile != "" && !slices.ContainsFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == profile }) {
+		return "", fmt.Errorf("no profile named %q", profile)
+	}
 	owner, _, _ := strings.Cut(repo, "/")
 	if owning, ok := cfg.ProfileFor(owner); ok {
 		if profile != "" && profile != owning.Name {
@@ -82,9 +85,6 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 		return "", nil
 	}
 	if profile != "" {
-		if !slices.ContainsFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == profile }) {
-			return "", fmt.Errorf("no profile named %q", profile)
-		}
 		return profile, nil
 	}
 	if i := slices.IndexFunc(cfg.PinnedRepos, func(r config.PinnedRepo) bool { return strings.EqualFold(r.Repo(), repo) }); i >= 0 && cfg.PinnedRepos[i].Profile != "" {
