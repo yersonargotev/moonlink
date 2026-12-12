@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `today` table shows one column set in every group, aligned as one table: key, title, profile (only with more than one profile), project, and marker, leaving out a column no row has a value in. `today --json` is unchanged.
 - `issue list` and `pr list` without `--project` now add My work after the projects' items: your issues or pull requests anywhere on GitHub, for every profile, that no listed project prints (an item a project's scope leaves out, such as one of a project read as another profile, is printed from My work). In `--json` such an item has `inProject: false`, an empty `project` and `status`, and the `profile` whose search found it; the table prints `-` as its project. Scripts that took `inProject: false` to mean a related pull request should also check `project`. `--state closed` and `--state all` include closed My work items, the 100 most recent of each kind per profile. A failed My work search is a warning and exits 1, like a project that fails to load. With `--project`, the output is unchanged.
 
+### Fixed
+
+- `moonlink setup` signs commits in clones whose remote uses the profile's Host alias (`git@<alias>:<owner>/<repo>`). It included its signing file for `hasconfig:remote.*.url:git@<alias>:**`, which git never matches against such a URL, because `**` after `:` does not cross `/`. Setup now writes `git@<alias>:*/**` and rewrites the old include in place. Until setup runs again, `doctor` fails `commit_signing` and names the missing include.
+
 ## [0.1.0] - 2026-11-14
 
 The first release.

@@ -37,7 +37,7 @@ func TestSetupRunsTheFullFlowAndEndsWithDoctorAllGreen(t *testing.T) {
 [url "git@github.com-personal:alice/"]
 	insteadOf = git@github.com:alice/
 
-[includeIf "hasconfig:remote.*.url:git@github.com-personal:**"]
+[includeIf "hasconfig:remote.*.url:git@github.com-personal:*/**"]
 	path = ~/.config/moonlink/git/personal.gitconfig
 [includeIf "hasconfig:remote.*.url:git@github.com:alice-labs/**"]
 	path = ~/.config/moonlink/git/personal.gitconfig
@@ -55,7 +55,7 @@ func TestSetupRunsTheFullFlowAndEndsWithDoctorAllGreen(t *testing.T) {
 [url "git@github.com-work:alice-acme/"]
 	insteadOf = git@github.com:alice-acme/
 
-[includeIf "hasconfig:remote.*.url:git@github.com-work:**"]
+[includeIf "hasconfig:remote.*.url:git@github.com-work:*/**"]
 	path = ~/.config/moonlink/git/work.gitconfig
 [includeIf "hasconfig:remote.*.url:git@github.com:acme/**"]
 	path = ~/.config/moonlink/git/work.gitconfig
@@ -497,7 +497,7 @@ func TestSetupReusesHandMadeHostsForTwoProfiles(t *testing.T) {
 	}
 	for _, want := range []string{
 		"[url \"git@work.github.com:acme/\"]\n\tinsteadOf = git@github.com:acme/\n",
-		"[includeIf \"hasconfig:remote.*.url:git@work.github.com:**\"]",
+		"[includeIf \"hasconfig:remote.*.url:git@work.github.com:*/**\"]",
 		"[includeIf \"hasconfig:remote.*.url:git@github.com:alice-labs/**\"]",
 	} {
 		if !strings.Contains(git, want) {
@@ -669,4 +669,36 @@ func TestSetupUploadsANewKeyForAuthenticationOnlyWhenCommitsAreSignedWithAnother
 	if !strings.Contains(out, "All checks passed.") {
 		t.Errorf("doctor after setup should pass:\n%s", out)
 	}
+}
+
+// Earlier versions included MoonLink's signing for git@<alias>:**, which
+// git never matches against git@<alias>:<owner>/<repo> ("**" after ":" does
+// not cross "/"), so clones through the alias went unsigned. Doctor reports
+// the missing include, and setup rewrites the old one in place.
+func TestSetupFixesTheAliasIncludeOfEarlierVersions(t *testing.T) {
+	m, a := newSetupMachine(t)
+	if code, out, errOut := runAppIn(t, a, "", "setup", "--yes"); code != 0 {
+		t.Fatalf("setup: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	gitPath := filepath.Join(m.sys.Home(), ".gitconfig")
+	old := strings.ReplaceAll(readFile(t, gitPath), ":*/**\"]", ":**\"]")
+	m.sys.Seed(t, gitPath, old)
+
+	_, r := doctorJSON(t, a)
+
+	want := checkRow{"work", "commit_signing", "fail", `SSH commit signing is not set up for work's repositories: ~/.config/moonlink/git/work.gitconfig is not included for "hasconfig:remote.*.url:git@github.com-work:*/**"`}
+	if got := signingRows(r)[1]; got != want {
+		t.Errorf("work commit_signing =\n%v\nwant\n%v", got, want)
+	}
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--yes")
+
+	if code != 0 || !strings.Contains(out, "All checks passed.") {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	git := readFile(t, gitPath)
+	if want := strings.ReplaceAll(old, ":**\"]", ":*/**\"]"); git != want {
+		t.Errorf("~/.gitconfig =\n%s\nwant the old alias includes rewritten in place:\n%s", git, want)
+	}
+	secondRunChangesNothing(t, m, a, "setup")
 }

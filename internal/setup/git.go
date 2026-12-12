@@ -104,11 +104,12 @@ func Signing(ctx context.Context, s *Session, p config.Profile, r SSHResult, acc
 		return err
 	}
 	if _, err := s.Edit(GitConfigPath(sys), 0o644, func(old string) (string, error) {
+		text := sg.fixLegacy(old)
 		var add strings.Builder
-		for _, sub := range sg.missingIncludes(parseGitConfig(old)) {
-			fmt.Fprintf(&add, "[includeIf %s]\n\tpath = %s\n", gitSubsection(sub), gitValue(sg.include))
+		for _, sub := range sg.missingIncludes(parseGitConfig(text)) {
+			add.WriteString(sg.includeBlock(sub))
 		}
-		return appendBlock(old, add.String()), nil
+		return appendBlock(text, add.String()), nil
 	}); err != nil {
 		return err
 	}
@@ -135,10 +136,12 @@ func rewrites(p config.Profile, alias string) []rewrite {
 
 // signing is p's commit signing setup: the MoonLink-owned file with its
 // content, and the includeIf conditions that pull it into the global git
-// config.
+// config. legacy maps the alias condition earlier versions wrote to the one
+// that replaces it.
 type signing struct {
 	file, content, include string
 	conditions             []string
+	legacy                 map[string]string
 }
 
 func signingFor(sys app.System, p config.Profile, r SSHResult) signing {
@@ -150,9 +153,14 @@ func signingFor(sys app.System, p config.Profile, r SSHResult) signing {
 		include: filepath.ToSlash(Tilde(sys, file)),
 	}
 	// An alias that is the host itself would match every repository on the
-	// host, other profiles' too; the owner conditions cover p's.
+	// host, other profiles' too; the owner conditions cover p's. git matches
+	// with wildmatch's pathname rules, where "**" crosses "/" only as a whole
+	// path component, so <alias>:*/** (not <alias>:**, which earlier versions
+	// wrote) matches git@<alias>:<owner>/<repo>.
 	if !r.AliasIsHost(p) {
-		sg.conditions = append(sg.conditions, "hasconfig:remote.*.url:git@"+r.Alias+":**")
+		alias := "hasconfig:remote.*.url:git@" + r.Alias + ":*/**"
+		sg.conditions = append(sg.conditions, alias)
+		sg.legacy = map[string]string{"hasconfig:remote.*.url:git@" + r.Alias + ":**": alias}
 	}
 	for _, owner := range p.Owners() {
 		sg.conditions = append(sg.conditions,
@@ -160,6 +168,21 @@ func signingFor(sys app.System, p config.Profile, r SSHResult) signing {
 			"hasconfig:remote.*.url:https://"+p.Host+"/"+owner+"/**")
 	}
 	return sg
+}
+
+// includeBlock is the includeIf section that includes the file on
+// condition, as Signing writes it.
+func (sg signing) includeBlock(condition string) string {
+	return fmt.Sprintf("[includeIf %s]\n\tpath = %s\n", gitSubsection(condition), gitValue(sg.include))
+}
+
+// fixLegacy rewrites, in text, each include of the file on a legacy
+// condition, as earlier versions wrote it, to its replacement.
+func (sg signing) fixLegacy(text string) string {
+	for old, next := range sg.legacy {
+		text = strings.ReplaceAll(text, sg.includeBlock(old), sg.includeBlock(next))
+	}
+	return text
 }
 
 // missingIncludes are the conditions cfg does not include the file for.

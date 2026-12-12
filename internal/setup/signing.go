@@ -90,15 +90,23 @@ func (g SigningResult) Uploads(pub string) []app.SSHKeyType {
 // fails, rule 2 is skipped and Unchecked says why. Setup and doctor share
 // this resolution.
 func ResolveSigning(ctx context.Context, sys app.System, p config.Profile, r SSHResult, account *AccountKeys) (SigningResult, error) {
-	own, err := ownSigning(sys, p, r)
+	sg := signingFor(sys, p, r)
+	written, missing, err := ownSigning(sys, sg)
 	if err != nil {
 		return SigningResult{}, err
 	}
-	if own {
+	if written && len(missing) == 0 {
 		return SigningResult{Found: SigningOwn, Detail: "SSH key " + Tilde(sys, r.PublicKeyPath)}, nil
 	}
 	notSetUp := SigningResult{Detail: "SSH commit signing is not set up for " + p.Name + "'s repositories"}
-	entries, err := loadGitConfig(sys)
+	if written {
+		quoted := make([]string, len(missing))
+		for i, c := range missing {
+			quoted[i] = gitSubsection(c)
+		}
+		notSetUp.Detail += ": " + Tilde(sys, sg.file) + " is not included for " + strings.Join(quoted, ", ")
+	}
+	entries, err := loadGitConfig(sys, sg.file)
 	if err != nil {
 		return SigningResult{}, err
 	}
@@ -140,23 +148,22 @@ func ResolveSigning(ctx context.Context, sys app.System, p config.Profile, r SSH
 	return SigningResult{Found: SigningReused, Key: k.pub, KeyName: k.name, Detail: "SSH key " + k.name + ", from " + src}, nil
 }
 
-// ownSigning reports whether Signing has nothing left to write for p with
-// key r: the signing file is as setup writes it and the global git config
-// includes it for every remote of p.
-func ownSigning(sys app.System, p config.Profile, r SSHResult) (bool, error) {
-	sg := signingFor(sys, p, r)
+// ownSigning reports whether sg's signing file is as setup writes it, and
+// the conditions the global git config does not include it for yet. Signing
+// has nothing left to write when the file is written and none is missing.
+func ownSigning(sys app.System, sg signing) (written bool, missing []string, err error) {
 	data, err := sys.ReadFile(sg.file)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, nil, nil
 	}
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	cfg, err := readGitConfig(sys)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	return string(data) == sg.content && len(sg.missingIncludes(cfg)) == 0, nil
+	return string(data) == sg.content, sg.missingIncludes(cfg), nil
 }
 
 // remoteURLs are sample remote URLs of p's repositories, one per form
@@ -203,15 +210,18 @@ const maxIncludeDepth = 10
 // loadGitConfig reads the global git config with its includes expanded in
 // place, as git reads it. An include whose file cannot be read is skipped,
 // as git does, and includes nested deeper than maxIncludeDepth are not
-// followed.
-func loadGitConfig(sys app.System) ([]configEntry, error) {
+// followed. Entries own brings in, MoonLink's signing file for the profile,
+// are left out: they are not signing made without MoonLink.
+func loadGitConfig(sys app.System, own string) ([]configEntry, error) {
 	path, text, err := readGlobalGitConfig(sys)
 	if err != nil {
 		return nil, err
 	}
 	var entries []configEntry
 	expandGitConfig(sys, path, text, nil, &entries)
-	return entries, nil
+	return slices.DeleteFunc(entries, func(e configEntry) bool {
+		return slices.ContainsFunc(e.via, func(inc *gitInclude) bool { return inc.file == own })
+	}), nil
 }
 
 // expandGitConfig appends the entries of text, the content of file, to out,
