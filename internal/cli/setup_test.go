@@ -529,3 +529,116 @@ func TestSetupReusesHandMadeHostsForTwoProfiles(t *testing.T) {
 		t.Errorf("second run should neither ask nor change:\n%s", out)
 	}
 }
+
+// signingSetupMachine is handMadeDoctorMachine, running zsh, with
+// gitconfig as ~/.gitconfig and files (relative to the home) seeded.
+func signingSetupMachine(t *testing.T, gitconfig string, files map[string]string) (*sshMachine, *app.App) {
+	t.Helper()
+	m := handMadeDoctorMachine(t)
+	m.sys.SetEnv("SHELL", "/bin/zsh")
+	m.sys.Seed(t, filepath.Join(m.sys.Home(), ".gitconfig"), gitconfig)
+	for name, data := range files {
+		m.sys.Seed(t, filepath.Join(m.sys.Home(), name), data)
+	}
+	return m, fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+}
+
+// setupSigning runs `setup --yes` and reports which profiles got MoonLink's
+// signing file, and the final ~/.gitconfig.
+func setupSigning(t *testing.T, m *sshMachine, a *app.App) (out string, written []string, gitconfig string) {
+	t.Helper()
+	code, out, errOut := runAppIn(t, a, "", "setup", "--yes")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, p := range []string{"personal", "work"} {
+		if _, err := os.Stat(filepath.Join(m.sys.Home(), ".config", "moonlink", "git", p+".gitconfig")); err == nil {
+			written = append(written, p)
+		}
+	}
+	return out, written, readFile(t, filepath.Join(m.sys.Home(), ".gitconfig"))
+}
+
+// Setup keeps a hand-made signing setup whose key is on the profile's
+// account, writing nothing for it, and gives MoonLink's signing to a
+// profile whose commits it would leave Unverified. Doctor then passes, and
+// a second run changes nothing.
+func TestSetupReusesHandMadeSigning(t *testing.T) {
+	for _, tc := range []struct {
+		name, gitconfig string
+		files           map[string]string
+		written         []string // profiles that get MoonLink's signing
+		out             []string
+	}{
+		{"global", sshSigning("~/.ssh/id_ed25519.pub"), nil, []string{"work"}, []string{
+			"✓ commit signing: reusing SSH key ~/.ssh/id_ed25519.pub, from ~/.gitconfig",
+			"! commit signing: ~/.ssh/id_ed25519.pub (from ~/.gitconfig) is not a signing key of alice-acme; commits show as Unverified",
+		}},
+		{"hasconfig", "[includeIf \"hasconfig:remote.*.url:git@github.com:alice-labs/**\"]\n\tpath = ~/.gitconfig-personal\n",
+			map[string]string{".gitconfig-personal": sshSigning("~/.ssh/id_ed25519.pub")}, []string{"work"}, []string{
+				`✓ commit signing: reusing SSH key ~/.ssh/id_ed25519.pub, from includeIf "hasconfig:remote.*.url:git@github.com:alice-labs/**" (~/.gitconfig-personal)`,
+			}},
+		{"gitdir", handMadeSigning, map[string]string{".gitconfig-work": "[user]\n\tsigningkey = ~/.ssh/id_work.pub\n"}, nil, []string{
+			"✓ commit signing: reusing SSH key ~/.ssh/id_ed25519.pub, from ~/.gitconfig",
+			`✓ commit signing: reusing SSH key ~/.ssh/id_work.pub, from includeIf "gitdir:~/work/" (~/.gitconfig-work), which applies by directory`,
+		}},
+		{"no signing key", "[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n", nil, []string{"personal", "work"}, []string{
+			"! commit signing: gpg.format is ssh and commit.gpgsign is true (from ~/.gitconfig) but user.signingkey is not set",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, a := signingSetupMachine(t, tc.gitconfig, tc.files)
+
+			out, written, git := setupSigning(t, m, a)
+
+			if !slices.Equal(written, tc.written) {
+				t.Errorf("MoonLink's signing written for %v, want %v", written, tc.written)
+			}
+			for _, p := range []struct{ name, owner string }{{"personal", "alice-labs"}, {"work", "acme"}} {
+				include := "hasconfig:remote.*.url:git@github.com:" + p.owner + "/**\"]\n\tpath = ~/.config/moonlink/"
+				if got, want := strings.Contains(git, include), slices.Contains(tc.written, p.name); got != want {
+					t.Errorf("%s's MoonLink include in ~/.gitconfig: %v, want %v:\n%s", p.name, got, want, git)
+				}
+			}
+			if !strings.HasPrefix(git, tc.gitconfig) {
+				t.Errorf("the hand-made git config was not kept:\n%s", git)
+			}
+			for _, w := range append(tc.out, "All checks passed.") {
+				if !strings.Contains(out, w) {
+					t.Errorf("stdout missing %q:\n%s", w, out)
+				}
+			}
+			secondRunChangesNothing(t, m, a, "setup")
+		})
+	}
+}
+
+// When commits are signed with another key, setup uploads the profile's
+// SSH key for authentication only.
+func TestSetupUploadsTheKeyForAuthenticationOnlyWhenCommitsAreSignedWithAnotherKey(t *testing.T) {
+	m := signingKeyMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "personal", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, line := range commandLines(m.sys) {
+		if strings.HasPrefix(line, "gh ssh-key add") {
+			t.Errorf("ran %q; the key is already an authentication key and commits are signed with another key", line)
+		}
+	}
+	for _, w := range []string{
+		"✓ GitHub signing key: not needed, commits are signed with ~/.ssh/id_signing.pub",
+		"✓ commit signing: reusing SSH key ~/.ssh/id_signing.pub, from ~/.gitconfig",
+	} {
+		if !strings.Contains(out, w) {
+			t.Errorf("stdout missing %q:\n%s", w, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(m.sys.Home(), ".config", "moonlink", "git", "personal.gitconfig")); err == nil {
+		t.Error("wrote MoonLink's signing over the reused one")
+	}
+	secondRunChangesNothing(t, m, a, "setup", "--profile", "personal")
+}

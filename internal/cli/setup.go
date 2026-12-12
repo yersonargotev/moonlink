@@ -25,7 +25,7 @@ commits with the key. Optionally install apm (for moonlink packages install)
 and add the mlk alias. Every file change is previewed and backed up, and
 re-running changes nothing. Ends with doctor.
 
-` + sshReuseHelp,
+` + sshReuseHelp + "\n\n" + signingReuseHelp,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			profiles, all, err := selectProfiles(a, profile)
@@ -47,7 +47,7 @@ re-running changes nothing. Ends with doctor.
 			}
 			for _, p := range profiles {
 				s.Printf("\n%s (%s on %s)\n", p.Name, p.User, p.Host)
-				if err := setupProfile(cmd, s, p, all); err != nil {
+				if err := setupProfile(cmd, a, s, p, all); err != nil {
 					return stop(fmt.Errorf("profile %s: %w", p.Name, err))
 				}
 			}
@@ -85,20 +85,21 @@ re-running changes nothing. Ends with doctor.
 
 // setupProfile runs the per-profile steps once gh is installed. all are
 // every configured profile.
-func setupProfile(cmd *cobra.Command, s *setup.Session, p config.Profile, all []config.Profile) error {
+func setupProfile(cmd *cobra.Command, a *app.App, s *setup.Session, p config.Profile, all []config.Profile) error {
 	ctx := cmd.Context()
 	missing, err := setup.Auth(ctx, s, p)
 	if err != nil {
 		return err
 	}
-	r, err := setup.SSH(ctx, s, p, all, missing)
+	account := setup.ProfileKeys(a.System, a.GitHub, p)
+	r, err := setup.SSH(ctx, s, p, all, missing, account)
 	if err != nil {
 		return err
 	}
 	if err := setup.Rewrites(s, p, r); err != nil {
 		return err
 	}
-	return setup.Signing(s, p, r)
+	return setup.Signing(ctx, s, p, r, account)
 }
 
 func newSetupSSHCmd(a *app.App, yes *bool) *cobra.Command {
@@ -107,8 +108,9 @@ func newSetupSSHCmd(a *app.App, yes *bool) *cobra.Command {
 		Use:   "ssh",
 		Short: "Find or create, load, and upload a per-profile SSH key and write its host alias",
 		Long: `Make sure each profile has an SSH key loaded in the agent, uploaded to its
-account for authentication and signing, and reachable through a Host in
-~/.ssh/config.
+account for authentication and signing (authentication only when commits are
+signed with another key, as moonlink setup reuses), and reachable through a
+Host in ~/.ssh/config.
 
 ` + sshReuseHelp,
 		Args: cobra.NoArgs,
@@ -123,7 +125,7 @@ account for authentication and signing, and reachable through a Host in
 					s.Printf("\n")
 				}
 				s.Printf("%s (%s on %s)\n", p.Name, p.User, p.Host)
-				r, err := setup.SSH(cmd.Context(), s, p, all, nil)
+				r, err := setup.SSH(cmd.Context(), s, p, all, nil, setup.ProfileKeys(a.System, a.GitHub, p))
 				if errors.Is(err, setup.ErrDeclined) {
 					s.Printf("\nAborted; nothing else was changed.\n")
 					return exitCode(1)
@@ -155,6 +157,18 @@ Host. A Host that is the bare host (Host github.com) needs no git URL
 rewrite. When no key is on the account yet, setup offers the key pairs in
 ~/.ssh that no other profile uses, or a new ~/.ssh/id_ed25519_<profile>;
 --yes makes the new key. Files the ssh config Includes are not read.`
+
+// signingReuseHelp explains, for setup, when commit signing made without
+// MoonLink is kept.
+const signingReuseHelp = `Commit signing made without MoonLink is kept when the global git config, with
+the files it includes, signs the profile's repositories with SSH (gpg.format
+ssh, commit.gpgsign true) and a user.signingkey that is one of the account's
+signing keys. An includeIf "hasconfig:remote.*.url:..." counts for the
+profiles whose remotes it matches, an includeIf "gitdir:..." for the profile
+whose account has its key. The SSH key is then uploaded for authentication
+only when it is not the signing key. Otherwise setup adds MoonLink's own
+signing, included last for the profile's remotes. Repository config,
+$GIT_CONFIG_* overrides, and a relative user.signingkey are not considered.`
 
 // selectProfiles returns the profiles to set up (every configured one, or
 // only the named one) and every configured profile, which steps need to

@@ -69,6 +69,8 @@ Versions follow [Semantic Versioning](https://semver.org/). Before `1.0`, nothin
 
    An SSH key that is already one of the account's authentication keys is reused, with its `~/.ssh/config` Host when it has one, so a hand-made per-account setup is kept: no new key, and no git URL rewrite when that Host is the bare host (`Host github.com`). When no key is on the account yet, setup lists the key pairs in `~/.ssh` that no other profile uses and offers them or a new key; `--yes` makes a new one. Keys referenced only from files the ssh config `Include`s are not looked at.
 
+   Commit signing made by hand is reused too. When the global git config, with the files its `include` and `includeIf` sections include, signs the profile's repositories with SSH (`gpg.format = ssh`, `commit.gpgsign = true`) and a `user.signingkey` that is one of the account's signing keys, setup writes no signing config. If that signing key is not the profile's SSH key, setup uploads the SSH key for authentication only. An `includeIf "hasconfig:remote.*.url:…"` counts for the profiles whose remotes it matches, and an `includeIf "gitdir:…"` counts for the profile whose account has its key. Otherwise setup adds MoonLink's own signing for the profile's remotes, which wins over the hand-made one there. Repository config (`.git/config`), `$GIT_CONFIG_*` overrides, and a relative `user.signingkey` path are not considered.
+
 4. Check that every profile works. `doctor` changes nothing:
 
    ```sh

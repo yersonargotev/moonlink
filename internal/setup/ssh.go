@@ -91,12 +91,13 @@ func SSHConfigPath(sys app.System) string { return filepath.Join(sys.Home(), ".s
 // gets MoonLink's <host>-<profile> block. When nothing identifies a key,
 // the user chooses one of the key pairs in ~/.ssh that no other profile
 // (of others) uses, or a new ed25519 key with a passphrase, which is what
-// --yes picks. missing are the required scopes p's gh account lacks (see
-// Auth); without the key scopes the upload is skipped and everything else
-// still runs.
-func SSH(ctx context.Context, s *Session, p config.Profile, others []config.Profile, missing []string) (SSHResult, error) {
+// --yes picks. When ResolveSigning finds commits signed with another key,
+// the key is uploaded for authentication only. missing are the required
+// scopes p's gh account lacks (see Auth); without the key scopes the upload
+// is skipped and everything else still runs. account lists the keys of p's
+// account.
+func SSH(ctx context.Context, s *Session, p config.Profile, others []config.Profile, missing []string, account *AccountKeys) (SSHResult, error) {
 	sys := s.App.System
-	account := ProfileKeys(sys, s.App.GitHub, p)
 	found, err := FindSSH(ctx, sys, p, account)
 	if err != nil {
 		return SSHResult{}, err
@@ -123,7 +124,11 @@ func SSH(ctx context.Context, s *Session, p config.Profile, others []config.Prof
 		if err := ensureAgent(ctx, s, r); err != nil {
 			return SSHResult{}, err
 		}
-		err := ensureUploaded(ctx, s, p, r, account, missing)
+		signing, err := ResolveSigning(ctx, sys, p, r, account)
+		if err != nil {
+			return SSHResult{}, err
+		}
+		err = ensureUploaded(ctx, s, p, r, account, missing, signing)
 		if chosen && err != nil && strings.Contains(err.Error(), "already in use") {
 			s.Printf("  ! %s is already an authentication key of another GitHub account; choose another key\n", s.Tilde(r.KeyPath))
 			refused = append(refused, r.KeyPath)
@@ -329,11 +334,12 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 	return nil
 }
 
-// ensureUploaded uploads the key with `gh ssh-key add` for each use it is
-// missing on p's account. gh acts on the token in its environment, so the
-// upload goes to p's account even when another account is active. It is
-// skipped, saying so, while missing includes a scope the upload needs.
-func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, account *AccountKeys, missing []string) error {
+// ensureUploaded uploads the key with `gh ssh-key add` for each use signing
+// needs (see SigningResult.Uploads) that is missing on p's account. gh acts
+// on the token in its environment, so the upload goes to p's account even
+// when another account is active. It is skipped, saying so, while missing
+// includes a scope the upload needs.
+func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, account *AccountKeys, missing []string, signing SigningResult) error {
 	var blocking []string
 	for _, scope := range gh.GitScopes {
 		if slices.Contains(missing, scope) {
@@ -348,14 +354,19 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	if err != nil {
 		return err
 	}
-	keys, err := account.Uploads(ctx)
+	uses := signing.Uploads(r.PublicKey)
+	keys, err := account.Uploads(ctx, uses)
 	if err != nil {
 		return fmt.Errorf("list SSH keys of %s on %s: %w", p.User, p.Host, err)
 	}
 	env := gh.Env(p.Host, auth.Token)
-	missingUses := MissingUploads(keys, r.PublicKey)
+	missingUses := MissingUploads(keys, r.PublicKey, uses)
 	for _, typ := range keyUses {
 		what := fmt.Sprintf("GitHub %s key", typ)
+		if !slices.Contains(uses, typ) {
+			s.OK(what, "not needed, commits are signed with "+signing.KeyName)
+			continue
+		}
 		if !slices.Contains(missingUses, typ) {
 			s.OK(what, "uploaded")
 			continue

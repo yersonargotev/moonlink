@@ -71,11 +71,11 @@ func (k *AccountKeys) List(ctx context.Context, use app.SSHKeyType) ([]app.SSHKe
 	return l.keys, l.err
 }
 
-// Uploads lists the account's keys for every use MoonLink uploads a key
-// for, as MissingUploads takes them.
-func (k *AccountKeys) Uploads(ctx context.Context) ([]app.SSHKey, error) {
+// Uploads lists the account's keys for each of uses, as MissingUploads
+// takes them.
+func (k *AccountKeys) Uploads(ctx context.Context, uses []app.SSHKeyType) ([]app.SSHKey, error) {
 	var keys []app.SSHKey
-	for _, use := range keyUses {
+	for _, use := range uses {
 		l, err := k.List(ctx, use)
 		if err != nil {
 			return nil, err

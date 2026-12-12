@@ -154,11 +154,11 @@ func ReadPublicKey(sys app.System, r SSHResult) (string, error) {
 	return pub, nil
 }
 
-// MissingUploads are the uses (authentication, signing) GitHub does not
-// have public key pub for, among an account's keys.
-func MissingUploads(keys []app.SSHKey, pub string) []app.SSHKeyType {
+// MissingUploads are the uses, among uses, GitHub does not have public key
+// pub for, among an account's keys.
+func MissingUploads(keys []app.SSHKey, pub string, uses []app.SSHKeyType) []app.SSHKeyType {
 	var missing []app.SSHKeyType
-	for _, typ := range keyUses {
+	for _, typ := range uses {
 		if !hasKey(keys, pub, typ) {
 			missing = append(missing, typ)
 		}
@@ -182,25 +182,6 @@ func RewritePrefixes(sys app.System, p config.Profile, alias string) (all, missi
 		}
 	}
 	return all, missing, nil
-}
-
-// SigningConfigured reports whether Signing has nothing left to do for p
-// with key r: the signing file is as setup writes it and the global git
-// config includes it for every remote of p.
-func SigningConfigured(sys app.System, p config.Profile, r SSHResult) (bool, error) {
-	sg := signingFor(sys, p, r)
-	data, err := sys.ReadFile(sg.file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	cfg, err := readGitConfig(sys)
-	if err != nil {
-		return false, err
-	}
-	return string(data) == sg.content && len(sg.missingIncludes(cfg)) == 0, nil
 }
 
 func readGitConfig(sys app.System) (gitConfig, error) {

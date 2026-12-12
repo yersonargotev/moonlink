@@ -605,7 +605,7 @@ func secondRunChangesNothing(t *testing.T, m *sshMachine, a *app.App, args ...st
 		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
 	}
 	for _, c := range m.sys.Commands()[ran:] {
-		if !readOnly(readOnlySSH, c.String()) {
+		if !readOnly(readOnlySetup, c.String()) {
 			t.Errorf("second run ran %q", c)
 		}
 	}

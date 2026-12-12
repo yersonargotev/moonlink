@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -81,8 +82,25 @@ func Rewrites(s *Session, p config.Profile, r SSHResult) error {
 // key, and commit.gpgsign, and the global git config includes it with
 // `includeIf "hasconfig:remote.*.url:…"` (git 2.36 or later) for p's alias
 // and owners. Repositories of other profiles and accounts are unaffected.
-func Signing(s *Session, p config.Profile, r SSHResult) error {
+// A signing setup ResolveSigning reuses is kept and nothing is written; one
+// whose key is not on the account is reported, and MoonLink's includes,
+// appended last, win over it for p's remotes. account lists the keys of
+// p's account.
+func Signing(ctx context.Context, s *Session, p config.Profile, r SSHResult, account *AccountKeys) error {
 	sys := s.App.System
+	found, err := ResolveSigning(ctx, sys, p, r, account)
+	if err != nil {
+		return err
+	}
+	switch {
+	case found.Found == SigningReused:
+		s.OK("commit signing", "reusing "+found.Detail)
+		return nil
+	case found.Found == SigningUnverified:
+		s.Printf("  ! commit signing: %s\n", found.Detail)
+	case found.Unchecked != nil:
+		s.Printf("  ! commit signing: SSH signing in the git config not compared with %s's signing keys (%v)\n", p.User, found.Unchecked)
+	}
 	sg := signingFor(sys, p, r)
 	if _, err := s.Edit(sg.file, 0o644, func(string) (string, error) { return sg.content, nil }); err != nil {
 		return err

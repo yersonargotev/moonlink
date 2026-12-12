@@ -1,8 +1,8 @@
 // Package doctor runs MoonLink's read-only health checks per profile: gh
 // installed, account logged in, required scopes, SSO per organization, and
 // what `moonlink setup` prepares: the SSH key, its Host alias, the key on
-// GitHub for authentication and signing, git URL rewrites, and commit
-// signing. The SSH and git checks reuse setup's own detection (setup's
+// GitHub for authentication and signing (authentication only when commits
+// are signed with another key), git URL rewrites, and commit signing. The SSH and git checks reuse setup's own detection (setup's
 // inspect.go), so doctor passes exactly when setup has nothing left to do.
 // It also reports the optional tools of the machine (apm), whose absence
 // is a warning and never fails the run.
@@ -285,9 +285,11 @@ func findAccount(accts []gh.Account, user string) (acct gh.Account, active strin
 }
 
 // checkSetup checks what `moonlink setup` prepares for p, with setup's own
-// read-only detection: the same key resolution (setup.FindSSH), with the
-// account's keys listed once for both finding the key and checking its
-// upload. Without auth only MoonLink's own naming is used, and the SSH key
+// read-only detection: the same key and signing resolution
+// (setup.FindSSH, setup.ResolveSigning), with each use of the account's
+// keys listed once for finding the key, resolving the signing, and checking
+// the upload. Signing is resolved first, because the upload check depends
+// on it. Without auth only MoonLink's own naming is used, and the SSH key
 // check says so. Each failure is fixed by re-running setup for p. profiles
 // are every profile checked.
 func checkSetup(ctx context.Context, a *app.App, p config.Profile, profiles []config.Profile, auth *app.Auth) []Check {
@@ -309,6 +311,7 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, profiles []co
 			skip(CheckSSHUpload, "ssh config needs fixing"), skip(CheckRewrites, "ssh config needs fixing"),
 			skip(CheckSigning, "ssh config needs fixing")}
 	}
+	signing, signingErr := setup.ResolveSigning(ctx, sys, p, r, account)
 	var checks []Check
 	_, keyErr := sys.ReadFile(r.KeyPath)
 	keyDetail := setup.Tilde(sys, r.KeyPath)
@@ -336,7 +339,7 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, profiles []co
 		checks = append(checks, fail(CheckSSHAlias, fmt.Sprintf("no Host alias for %s with the profile's key in %s", p.Host, setup.Tilde(sys, setup.SSHConfigPath(sys)))))
 	}
 	upload := Check{ID: CheckSSHUpload}
-	upload.Status, upload.Detail = checkUpload(ctx, a, r, keyErr == nil, account, auth != nil)
+	upload.Status, upload.Detail = checkUpload(ctx, a, r, keyErr == nil, account, auth != nil, signing)
 	if upload.Status == Fail {
 		upload.Fix = fix
 	}
@@ -352,19 +355,21 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, profiles []co
 		checks = append(checks, pass(CheckRewrites, strings.Join(all, ", ")+" via "+r.Alias))
 	}
 
-	if ok, err := setup.SigningConfigured(sys, p, r); err != nil {
-		checks = append(checks, fail(CheckSigning, err.Error()))
-	} else if !ok {
-		checks = append(checks, fail(CheckSigning, "SSH commit signing is not set up for "+p.Name+"'s repositories"))
-	} else {
-		checks = append(checks, pass(CheckSigning, "SSH key "+setup.Tilde(sys, r.PublicKeyPath)))
+	switch {
+	case signingErr != nil:
+		checks = append(checks, fail(CheckSigning, signingErr.Error()))
+	case signing.OK():
+		checks = append(checks, pass(CheckSigning, signing.Detail))
+	default:
+		checks = append(checks, fail(CheckSigning, signing.Detail))
 	}
 	return checks
 }
 
-// checkUpload checks that GitHub has r's key for authentication and
-// signing on auth's account.
-func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists bool, account *setup.AccountKeys, loggedIn bool) (Status, string) {
+// checkUpload checks that GitHub has r's key on auth's account for
+// authentication, and for signing unless signing found commits signed with
+// another key.
+func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists bool, account *setup.AccountKeys, loggedIn bool, signing setup.SigningResult) (Status, string) {
 	switch {
 	case !keyExists:
 		return Skip, "no key"
@@ -375,21 +380,26 @@ func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists b
 	if err != nil {
 		return Fail, err.Error()
 	}
-	keys, err := account.Uploads(ctx)
+	uses := signing.Uploads(pub)
+	keys, err := account.Uploads(ctx, uses)
 	if err != nil {
 		return Fail, err.Error()
 	}
-	missing := setup.MissingUploads(keys, pub)
-	if len(missing) == 0 {
+	missing := setup.MissingUploads(keys, pub, uses)
+	switch {
+	case len(missing) > 0:
+	case len(uses) == 1:
+		return Pass, "authentication (commits are signed with " + signing.KeyName + ")"
+	default:
 		return Pass, "authentication and signing"
 	}
-	uses := make([]string, len(missing))
+	names := make([]string, len(missing))
 	for i, m := range missing {
-		uses[i] = string(m)
+		names[i] = string(m)
 	}
 	article := "a"
 	if missing[0] == app.SSHKeyAuthentication {
 		article = "an"
 	}
-	return Fail, fmt.Sprintf("not uploaded as %s %s key", article, strings.Join(uses, " or "))
+	return Fail, fmt.Sprintf("not uploaded as %s %s key", article, strings.Join(names, " or "))
 }
