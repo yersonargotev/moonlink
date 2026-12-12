@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `today --json` names the `profile` each item was read as.
 - The TUI sidebar ends with a Repositories section of the pinned repositories, grouped by owner. Selecting one lists its 100 most recently updated open issues and as many open pull requests in Issues and PRs, whether or not they are in a project, with `m` for `mine` or `all`, and the heading says when a list was cut (`100 of 1.2k`). An item that is also in a pinned project keeps its Status there; the others show `not in project`. Pinned repositories are cached and refreshed like pinned projects, and leave Today unchanged.
 
+### Changed
+
+- `issue list` and `pr list` without `--project` now add My work after the projects' items: your issues or pull requests anywhere on GitHub, for every profile, that no listed project has. In `--json` such an item has `inProject: false`, an empty `project` and `status`, and the `profile` whose search found it; the table prints `-` as its project. Scripts that took `inProject: false` to mean a related pull request should also check `project`. `--state closed` and `--state all` include closed My work items, the 100 most recent of each kind per profile. A failed My work search is a warning and exits 1, like a project that fails to load. With `--project`, the output is unchanged.
+
 ## [0.1.0] - 2026-11-14
 
 The first release.
