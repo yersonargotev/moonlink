@@ -19,6 +19,9 @@ type (
 	cacheFile struct {
 		Version int          `json:"version"`
 		Boards  []cacheBoard `json:"boards"`
+		// Added after version 1 shipped: a cache without it decodes with
+		// no pinned repositories.
+		Repos []cacheBoard `json:"repos,omitempty"`
 	}
 	cacheBoard struct {
 		Project cacheProject `json:"project"`
@@ -28,6 +31,13 @@ type (
 		// Added after version 1 shipped: a cache without it decodes with
 		// no related pull requests.
 		Related []cacheItem `json:"related,omitempty"`
+		// Added later still: set on a pinned repository's board only.
+		Repo *cacheRepo `json:"repo,omitempty"`
+	}
+	cacheRepo struct {
+		Name         string `json:"name"`
+		Issues       int    `json:"issues"`
+		PullRequests int    `json:"pullRequests"`
 	}
 	cacheProject struct {
 		ID     string `json:"id"`
@@ -113,6 +123,9 @@ func LoadCache(sys app.System) Snapshot {
 	for _, b := range f.Boards {
 		s.Boards = append(s.Boards, b.board())
 	}
+	for _, b := range f.Repos {
+		s.Repos = append(s.Repos, b.board())
+	}
 	return s
 }
 
@@ -121,6 +134,9 @@ func SaveCache(sys app.System, s Snapshot) error {
 	f := cacheFile{Version: cacheVersion, Boards: make([]cacheBoard, 0, len(s.Boards))}
 	for _, b := range s.Boards {
 		f.Boards = append(f.Boards, toCache(b))
+	}
+	for _, b := range s.Repos {
+		f.Repos = append(f.Repos, toCache(b))
 	}
 	data, err := json.Marshal(f)
 	if err != nil {
@@ -144,6 +160,9 @@ func toCache(b Board) cacheBoard {
 	}
 	for _, it := range b.Related {
 		c.Related = append(c.Related, toCacheItem(it))
+	}
+	if r := b.Repo; r != nil {
+		c.Repo = &cacheRepo{Name: r.Name, Issues: r.Issues, PullRequests: r.PullRequests}
 	}
 	return c
 }
@@ -182,6 +201,9 @@ func (c cacheBoard) board() Board {
 	}
 	for _, ci := range c.Related {
 		b.Related = append(b.Related, ci.item())
+	}
+	if r := c.Repo; r != nil {
+		b.Repo = &Repo{Name: r.Name, Issues: r.Issues, PullRequests: r.PullRequests}
 	}
 	return b
 }

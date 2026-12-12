@@ -97,6 +97,17 @@ func (c Config) PinsByOwner() []Pin {
 	return pins
 }
 
+// ReposByOwner are the pinned repositories grouped by owner
+// (case-insensitive), keeping config order within an owner: the sidebar
+// order.
+func (c Config) ReposByOwner() []PinnedRepo {
+	repos := slices.Clone(c.PinnedRepos)
+	slices.SortStableFunc(repos, func(x, y PinnedRepo) int {
+		return strings.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
+	})
+	return repos
+}
+
 // Pin is a pinned project, shown in the TUI sidebar. Title is recorded at
 // pin time so the sidebar renders without a network call.
 type Pin struct {

@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/config"
 )
 
 // The sidebar is a tree: owner headings (not selectable), the pinned
@@ -16,6 +17,9 @@ import (
 // repositories (board.ProjectRepos of its board in the snapshot), each with
 // its item count. A project with at most one project repository has no
 // children and no fold marker. Only the current project starts expanded.
+// Then a Repositories section lists the pinned repositories under owner
+// headings; enter on one makes it current, so Issues and PRs list its
+// open items (its board in the snapshot), and Today is left as it is.
 //
 // j/k move the cursor (›) over projects and project repositories; l/→
 // expands the highlighted project and h/← collapses it, or on a project
@@ -36,6 +40,7 @@ type nodeKind int
 const (
 	nodeProject     nodeKind = iota // a pinned project; the zero node is the first pin's
 	nodeProjectRepo                 // one of a pinned project's project repositories
+	nodeRepo                        // a pinned repository
 )
 
 // node is a selectable sidebar entry of some kind. count is a project's
@@ -44,8 +49,8 @@ const (
 // identity (see is).
 type node struct {
 	kind  nodeKind
-	pin   int    // index in Model.pins of the project, or of the project repository's project
-	repo  string // the project repository, for nodeProjectRepo
+	pin   int    // index in Model.pins of the project, or of the project repository's project; -1 for nodeRepo
+	repo  string // the project repository, for nodeProjectRepo, or the pinned repository, for nodeRepo
 	count int
 }
 
@@ -84,8 +89,14 @@ func (m Model) nodes() []node {
 			}
 		}
 	}
+	for _, r := range m.repos {
+		out = append(out, repoNode(r.Repo()))
+	}
 	return out
 }
+
+// repoNode is the node of pinned repository repo.
+func repoNode(repo string) node { return node{kind: nodeRepo, pin: -1, repo: repo} }
 
 // cursorIndex is the cursor's index in nodes: its node, else (a repository
 // that is gone or folded away) its project.
@@ -109,14 +120,30 @@ func (m *Model) moveCursor(step int) {
 }
 
 // selectNode makes n's project current, narrowed to n's repository if it
-// has one; selecting a project also expands it.
+// has one, or n's pinned repository; selecting a project also expands it.
 func (m *Model) selectNode(n node) {
-	m.cursor, m.current, m.narrow = n, n.pin, n.repo
-	if n.kind == nodeProject {
+	m.cursor, m.current, m.narrow, m.currentRepo = n, n.pin, n.repo, ""
+	switch n.kind {
+	case nodeProject:
 		m.expanded[m.pins[n.pin].Ref()] = true
+	case nodeRepo:
+		m.narrow, m.currentRepo = "", n.repo
 	}
 	m.sel = [3]int{}
 	m.syncBoard()
+}
+
+// isCurrent reports whether n is what the lists show: the current project,
+// the project repository it is narrowed to, or the current pinned
+// repository.
+func (m Model) isCurrent(n node) bool {
+	switch n.kind {
+	case nodeRepo:
+		return sameRepo(n.repo, m.currentRepo) && m.currentRepo != ""
+	case nodeProjectRepo:
+		return n.pin == m.current && sameRepo(n.repo, m.narrow)
+	}
+	return n.pin == m.current
 }
 
 // revalidateNarrowing runs after a refresh: the narrowing is kept while
@@ -193,14 +220,17 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 		return sideMove{}, false
 	}
 	n := nodes[m.cursorIndex(nodes)]
-	ref := m.pins[n.pin].Ref()
 	folds := n.kind == nodeProject && n.count > 0
+	ref := ""
+	if folds {
+		ref = m.pins[n.pin].Ref()
+	}
 	switch {
 	case right && folds && !m.expanded[ref]:
 		return sideMove{help: "expand", do: func(m *Model) { m.expanded[ref] = true }}, true
 	case right:
 		return sideMove{help: "list", do: func(m *Model) {
-			if n.pin != m.current || !sameRepo(n.repo, m.narrow) {
+			if !m.isCurrent(n) || n.kind == nodeProject && m.narrow != "" {
 				m.selectNode(n)
 			}
 			m.focus = focusList
@@ -221,8 +251,12 @@ func (m Model) sidebarSide(right bool) (sideMove, bool) {
 // under the fold marker ("├── ", or "└── " for the project's last
 // repository; muted unless the line is highlighted), then the repository
 // (without its owner when that is the project's owner, whose heading is
-// above) with its item count right-aligned. A background marks the current
-// project and narrowed repository, with blue for the focused cursor.
+// above) with its item count right-aligned. After the projects, a
+// "Repositories" heading, then each pinned repository's owner heading and
+// the repositories named without their owner, aligned with project
+// titles. A background marks the current project and narrowed
+// repository, or the current pinned repository, with blue for the
+// focused cursor.
 func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 	add := func(s string, n int) {
 		lines = append(lines, s)
@@ -244,8 +278,12 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 	nodes := m.nodes()
 	cursor := m.cursorIndex(nodes)
 	sidebarFocused := m.visibleFocus() == focusSidebar
+	lastOwner := ""
 	for i, n := range nodes {
-		p := m.pins[n.pin]
+		var p config.Pin
+		if n.kind != nodeRepo {
+			p = m.pins[n.pin]
+		}
 		prefix := "  "
 		if i == cursor {
 			prefix = "› "
@@ -276,11 +314,23 @@ func (m Model) sidebarLines(width int) (lines []string, nodeOf []int) {
 			}
 			tail := fmt.Sprintf(" %d", n.count)
 			line = prefix + guide + " " + pad(m.text(name), max(width-6-len(tail), 1)) + tail
-			if i != cursor && !(n.pin == m.current && sameRepo(n.repo, m.narrow)) {
+			if i != cursor && !m.isCurrent(n) {
 				line = prefix + muted.Render(guide) + line[len(prefix)+len(guide):]
 			}
+		case nodeRepo:
+			owner, name, _ := strings.Cut(n.repo, "/")
+			if i == 0 || nodes[i-1].kind != nodeRepo {
+				add("", -1)
+				add(heading.Render("Repositories"), -1)
+				lastOwner = ""
+			}
+			if lastOwner == "" || !strings.EqualFold(owner, lastOwner) {
+				add(heading.Render(m.text(owner)), -1)
+				lastOwner = owner
+			}
+			line = ansi.Truncate(prefix+"  "+m.text(name), width, "…")
 		}
-		current := n.pin == m.current && (n.kind == nodeProject || sameRepo(n.repo, m.narrow))
+		current := m.isCurrent(n)
 		switch {
 		case i == cursor && sidebarFocused:
 			line = activeRow.Bold(current).Width(width).Render(line)
