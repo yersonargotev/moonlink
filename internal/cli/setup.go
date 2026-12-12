@@ -156,8 +156,9 @@ rewrite. When no key is on the account yet, setup offers the key pairs in
 ~/.ssh that no other profile uses, or a new ~/.ssh/id_ed25519_<profile>;
 --yes makes the new key. Files the ssh config Includes are not read.`
 
-// selectProfiles returns every configured profile, or only the named one,
-// and every configured profile.
+// selectProfiles returns the profiles to set up (every configured one, or
+// only the named one) and every configured profile, which steps need to
+// tell their keys and hosts apart.
 func selectProfiles(a *app.App, name string) (selected, all []config.Profile, err error) {
 	cfg, err := config.Load(a.System)
 	if err != nil {

@@ -49,6 +49,12 @@ const (
 	FoundKey
 )
 
+// keyFound reports whether r names an existing key: one FindSSH found, or
+// MoonLink's own key file.
+func (r SSHResult) keyFound(sys app.System) bool {
+	return r.Found != FoundNone || fileExists(sys, r.KeyPath)
+}
+
 // Aliased reports whether r's Host alias already exists in the ssh config.
 func (r SSHResult) Aliased() bool { return r.Found == FoundNamed || r.Found == FoundHost }
 
@@ -103,7 +109,7 @@ func SSH(ctx context.Context, s *Session, p config.Profile, others []config.Prof
 	for {
 		r := found
 		chosen := false
-		if r.Found == FoundNone && !fileExists(sys, r.KeyPath) {
+		if !r.keyFound(sys) {
 			if r, chosen, err = chooseKey(ctx, s, p, others, r, refused); err != nil {
 				return SSHResult{}, err
 			}
@@ -185,7 +191,7 @@ func chooseKey(ctx context.Context, s *Session, p config.Profile, others []confi
 			continue
 		}
 		qr, err := FindSSH(ctx, sys, q, ProfileKeys(sys, s.App.GitHub, q))
-		if err == nil && (qr.Found != FoundNone || fileExists(sys, qr.KeyPath)) {
+		if err == nil && qr.keyFound(sys) {
 			taken = append(taken, qr.KeyPath)
 		}
 	}

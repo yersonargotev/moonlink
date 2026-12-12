@@ -21,6 +21,7 @@ type AccountKeys struct {
 	lists   map[app.SSHKeyType]keyList
 }
 
+// keyList is one listing of an account's keys, or why it failed.
 type keyList struct {
 	keys []app.SSHKey
 	err  error

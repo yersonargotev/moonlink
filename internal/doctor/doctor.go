@@ -288,9 +288,9 @@ func findAccount(accts []gh.Account, user string) (acct gh.Account, active strin
 // read-only detection: the same key resolution (setup.FindSSH), with the
 // account's keys listed once for both finding the key and checking its
 // upload. Without auth only MoonLink's own naming is used, and the SSH key
-// check says so. Each failure is fixed by re-running setup for p. all are
-// every profile checked.
-func checkSetup(ctx context.Context, a *app.App, p config.Profile, all []config.Profile, auth *app.Auth) []Check {
+// check says so. Each failure is fixed by re-running setup for p. profiles
+// are every profile checked.
+func checkSetup(ctx context.Context, a *app.App, p config.Profile, profiles []config.Profile, auth *app.Auth) []Check {
 	sys := a.System
 	fix := []string{"moonlink setup --profile " + p.Name}
 	fail := func(id, detail string) Check { return Check{ID: id, Status: Fail, Detail: detail, Fix: fix} }
@@ -327,7 +327,7 @@ func checkSetup(ctx context.Context, a *app.App, p config.Profile, all []config.
 		checks = append(checks, fail(CheckSSHKey, keyDetail))
 	}
 	switch {
-	case setup.NeedsIdentitiesOnly(p, all, r):
+	case setup.NeedsIdentitiesOnly(p, profiles, r):
 		checks = append(checks, Check{ID: CheckSSHAlias, Status: Warn, Fix: fix,
 			Detail: fmt.Sprintf("Host %s lacks \"IdentitiesOnly yes\"; other profiles use %s, so ssh may sign in as the wrong account", r.Alias, p.Host)})
 	case r.Aliased():

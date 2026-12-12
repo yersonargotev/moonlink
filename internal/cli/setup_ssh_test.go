@@ -589,6 +589,32 @@ func TestSetupSSHWritesAHostForAKeyOnTheAccount(t *testing.T) {
 	if got := readFile(t, filepath.Join(m.ssh, "config")); got != wantConfig {
 		t.Errorf("ssh config =\n%s\nwant\n%s", got, wantConfig)
 	}
+	secondRunChangesNothing(t, m, a, "setup", "ssh", "--profile", "work")
+}
+
+// secondRunChangesNothing runs args again, without answers, and checks
+// that it runs only read-only commands, asks nothing, and changes nothing.
+func secondRunChangesNothing(t *testing.T, m *sshMachine, a *app.App, args ...string) {
+	t.Helper()
+	before := snapshot(t, m.sys.Home())
+	ran := len(m.sys.Commands())
+
+	code, out, errOut := runAppIn(t, a, "", args...)
+
+	if code != 0 {
+		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	for _, c := range m.sys.Commands()[ran:] {
+		if !readOnly(readOnlySSH, c.String()) {
+			t.Errorf("second run ran %q", c)
+		}
+	}
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("second run changed the home:\nbefore %v\nafter  %v", before, after)
+	}
+	if strings.Contains(out, "[y/N]") || strings.Contains(out, "Choose") || !strings.Contains(out, "No changes") {
+		t.Errorf("second run should neither ask nor change:\n%s", out)
+	}
 }
 
 // keyChoiceMachine has, besides personal's MoonLink key, a key pair
@@ -627,6 +653,7 @@ func TestSetupSSHLetsTheUserChooseAnExistingKey(t *testing.T) {
 	if cfg := readFile(t, filepath.Join(m.ssh, "config")); !strings.Contains(cfg, "Host github.com-work\n") || !strings.Contains(cfg, "IdentityFile ~/.ssh/id_old\n") {
 		t.Errorf("want Host github.com-work using ~/.ssh/id_old:\n%s", cfg)
 	}
+	secondRunChangesNothing(t, m, a, "setup", "ssh", "--profile", "work")
 }
 
 func TestSetupSSHGeneratesAKeyWhenChosenOrUnattended(t *testing.T) {

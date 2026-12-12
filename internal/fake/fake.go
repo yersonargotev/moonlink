@@ -262,6 +262,7 @@ func (g *GitHub) FailSSHKeys(host, token string, use app.SSHKeyType, err error) 
 	g.sshKeysErr[sshKeysKey{app.Auth{Host: host, Token: token}, use}] = err
 }
 
+// sshKeysKey is an account and a key use, see FailSSHKeys.
 type sshKeysKey struct {
 	auth app.Auth
 	use  app.SSHKeyType

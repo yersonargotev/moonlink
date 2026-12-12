@@ -97,6 +97,7 @@ type keyPair struct {
 	pub  string // "<type> <base64>"
 }
 
+// result is the SSHResult using k behind alias.
 func (k keyPair) result(alias string, found SSHFound, identitiesOnly bool) SSHResult {
 	return SSHResult{Alias: alias, KeyPath: k.path, PublicKeyPath: k.path + ".pub", PublicKey: k.pub, Found: found, IdentitiesOnly: identitiesOnly}
 }
