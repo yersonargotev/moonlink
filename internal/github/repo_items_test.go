@@ -27,7 +27,7 @@ func TestRepoItemsReadsOpenIssuesThenPullRequestsWithTheirTotals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := app.RepoItems{Issues: 1234, PullRequests: 7, Items: []app.Item{
+	want := app.RepoItems{OpenCounts: app.OpenCounts{Issues: 1234, PullRequests: 7}, Items: []app.Item{
 		{ContentID: "I_40", Kind: app.KindIssue, Repo: "acme/api", Number: 40, Title: "Retry webhooks",
 			URL: "https://github.com/acme/api/issues/40", State: app.StateOpen, Author: "carol", Assignees: []string{"alice"}, Comments: 2,
 			PullRequests: []app.PullRef{{Repo: "acme/api", Number: 42, URL: "https://github.com/acme/api/pull/42"}}},

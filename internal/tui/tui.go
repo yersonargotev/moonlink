@@ -697,8 +697,9 @@ func (m Model) statusLine() string {
 
 // title is the list heading: the tab and the current project, or the
 // current pinned repository followed, on an item tab whose kind has more
-// open items than its board holds, by how many it shows of how many
-// ("100 of 1.2k").
+// open items than its board holds, by how many GitHub returned of how
+// many are open ("100 of 1.2k"); an issue created since is listed but not
+// counted.
 func (m Model) title() string {
 	title := tabs[m.tab].title
 	switch {
@@ -706,8 +707,9 @@ func (m Model) title() string {
 		title += " · My work"
 	case m.currentRepo != "":
 		title += " · " + m.text(m.currentRepo)
-		if kind := tabs[m.tab].kind; m.board != nil && m.board.Repo != nil && kind != "" {
-			if total, held := m.board.Repo.Total(kind), len(m.board.Select(board.Query{Kind: kind, All: true})); total > held {
+		if b, ok := m.replay.Base().RepoBoard(m.currentRepo); ok && tabs[m.tab].kind != "" {
+			kind := tabs[m.tab].kind
+			if total, held := b.Repo.Total(kind), len(b.Select(board.Query{Kind: kind, All: true})); total > held {
 				title += fmt.Sprintf(" · %d of %s", held, count(total))
 			}
 		}

@@ -122,7 +122,7 @@ func (c *Client) RepoItems(ctx context.Context, auth app.Auth, repo string, limi
 		return app.RepoItems{}, err
 	}
 	r := resp.Repository
-	out := app.RepoItems{Issues: r.Issues.TotalCount, PullRequests: r.PullRequests.TotalCount}
+	out := app.RepoItems{OpenCounts: app.OpenCounts{Issues: r.Issues.TotalCount, PullRequests: r.PullRequests.TotalCount}}
 	for _, p := range []page{r.Issues, r.PullRequests} {
 		for i := range p.Nodes {
 			if it, ok := toItem(&p.Nodes[i]); ok {
