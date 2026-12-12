@@ -1,15 +1,15 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Link repositories · acme/12 Roadmap                                  ┃
-│ acme                     │┃ / filter repositories                                                ┃
-│ › ▾ Roadmap #12          │┃                                                                      ┃
-│   ├── api              4 │┃ › acme/web (linked)                                                  ┃
-│   └── web              5 │┃   acme/api                                                           ┃
-│     Platform with a tit… │┃   acme/docs                                                          ┃
+│   My work                │┃ Link repositories · acme/12 Roadmap                                  ┃
+│                          │┃ / filter repositories                                                ┃
+│ Projects                 │┃                                                                      ┃
+│ acme                     │┃ › acme/web (linked)                                                  ┃
+│ › ▾ Roadmap #12          │┃   acme/api                                                           ┃
+│   ├── api              4 │┃   acme/docs                                                          ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃ type to filter · ↑/↓ move · enter link/unlink · esc close            ┃
 │ alice                    │┃                                                                      ┃
-│     Reading list #4      │┃ type to filter · ↑/↓ move · enter link/unlink · esc close            ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┃                                                                      ┃
 │                          │┃                                                                      ┃

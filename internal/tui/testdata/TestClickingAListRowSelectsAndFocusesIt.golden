@@ -1,15 +1,15 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ Issues · acme/12 Roadmap                                  [mine 2/4] ┃
-│ acme                     │┃   #18  Fix login                               acme/web  In Progress ┃
-│ › ▾ Roadmap #12          │┃ › #2   Login audit log                         acme/api  Done        ┃
+│   My work                │┃ Issues · acme/12 Roadmap                                  [mine 2/4] ┃
+│                          │┃   #18  Fix login                               acme/web  In Progress ┃
+│ Projects                 │┃ › #2   Login audit log                         acme/api  Done        ┃
+│ acme                     │┃                                                                      ┃
+│ › ▾ Roadmap #12          │┃                                                                      ┃
 │   ├── api              4 │┃                                                                      ┃
 │   └── web              5 │┃                                                                      ┃
 │     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 │                          │╭──────────────────────────────────────────────────────────────────────╮
 │                          ││ Login audit log                                                      │

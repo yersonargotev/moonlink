@@ -184,6 +184,21 @@ func TestTodayGroupsMyItemsAcrossPinnedProjectsByDefaultStatusNames(t *testing.T
 	}
 }
 
+// With no project pinned, today still prints its three groups, empty, and
+// exits 0.
+func TestTodayWithoutPinnedProjectsPrintsEmptyGroups(t *testing.T) {
+	sys, gh := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", twoProfilesConfig)
+	code, out, errOut := runApp(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)), "today")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	want := "In progress (0)\n\nUp next (0)\n\nDone since Friday (0)\n"
+	if out != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
+	}
+}
+
 func TestTodayStatusMappingOverridesArePerProject(t *testing.T) {
 	got := runToday(t, todayApp(t, `status_mapping:
   alice-labs/1:

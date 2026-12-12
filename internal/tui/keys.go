@@ -1,6 +1,10 @@
 package tui
 
-import "charm.land/bubbles/v2/key"
+import (
+	"slices"
+
+	"charm.land/bubbles/v2/key"
+)
 
 // keyMap is the single definition of MoonLink's TUI key bindings. The full
 // help (`?`) renders FullHelp; the footer shows footerKeys, the subset that
@@ -91,12 +95,17 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		}, nil
 	case m.focus == focusSidebar:
 		keys = []key.Binding{hint(k.Select, "select project")}
-		copyLink := hint(k.Copy, "copy project link")
-		if m.cursor.repo != "" {
-			keys[0], copyLink = hint(k.Select, "narrow to repo"), hint(k.Copy, "copy repo link")
+		more := []key.Binding{hint(k.Copy, "copy project link"), k.Link, k.New}
+		switch m.cursorNode().kind {
+		case nodeProjectRepo:
+			keys[0], more[0] = hint(k.Select, "narrow to repo"), hint(k.Copy, "copy repo link")
+		case nodeRepo:
+			keys[0], more = hint(k.Select, "select repo"), []key.Binding{hint(k.Copy, "copy repo link"), k.New}
+		case nodeMyWork:
+			keys[0], more = hint(k.Select, "select my work"), nil
 		}
 		keys = append(keys, m.sideKeys()...)
-		return append(keys, copyLink, k.Link, k.New), tail
+		return append(keys, more...), tail
 	}
 	keys = m.sideKeys()
 	if m.focus == focusDetail {
@@ -114,17 +123,35 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 		if m.filter.Value() != "" {
 			keys = append(keys, k.Clear)
 		}
-		keys = append(keys, k.Scope)
+		if m.scoped() {
+			keys = append(keys, k.Scope)
+		}
 	}
 	return keys, tail
 }
 
-// fullHelp is the full help (`?`) for where the focus is.
+// fullHelp is the full help (`?`) for where the focus is. With My work
+// current it leaves out n and L, which need a project, and, on its item
+// tabs, m: My work is always mine.
 func (m Model) fullHelp() [][]key.Binding {
 	if m.conv.open {
 		return m.keys.conversationHelp()
 	}
-	return m.keys.FullHelp()
+	help := m.keys.FullHelp()
+	if !m.myWork {
+		return help
+	}
+	k := m.keys
+	drop := []key.Binding{k.New, k.Link}
+	if !m.scoped() {
+		drop = append(drop, k.Scope)
+	}
+	for i, col := range help {
+		help[i] = slices.DeleteFunc(col, func(b key.Binding) bool {
+			return slices.ContainsFunc(drop, func(d key.Binding) bool { return d.Help().Key == b.Help().Key })
+		})
+	}
+	return help
 }
 
 // FullHelp implements help.KeyMap. Each inner slice is one column.

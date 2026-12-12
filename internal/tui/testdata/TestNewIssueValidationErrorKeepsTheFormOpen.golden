@@ -1,15 +1,15 @@
  [ Issues ]  PRs    Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ New issue · acme/12                                                  ┃
-│ acme                     │┃                                                                      ┃
-│ › ▾ Roadmap #12          │┃ › Repo    ‹ acme/api ›                                               ┃
-│   ├── api              4 │┃   Title                                                              ┃
-│   └── web              5 │┃   Body                                                               ┃
-│     Platform with a tit… │┃                                                                      ┃
-│ alice                    │┃                                                                      ┃
-│     Reading list #4      │┃                                                                      ┃
-│                          │┃   Status  No status                                                  ┃
+│   My work                │┃ New issue · acme/12                                                  ┃
 │                          │┃                                                                      ┃
+│ Projects                 │┃ › Repo    ‹ acme/api ›                                               ┃
+│ acme                     │┃   Title                                                              ┃
+│ › ▾ Roadmap #12          │┃   Body                                                               ┃
+│   ├── api              4 │┃                                                                      ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃   Status  No status                                                  ┃
+│     Reading list #4      │┃                                                                      ┃
 │                          │┃ Error: title is empty                                                ┃
 │                          │┃ tab next field · ←/→ choose · ctrl+s create · esc cancel             ┃
 │                          │┃                                                                      ┃

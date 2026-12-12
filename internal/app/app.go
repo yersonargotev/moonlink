@@ -58,10 +58,24 @@ type GitHub interface {
 	// reads the related pull requests (Board.Related), which costs further
 	// requests; with WithoutRelated it leaves them empty.
 	Board(ctx context.Context, auth Auth, owner string, number int, related RelatedPulls) (Board, error)
+	// MyWork searches all of GitHub for auth's user's items under the
+	// mine scope: issues and pull requests assigned to them, pull requests
+	// they authored, and open pull requests with a review request for them
+	// by name. Items carry the fields a Board item does, without project
+	// fields (ID, Status). Search results may hold more than that (search
+	// does not tell a review request to a team apart from one to the user,
+	// for one); the caller keeps the items board.Mine selects. Closed items
+	// are the most recent MyWorkClosedCap of each kind.
+	MyWork(ctx context.Context, auth Auth, state StateFilter) (MyWork, error)
 	// Item fetches issue or pull request repo#number ("<owner>/<name>")
 	// with the same fields as a Board item, Kind telling which it is.
 	// Project fields (ID, Status) are left empty.
 	Item(ctx context.Context, auth Auth, repo string, number int) (Item, error)
+	// RepoItems fetches repository repo's ("<owner>/<name>") open issues
+	// and open pull requests, with the same fields as Item, each kind most
+	// recently updated first and cut at limit, and how many of each kind
+	// are open.
+	RepoItems(ctx context.Context, auth Auth, repo string, limit int) (RepoItems, error)
 	// AddSubIssue makes the issue with node ID subIssueID a sub-issue of
 	// the issue with node ID parentID (addSubIssue). It never replaces an
 	// existing parent: GitHub refuses a sub-issue that already has one.
@@ -273,6 +287,27 @@ func (a Association) Label() string {
 	return strings.ToLower(strings.ReplaceAll(string(a), "_", " "))
 }
 
+// StateFilter selects items by whether they are open, for the searches of
+// the GitHub port.
+type StateFilter string
+
+const (
+	OpenItems   StateFilter = "open"
+	ClosedItems StateFilter = "closed" // closed issues, and closed or merged pull requests
+	AllItems    StateFilter = "all"
+)
+
+// MyWorkClosedCap is how many of the most recently updated closed issues,
+// and of the closed or merged pull requests, GitHub.MyWork returns.
+const MyWorkClosedCap = 100
+
+// MyWork is the outcome of GitHub.MyWork: the items found, most recently
+// updated first, and whether the search found more than it returned (Cut).
+type MyWork struct {
+	Items []Item
+	Cut   bool
+}
+
 // NewIssue is the input of GitHub.CreateIssue.
 type NewIssue struct {
 	Repo      string // "<owner>/<name>"
@@ -355,6 +390,29 @@ func (k ItemKind) Command() string {
 		return "pr"
 	}
 	return "issue"
+}
+
+// RepoItems are a repository's open issues and pull requests as GitHub.RepoItems
+// reads them: Items holds at most its limit of each kind, out of the
+// OpenCounts.
+type RepoItems struct {
+	Items []Item // issues, then pull requests, each most recently updated first
+	OpenCounts
+}
+
+// OpenCounts are how many issues and pull requests are open in a
+// repository.
+type OpenCounts struct {
+	Issues       int
+	PullRequests int
+}
+
+// Total is how many items of kind k are open in the repository.
+func (c OpenCounts) Total(k ItemKind) int {
+	if k == KindPullRequest {
+		return c.PullRequests
+	}
+	return c.Issues
 }
 
 // ItemState is an item's lifecycle state on GitHub (not its project Status).
@@ -496,6 +554,7 @@ type PullRef struct {
 	Repo   string
 	Number int
 	URL    string
+	State  ItemState // "" in a cache written before it was recorded
 }
 
 // Key is the pull request's "<owner>/<repo>#<number>".

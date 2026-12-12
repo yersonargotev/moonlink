@@ -8,12 +8,20 @@ A terminal UI and CLI for working GitHub Projects (v2), issues, and pull request
 A GitHub account on one host, together with the organizations whose projects are reached through that account.
 _Avoid_: Account, identity, login (when meaning the whole binding)
 
+**Acting profile**:
+The profile an action on an item runs as: the profile whose organizations or user include the repository owner; for a repository no profile includes, the profile saved with its pin, else the profile whose My work found the item, else the profile the user names.
+_Avoid_: Active account (that is gh's active login, which MoonLink never acts as), current profile
+
 **Pinned project**:
 A project the user chose to show in the TUI sidebar.
 _Avoid_: Favorite, saved project, bookmark
 
+**Pinned repository**:
+A repository the user chose to show in the sidebar, with all of its issues and pull requests, whether or not they belong to a project.
+_Avoid_: Project repository (that is a repository reached through a pinned project), favorite repo, watched repo
+
 **Scope**:
-What lists and Today show: `mine` (issues assigned to the profile's user, pull requests they authored, and open pull requests with a review request for them) or `all` (the whole project). Scope says whose an item is, never whether it is open or closed.
+What lists and Today show: `mine` (issues assigned to the profile's user, pull requests they authored, and open pull requests with a review request for them) or `all` (the whole project or pinned repository); My work is always `mine`. Scope says whose an item is, never whether it is open or closed.
 _Avoid_: Filter, view, mode, pending
 
 **Review request**:
@@ -21,8 +29,12 @@ A standing request for a named user to review a pull request, draft or not. GitH
 _Avoid_: Reviewer (that is anyone who reviewed), pending review
 
 **Item**:
-An issue or pull request in a project.
+An issue or pull request MoonLink shows, whether or not it belongs to a project.
 _Avoid_: Card, ticket, task
+
+**My work**:
+For every profile, the items that are its user's under the `mine` scope anywhere on GitHub, not only in pinned projects.
+_Avoid_: Inbox, notifications (GitHub's notification inbox is a different thing), assigned work
 
 **Draft issue**:
 A project entry that has only a title and a body and belongs to no repository, so it has no item reference. It is not an item, and MoonLink does not show it.
@@ -70,7 +82,7 @@ _Avoid_: Timeline (GitHub's term, which also holds events), discussion (GitHub D
 
 **Entry**:
 One of a conversation's comments or reviews, after the description, in the order they were written.
-_Avoid_: Event (GitHub's timeline term), item (that is an issue or pull request in a project), post
+_Avoid_: Event (GitHub's timeline term), item (that is an issue or pull request), post
 
 **Message**:
 The authored text of a description, comment, review, or review thread comment: its author, when it was written, its Markdown body, and its reactions. GitHub can hide one.

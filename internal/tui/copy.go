@@ -9,6 +9,7 @@ import (
 
 	"github.com/yersonargotev/moonlink/internal/app"
 	"github.com/yersonargotev/moonlink/internal/board"
+	"github.com/yersonargotev/moonlink/internal/config"
 )
 
 // Copying (`y`): on a list tab, `y` opens the copy menu for the highlighted
@@ -45,9 +46,19 @@ func (m Model) openCopyMenu() Model {
 }
 
 // copyProject copies the URL of the project under the sidebar cursor, or
-// of the project repository under it (taken from one of its items' URLs).
+// of the project repository under it (taken from one of its items' URLs),
+// or of the pinned repository under it (on its profile's host).
 func (m Model) copyProject() (Model, tea.Cmd) {
-	if len(m.pins) == 0 {
+	n := m.cursorNode()
+	switch {
+	case n.kind == nodeRepo:
+		owner, name, _ := strings.Cut(n.repo, "/")
+		host := config.DefaultHost
+		if p, ok := m.cfg.ProfileForRepo(owner, name); ok {
+			host = p.Host
+		}
+		return m, m.copy("https://" + host + "/" + n.repo)
+	case n.kind == nodeMyWork || len(m.pins) == 0: // My work has no link of its own
 		return m, nil
 	}
 	ref := m.pins[m.cursor.pin].Ref()
@@ -56,7 +67,8 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 		m.showOutcome("Project " + ref + " is not loaded yet")
 		return m, nil
 	}
-	if repo := m.cursor.repo; repo != "" {
+	if m.cursor.kind == nodeProjectRepo {
+		repo := m.cursor.repo
 		for _, it := range b.Items {
 			if u := board.RepoURL(it); u != "" && sameRepo(it.Repo, repo) {
 				return m, m.copy(u)

@@ -1,15 +1,15 @@
    Issues  [ PRs ]  Today                                                                           
 ╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ Projects                 │┃ PRs · acme/12 Roadmap                                      [all 5/5] ┃
-│ acme                     │┃ › #21  Fix login redirect    acme/web  open                          ┃
-│ › ▾ Roadmap #12          │┃   #22  Dark mode toggle      acme/web  draft             In Progress ┃
-│   ├── api              4 │┃   #19  Cache search results  acme/api  merged  approved  Done        ┃
-│   └── web              5 │┃   #7   Bump deps             acme/api  closed                        ┃
-│     Platform with a tit… │┃   #23  Rewrite auth          acme/web  open    changes               ┃
+│   My work                │┃ PRs · acme/12 Roadmap                                      [all 5/5] ┃
+│                          │┃ › #21  Fix login redirect    acme/web  open                          ┃
+│ Projects                 │┃   #22  Dark mode toggle      acme/web  draft             In Progress ┃
+│ acme                     │┃   #19  Cache search results  acme/api  merged  approved  Done        ┃
+│ › ▾ Roadmap #12          │┃   #7   Bump deps             acme/api  closed                        ┃
+│   ├── api              4 │┃   #23  Rewrite auth          acme/web  open    changes               ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
 │ alice                    │┃                                                                      ┃
 │     Reading list #4      │┃                                                                      ┃
-│                          │┃                                                                      ┃
-│                          │┃                                                                      ┃
 │                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 │                          │╭──────────────────────────────────────────────────────────────────────╮
 │                          ││ Fix login redirect                                                   │

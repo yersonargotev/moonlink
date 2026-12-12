@@ -3,8 +3,9 @@
 //
 // Unknown keys are rejected so typos surface early.
 //
-// MoonLink writes the file only through AddPin and RemovePin, which edit the
-// YAML node tree via app.System.WriteFile so the user's comments survive.
+// MoonLink writes the file only through AddPin, RemovePin, AddRepo, and
+// RemoveRepo, which edit the YAML node tree via app.System.WriteFile so the
+// user's comments survive.
 // Follow the same edit pattern for any future config write.
 package config
 
@@ -30,6 +31,9 @@ const DefaultHost = "github.com"
 type Config struct {
 	Profiles []Profile `yaml:"profiles"`
 	Pinned   []Pin     `yaml:"pinned,omitempty"`
+	// PinnedRepos are the repositories shown in the sidebar's Repositories
+	// section with all of their issues and pull requests.
+	PinnedRepos []PinnedRepo `yaml:"pinned_repos,omitempty"`
 	// RefreshMinutes is how often the TUI refreshes automatically; zero
 	// means DefaultRefreshMinutes.
 	RefreshMinutes int `yaml:"refresh_minutes,omitempty"`
@@ -93,6 +97,17 @@ func (c Config) PinsByOwner() []Pin {
 	return pins
 }
 
+// ReposByOwner are the pinned repositories grouped by owner
+// (case-insensitive), keeping config order within an owner: the sidebar
+// order.
+func (c Config) ReposByOwner() []PinnedRepo {
+	repos := slices.Clone(c.PinnedRepos)
+	slices.SortStableFunc(repos, func(x, y PinnedRepo) int {
+		return strings.Compare(strings.ToLower(x.Owner), strings.ToLower(y.Owner))
+	})
+	return repos
+}
+
 // Pin is a pinned project, shown in the TUI sidebar. Title is recorded at
 // pin time so the sidebar renders without a network call.
 type Pin struct {
@@ -107,6 +122,54 @@ func (p Pin) Ref() string { return fmt.Sprintf("%s/%d", p.Owner, p.Number) }
 // Is reports whether p names owner/number (owner compared case-insensitively).
 func (p Pin) Is(owner string, number int) bool {
 	return p.Number == number && strings.EqualFold(p.Owner, owner)
+}
+
+// PinnedRepo is a pinned repository. Profile is set only when no profile's
+// owners include Owner: it names the profile that reads the repository.
+type PinnedRepo struct {
+	Owner   string `yaml:"owner"`
+	Name    string `yaml:"name"`
+	Profile string `yaml:"profile,omitempty"`
+}
+
+// Repo is the pinned repository's "<owner>/<name>".
+func (r PinnedRepo) Repo() string { return r.Owner + "/" + r.Name }
+
+// Is reports whether r names owner/name (compared case-insensitively).
+func (r PinnedRepo) Is(owner, name string) bool {
+	return strings.EqualFold(r.Owner, owner) && strings.EqualFold(r.Name, name)
+}
+
+// RepoProfile is the profile that reads and writes a repository of owner:
+// the profile whose owners include owner, else the profile named saved (a
+// pinned repository's Profile). It reports false when neither exists.
+func (c Config) RepoProfile(owner, saved string) (Profile, bool) {
+	if p, ok := c.ProfileFor(owner); ok {
+		return p, true
+	}
+	p, err := c.ProfileNamed(saved)
+	return p, err == nil
+}
+
+// ProfileForRepo is the profile that reads and writes repository
+// owner/name: RepoProfile with the profile saved with its pin, if it is
+// pinned.
+func (c Config) ProfileForRepo(owner, name string) (Profile, bool) {
+	saved := ""
+	if i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(owner, name) }); i >= 0 {
+		saved = c.PinnedRepos[i].Profile
+	}
+	return c.RepoProfile(owner, saved)
+}
+
+// ProfileNamed is the profile called name; its error says no profile has
+// that name.
+func (c Config) ProfileNamed(name string) (Profile, error) {
+	i := slices.IndexFunc(c.Profiles, func(p Profile) bool { return name != "" && p.Name == name })
+	if i < 0 {
+		return Profile{}, fmt.Errorf("no profile named %q", name)
+	}
+	return c.Profiles[i], nil
 }
 
 // Profile binds a host and a gh account to the organizations it owns.
@@ -255,6 +318,18 @@ func (c *Config) normalize() error {
 			return fmt.Errorf("pinned %d: owner and a positive number are required", i+1)
 		}
 	}
+	for i, r := range c.PinnedRepos {
+		switch _, covered := c.ProfileFor(r.Owner); {
+		case r.Owner == "" || r.Name == "":
+			return fmt.Errorf("pinned_repos %d: owner and name are required", i+1)
+		case r.Profile != "":
+			if _, err := c.ProfileNamed(r.Profile); err != nil {
+				return fmt.Errorf("pinned_repos %s: %w", r.Repo(), err)
+			}
+		case !covered:
+			return fmt.Errorf("pinned_repos %s: no profile includes %q; set its profile", r.Repo(), r.Owner)
+		}
+	}
 	for ref, m := range c.StatusMapping {
 		for name, g := range m {
 			if !slices.Contains(app.StatusGroups, g) {
@@ -280,7 +355,7 @@ func AddPin(sys app.System, pin Pin) (bool, error) {
 		if err := n.Encode(pin); err != nil {
 			return err
 		}
-		seq := pinnedNode(root)
+		seq := seqNode(root, "pinned")
 		seq.Style = 0 // block style, even if the user wrote `pinned: []`
 		seq.Content = append(seq.Content, &n)
 		return nil
@@ -299,7 +374,47 @@ func RemovePin(sys app.System, owner string, number int) (bool, error) {
 		return false, nil
 	}
 	return true, edit(sys, func(root *yaml.Node) error {
-		seq := pinnedNode(root)
+		seq := seqNode(root, "pinned")
+		seq.Content = slices.Delete(seq.Content, i, i+1)
+		return nil
+	})
+}
+
+// AddRepo appends repo to the config file's pinned repositories unless it is
+// already pinned. It reports the pinned entry and whether the file changed.
+func AddRepo(sys app.System, repo PinnedRepo) (PinnedRepo, bool, error) {
+	c, err := Load(sys)
+	if err != nil {
+		return PinnedRepo{}, false, err
+	}
+	if i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(repo.Owner, repo.Name) }); i >= 0 {
+		return c.PinnedRepos[i], false, nil
+	}
+	return repo, true, edit(sys, func(root *yaml.Node) error {
+		var n yaml.Node
+		if err := n.Encode(repo); err != nil {
+			return err
+		}
+		seq := seqNode(root, "pinned_repos")
+		seq.Style = 0 // block style, even if the user wrote `pinned_repos: []`
+		seq.Content = append(seq.Content, &n)
+		return nil
+	})
+}
+
+// RemoveRepo removes owner/name from the config file's pinned repositories.
+// It reports whether the file changed.
+func RemoveRepo(sys app.System, owner, name string) (bool, error) {
+	c, err := Load(sys)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(owner, name) })
+	if i < 0 {
+		return false, nil
+	}
+	return true, edit(sys, func(root *yaml.Node) error {
+		seq := seqNode(root, "pinned_repos")
 		seq.Content = slices.Delete(seq.Content, i, i+1)
 		return nil
 	})
@@ -332,19 +447,19 @@ func edit(sys app.System, change func(root *yaml.Node) error) error {
 	return sys.WriteFile(path, buf.Bytes(), 0o600)
 }
 
-// pinnedNode returns the `pinned` sequence of the top-level mapping,
-// adding an empty one if absent.
-func pinnedNode(root *yaml.Node) *yaml.Node {
+// seqNode returns the key sequence of the top-level mapping, adding an
+// empty one if absent.
+func seqNode(root *yaml.Node, key string) *yaml.Node {
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == "pinned" {
+		if root.Content[i].Value == key {
 			n := root.Content[i+1]
-			if n.Kind != yaml.SequenceNode { // `pinned:` with no value
+			if n.Kind != yaml.SequenceNode { // `key:` with no value
 				*n = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 			}
 			return n
 		}
 	}
 	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pinned"}, seq)
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, seq)
 	return seq
 }

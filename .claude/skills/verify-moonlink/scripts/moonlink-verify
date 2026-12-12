@@ -38,6 +38,7 @@ Usage: moonlink-verify <command> [args]
   packages apm <label> -- <apm args>
                                 run bare apm there, without MoonLink's tokens, as the control; same evidence files
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
+  config show <label>           print the run's config and copy it to evidence/<label>.yaml
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   config other <user> [<orgs>]  add a profile "other" for another gh login and its comma-separated
                                 organizations, for the moonlink gh recipes (reads only)
@@ -253,6 +254,7 @@ guard() {
   # and the pull request the user offered for mutations. Either command
   # group may name either one, so the wrong-kind refusals can be driven.
   if [[ "$mutation" == assign || "$mutation" == comment ]]; then
+    blank_comment "$@" && return 0
     [[ -n "${MOONLINK_VERIFY_ITEM:-}" && "${3:-}" == "$MOONLINK_VERIFY_ITEM" ]] ||
       [[ -n "${MOONLINK_VERIFY_PR:-}" && "${3:-}" == "$MOONLINK_VERIFY_PR" ]] ||
       die "refusing '$sub $verb' on ${3:-?}: only MOONLINK_VERIFY_ITEM (${MOONLINK_VERIFY_ITEM:-unset}) or MOONLINK_VERIFY_PR (${MOONLINK_VERIFY_PR:-unset})"
@@ -265,11 +267,48 @@ guard() {
       die "refusing 'issue parent ${3:-?} ${4:-?}': each side must be an issue titled \"verify $MOONLINK_VERIFY_RUN_ID …\", a pull request, or not exist"
     return 0
   fi
+  # create without --project files an issue in a repository only: it must be
+  # a repository of the sandbox project's owner, titled as this run's own.
+  if [[ "$mutation" == create && "$args" != *" --project "* && "$args" != *" --project="* ]]; then
+    create_repo_ok "$@" ||
+      die "refusing 'issue create' without --project: --repo must be a repository of ${V_PROJECT%%/*} and --title must start \"verify $MOONLINK_VERIFY_RUN_ID\""
+    return 0
+  fi
   local p1=" --project $V_PROJECT " p2=" --project=$V_PROJECT "
   if [[ "$args" != *"$p1"* && "$args" != *"$p2"* ]]; then
     die "refusing '$sub $verb' without --project $V_PROJECT, the sandbox"
   fi
   if [[ "$mutation" == status ]]; then snapshot_status "$3"; fi
+}
+
+# blank_comment succeeds for `<issue|pr> comment <ref> --body <blank>`
+# without --body-file: MoonLink refuses a blank comment after reading the
+# item and before any write (and GitHub refuses one too), so it may name
+# any item, to prove which profile reads it.
+blank_comment() {
+  [[ "${2:-}" == comment ]] || return 1
+  local a body="" has=0 prev=""
+  for a in "${@:4}"; do
+    case "$prev/$a" in
+      --body/*) body="$a"; has=1 ;;
+      */--body=*) body="${a#--body=}"; has=1 ;;
+      */--body-file* | --body-file/*) return 1 ;;
+    esac
+    prev="$a"
+  done
+  [[ "$has" == 1 && -z "${body//[[:space:]]/}" ]]
+}
+
+# create_repo_ok succeeds when `issue create` args name --repo <owner>/<name>
+# with the sandbox project's owner and a --title starting "verify <run id>".
+create_repo_ok() {
+  local a prev="" repo="" title=""
+  for a in "$@"; do
+    case "$prev" in --repo) repo="$a" ;; --title) title="$a" ;; esac
+    case "$a" in --repo=*) repo="${a#--repo=}" ;; --title=*) title="${a#--title=}" ;; esac
+    prev="$a"
+  done
+  [[ "$repo" == */* && "${repo%%/*}" == "${V_PROJECT%%/*}" && "$title" == "verify $MOONLINK_VERIFY_RUN_ID"* ]]
 }
 
 # guard_gh allows `moonlink gh` only for reads: it runs the real gh as a
@@ -547,6 +586,8 @@ cmd_tui() {
 # can name items outside the sandbox (MoonLink picks a profile by owner).
 # cmd_config map <Status> <group> writes a status_mapping for the sandbox
 # project (before pinned:, so noscope can still append pins); unmap drops it.
+# cmd_config show <label> copies the run's config, as the binary left it, to
+# evidence/<label>.yaml and prints it.
 # Only the disposable HOME is touched; the evidence copy is refreshed.
 cmd_config() {
   load_run
@@ -600,6 +641,13 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
+    show)
+      local label="${2:-}"
+      [[ "$label" =~ ^[A-Za-z0-9._-]+$ ]] || die "usage: config show <label>"
+      [[ -f "$V_CONFIG" ]] || die "no config at $V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/$label.yaml"
+      cat "$V_CONFIG"
+      ;;
     other)
       local user="${2:-}" orgs="${3:-}"
       [[ "$user" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ && "$orgs" =~ ^[A-Za-z0-9,-]*$ ]] || die "usage: config other <user> [<org>,<org>...]"
@@ -610,7 +658,7 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
-    *) die "usage: config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin" ;;
+    *) die "usage: config clear|show <label>|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin" ;;
   esac
 }
 

@@ -36,8 +36,8 @@ func TestClickingATabOpensIt(t *testing.T) {
 
 func TestClickingASidebarProjectSelectsAndFocusesIt(t *testing.T) {
 	tm := startPinned(t)
-	press(tm, "l")  // focus the list first, so the click must move it back
-	click(tm, 6, 9) // "Reading list #4", under Roadmap's two project repositories
+	press(tm, "l")   // focus the list first, so the click must move it back
+	click(tm, 6, 11) // "Reading list #4", under Roadmap's two project repositories
 	quitAndGolden(t, tm)
 }
 

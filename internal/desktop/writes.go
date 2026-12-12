@@ -108,7 +108,7 @@ func (s *Service) contentWrite(ctx context.Context, project, ref, what string,
 // project. Someone already assigned is left alone.
 func (s *Service) Assign(ctx context.Context, project, ref string) (string, error) {
 	return s.contentWrite(ctx, project, ref, "assign", func(cfg config.Config, it app.Item) (func(*app.Item), string, error) {
-		res, err := issue.Assign(ctx, s.app, cfg, it, "")
+		res, err := issue.Assign(ctx, s.app, cfg, it, "", "")
 		if err != nil {
 			return nil, "", err
 		}
@@ -124,7 +124,7 @@ func (s *Service) Assign(ctx context.Context, project, ref string) (string, erro
 // profile's user. A blank body is refused.
 func (s *Service) Comment(ctx context.Context, project, ref, body string) (string, error) {
 	return s.contentWrite(ctx, project, ref, "comment on", func(cfg config.Config, it app.Item) (func(*app.Item), string, error) {
-		updated, c, err := issue.Comment(ctx, s.app, cfg, it, body)
+		updated, c, err := issue.Comment(ctx, s.app, cfg, it, body, "")
 		if err != nil {
 			return nil, "", err
 		}

@@ -68,6 +68,19 @@ func TestCacheInAnOlderFormatIsIgnored(t *testing.T) {
 	}
 }
 
+// With no project pinned the refresh still runs at startup and writes the
+// cache, so sources that need no pin can load.
+func TestRefreshesWithoutPinnedProjects(t *testing.T) {
+	sys := pinnedSystem(t, "profiles:\n  - name: work\n    user: alice\n")
+	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys)))
+	waitText(t, tm, "Updated 09:00")
+	tm.Type("q")
+	tm.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
+	if _, err := sys.ReadFile(sys.CacheDir() + "/moonlink/snapshot.json"); err != nil {
+		t.Errorf("the refresh wrote no cache: %v", err)
+	}
+}
+
 // A failed refresh keeps the stale boards and says so in the status line
 // until a refresh succeeds.
 func TestRefreshFailureKeepsStaleDataUntilTheNextSuccess(t *testing.T) {

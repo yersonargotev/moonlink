@@ -3,9 +3,9 @@
 // Tests build it through the composition root with fakes and drive it with
 // teatest: tui.New(fake.NewApp(t)). See internal/tui/tui_test.go.
 //
-// Layout: a sidebar tree of pinned projects (from config) grouped by owner,
-// each expandable into its project repositories (sidebar.go), and the tab
-// list. l/→ and h/← move the focus between them (see below). The focused pane has a
+// Layout: a sidebar of My work, then a tree of pinned projects (from
+// config) grouped by owner, each expandable into its project repositories,
+// then the pinned repositories (sidebar.go), and the tab list. l/→ and h/← move the focus between them (see below). The focused pane has a
 // thick blue border. Below 100 columns the sidebar shows only while focused, and below
 // 60x16 the screen says the terminal is too small (see layout.go). In the
 // list, enter focuses the highlighted item's detail pane, where j/k and
@@ -13,10 +13,15 @@
 // the whole screen (conversation.go), and esc returns to the list. In
 // the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
 // the highlighted pin the current project (shown with a row background), or
-// narrows it to the highlighted project repository, and moves the focus to
-// the list. On start the first pin in sidebar order is the current project.
+// narrows it to the highlighted project repository, or makes the
+// highlighted pinned repository current, and moves the focus to the list.
+// On start the first pin in sidebar order is the current project or, with
+// none pinned, My work: its Issues and PRs tabs list the open My work items
+// of every profile, each with the profile it was read as, always in the
+// mine scope (no `m`), and offer no `n` or `L`.
 //
-// Boards come from a board.Snapshot of every pinned project: the cached one
+// Boards come from a board.Snapshot of every pinned project and pinned
+// repository, and every profile's My work: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
 // config.RefreshInterval via app.Clock). A request while a refresh runs is
 // coalesced into it. The status line shows "Refreshing" (with the spinner;
@@ -31,7 +36,10 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
 // the highlighted item through app.System, and `s` to change its project
-// Status through a picker (see status.go). The Issues tab nests sub-issues
+// Status through a picker (see status.go). A pinned repository's lists show
+// its open items (at most board.RepoLimit per kind; the heading says "100
+// of 1.2k" when cut); an item that is also in a pinned project shows as
+// that project's item, with its Status. The Issues tab nests sub-issues
 // under their parent issue, and l/h expand and collapse parents (tree.go).
 //
 // l/→ and h/← fold what is under the cursor and, with nothing to fold,
@@ -50,13 +58,16 @@
 //
 // `a` assigns the profile user to the highlighted item (on an item tab or
 // Today) and `c` writes a comment on it (assign_comment.go); both go
-// through internal/issue.
+// through internal/issue, as the profile that owns the item's repository,
+// else the profile the row is read as (for My work, the one whose search
+// found it).
 package tui
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -126,14 +137,17 @@ type Model struct {
 	settingStatus int  // Status changes in flight
 	relinking     int  // repository links and unlinks in flight
 
-	cfg      config.Config
-	pins     []config.Pin    // grouped by owner
-	cfgErr   error           // config present but unreadable or invalid
-	noCfg    bool            // no config file yet
-	cursor   node            // highlighted sidebar node (sidebar.go)
-	current  int             // index in pins of the current project, or -1
-	narrow   string          // project repository the current project is narrowed to, or ""
-	expanded map[string]bool // pin refs expanded in the sidebar tree
+	cfg         config.Config
+	pins        []config.Pin        // grouped by owner
+	cfgErr      error               // config present but unreadable or invalid
+	noCfg       bool                // no config file yet
+	cursor      node                // highlighted sidebar node (sidebar.go)
+	current     int                 // index in pins of the current project, or -1
+	narrow      string              // project repository the current project is narrowed to, or ""
+	repos       []config.PinnedRepo // pinned repositories, grouped by owner
+	currentRepo string              // the current pinned repository ("<owner>/<name>"), or "" (then current is -1)
+	myWork      bool                // My work is current (then current is -1 and currentRepo "")
+	expanded    map[string]bool     // pin refs expanded in the sidebar tree
 
 	collapsed map[string]bool // issues collapsed in the Issues tree, by foldKey (tree.go)
 
@@ -190,16 +204,22 @@ func New(a *app.App) Model {
 	default:
 		m.cfg = cfg
 		m.pins = cfg.PinsByOwner()
+		m.repos = cfg.ReposByOwner()
 		m.all = cfg.AllByDefault()
 	}
 	m.replay = board.NewReplay(board.LoadCache(a.System))
-	if len(m.pins) > 0 { // Init starts the refresh
+	if m.canRefresh() { // Init starts the refresh
 		m.refreshing = true
 		m.replay.StartRefresh()
 		m.spinning = true // Init schedules the tick: it cannot change the model to call spinIfBusy
-		m.current = 0     // the first pin in sidebar order, so work shows at once
+	}
+	switch {
+	case len(m.pins) > 0:
+		m.current = 0 // the first pin in sidebar order, so work shows at once
 		m.expanded[m.pins[0].Ref()] = true
 		m.syncBoard()
+	case m.canRefresh():
+		m.selectNode(myWorkNode()) // with nothing pinned, the user's own items
 	}
 	m.syncDetail()
 	return m
@@ -229,10 +249,14 @@ type openedMsg struct {
 	err error
 }
 
-// startRefresh starts a refresh unless one is running (or nothing is
-// pinned).
+// canRefresh reports whether there is a config to refresh from: a refresh
+// runs with or without pinned projects, but not without a valid config.
+func (m Model) canRefresh() bool { return !m.noCfg && m.cfgErr == nil }
+
+// startRefresh starts a refresh unless one is running (or there is no
+// config to refresh from).
 func (m *Model) startRefresh() tea.Cmd {
-	if m.refreshing || len(m.pins) == 0 {
+	if m.refreshing || !m.canRefresh() {
 		return nil
 	}
 	m.refreshing = true
@@ -241,11 +265,12 @@ func (m *Model) startRefresh() tea.Cmd {
 	return m.refresh()
 }
 
-// refresh loads every pinned board and caches the result.
+// refresh loads every pinned board (none when nothing is pinned) and
+// caches the result.
 func (m Model) refresh() tea.Cmd {
 	a, cfg, prev, gen := m.app, m.cfg, m.replay.Base(), m.replay.Generation()
 	return func() tea.Msg {
-		s, failed := board.Refresh(context.Background(), a, cfg, prev)
+		s, failed := board.Refresh(context.Background(), a, cfg, prev, board.Everything)
 		return refreshMsg{gen: gen, snap: s, failed: failed, saveErr: board.SaveCache(a.System, s)}
 	}
 }
@@ -259,14 +284,36 @@ func (m Model) tick() tea.Cmd {
 	}
 }
 
-// syncBoard points m.board at the current project's board in the snapshot.
+// syncBoard points m.board at the current project's or pinned
+// repository's board in the snapshot. My work has no board: its lists come
+// from every profile's My work (workRows); until one is in the snapshot it
+// is loading, or failed with its first profile's error.
 func (m *Model) syncBoard() {
 	m.board, m.loading, m.loadErr = nil, false, nil
-	if m.current < 0 {
+	var ref string
+	var b board.Board
+	var ok bool
+	switch {
+	case m.myWork:
+		if len(m.replay.Snapshot().MyWork) == 0 {
+			m.loading = m.refreshing
+			for _, p := range m.cfg.Profiles {
+				if err := m.failed[board.MyWorkKey(p)]; err != nil && m.loadErr == nil {
+					m.loadErr = err
+				}
+			}
+		}
+		return
+	case m.currentRepo != "":
+		ref = m.currentRepo
+		b, ok = m.replay.Snapshot().RepoBoard(ref)
+	case m.current >= 0:
+		ref = m.pins[m.current].Ref()
+		b, ok = m.replay.Snapshot().Board(ref)
+	default:
 		return
 	}
-	ref := m.pins[m.current].Ref()
-	if b, ok := m.replay.Snapshot().Board(ref); ok {
+	if ok {
 		m.board = &b
 		return
 	}
@@ -279,7 +326,7 @@ func (m *Model) applyRefresh(msg refreshMsg) {
 	m.failed = msg.failed
 	m.replay.Refreshed(msg.gen, msg.snap)
 	m.updated = m.app.Clock.Now()
-	errs := m.failures()
+	errs := m.failures(true)
 	m.refreshErr = nil
 	switch {
 	case len(errs) > 1:
@@ -433,7 +480,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveCursor(-1)
 	case inSidebar && key.Matches(msg, m.keys.Down):
 		m.moveCursor(1)
-	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.pins) > 0:
+	case inSidebar && key.Matches(msg, m.keys.Select) && len(m.nodes()) > 0:
 		m.selectNode(m.cursor)
 		m.focus = focusList
 	case m.focus == focusList && key.Matches(msg, m.keys.Select):
@@ -458,7 +505,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.sel[m.tab] = max(m.sel[m.tab]-1, 0)
 	case !inSidebar && key.Matches(msg, m.keys.Down):
 		m.sel[m.tab] = max(min(m.sel[m.tab]+1, len(m.rows())-1), 0)
-	case listTab && key.Matches(msg, m.keys.Scope):
+	case listTab && m.scoped() && key.Matches(msg, m.keys.Scope):
 		m.all = !m.all
 		m.sel[m.tab] = 0
 	case listTab && key.Matches(msg, m.keys.Filter):
@@ -466,7 +513,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.filter.Focus()
 	case key.Matches(msg, m.keys.Clear):
 		m.clearFilter()
-	case key.Matches(msg, m.keys.New):
+	case !m.myWork && key.Matches(msg, m.keys.New):
 		return m.openCreate()
 	case key.Matches(msg, m.keys.Link):
 		return m.openLinkPicker()
@@ -481,7 +528,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Status):
 		if r, ok := m.highlighted(); ok {
 			if !r.Item.InProject() {
-				m.showOutcome(r.Item.Key() + " is not in project " + r.Board.Ref() + ", so it has no Status")
+				m.showOutcome(r.Item.Key() + " is not in " + notInWhat(r.Board) + ", so it has no Status")
 				return m, nil
 			}
 			return m.openStatusPicker(r.Board, r.Item), nil
@@ -648,14 +695,55 @@ func (m Model) statusLine() string {
 	return left + strings.Repeat(" ", max(m.width-ansi.StringWidth(left)-ansi.StringWidth(state), 1)) + state
 }
 
-// title is the list heading: the tab and the current project.
+// title is the list heading: the tab and the current project, or the
+// current pinned repository followed, on an item tab whose kind has more
+// open items than its board holds, by how many GitHub returned of how
+// many are open ("100 of 1.2k"); an issue created since is listed but not
+// counted.
 func (m Model) title() string {
 	title := tabs[m.tab].title
-	if m.current >= 0 {
+	switch {
+	case m.myWork:
+		title += " · My work"
+	case m.currentRepo != "":
+		title += " · " + m.text(m.currentRepo)
+		if b, ok := m.replay.Base().RepoBoard(m.currentRepo); ok && tabs[m.tab].kind != "" {
+			kind := tabs[m.tab].kind
+			if total, held := b.Repo.Total(kind), len(b.Select(board.Query{Kind: kind, All: true})); total > held {
+				title += fmt.Sprintf(" · %d of %s", held, count(total))
+			}
+		}
+	case m.current >= 0:
 		p := m.pins[m.current]
 		title += " · " + m.text(p.Ref()+" "+p.Title)
 	}
 	return title
+}
+
+// scoped reports whether the mine/all scope (`m`) applies to the current
+// tab: everywhere but My work's item tabs, which are always mine.
+func (m Model) scoped() bool { return !m.myWork || tabs[m.tab].kind == "" }
+
+// count is n for a heading: as is below 1000, else in thousands with one
+// decimal, rounded down ("1.2k", "12k" from 10,000 on).
+func count(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 10000:
+		return strings.TrimSuffix(fmt.Sprintf("%d.%d", n/1000, n%1000/100), ".0") + "k"
+	}
+	return fmt.Sprintf("%dk", n/1000)
+}
+
+// notInWhat names what a row of b whose item is not in a project is not
+// in: b's project, or on a pinned repository's board or My work any pinned
+// project.
+func notInWhat(b board.Board) string {
+	if b.Repo != nil || b.Ref() == "" {
+		return "a pinned project"
+	}
+	return "project " + b.Ref()
 }
 
 // narrowing is " › <repo>" while the lists are narrowed to a project
@@ -701,14 +789,28 @@ func (m Model) viewTabs() string {
 }
 
 // failures are the errors of the pinned projects that failed to load, in
-// pin order. Errors with the same text count once: every project of a
+// pin order, then of the My work searches that failed, in profile order,
+// then with repos those of the pinned repositories. Errors with the same
+// text count once: every project of a
 // profile whose token lacks a scope fails with the same
 // project.ProfileError.
-func (m Model) failures() []error {
+func (m Model) failures(repos bool) []error {
 	var errs []error
 	seen := map[string]bool{}
+	refs := make([]string, 0, len(m.cfg.Pinned)+len(m.cfg.Profiles)+len(m.cfg.PinnedRepos))
 	for _, p := range m.cfg.Pinned {
-		if err := m.failed[p.Ref()]; err != nil && !seen[err.Error()] {
+		refs = append(refs, p.Ref())
+	}
+	for _, p := range m.cfg.Profiles {
+		refs = append(refs, board.MyWorkKey(p))
+	}
+	if repos {
+		for _, r := range m.cfg.PinnedRepos {
+			refs = append(refs, r.Repo())
+		}
+	}
+	for _, ref := range refs {
+		if err := m.failed[ref]; err != nil && !seen[err.Error()] {
 			seen[err.Error()] = true
 			errs = append(errs, err)
 		}

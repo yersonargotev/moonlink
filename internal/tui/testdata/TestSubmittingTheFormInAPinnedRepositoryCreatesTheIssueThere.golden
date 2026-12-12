@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│   My work                │┃ Issues · acme/api                                         [mine 2/4] ┃
+│                          │┃   #40   Retry webhooks                                            2h ┃
+│ Projects                 │┃ › #100  Rotate keys                                                  ┃
+│ acme                     │┃                                                                      ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
+│   ├── api              4 │┃                                                                      ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ Repositories             │╭──────────────────────────────────────────────────────────────────────╮
+│ acme                     ││ Rotate keys                                                          │
+│ ›   api                  ││ acme/api#100 · open · not in project · 0 comments                    │
+│ bob                      ││ Project    —                                                         │
+│     tools                ││ Repo       acme/api                                                  │
+│                          ││ Assignees  alice                                                     │
+│                          ││ Branch     —                                                         │
+│                          ││ PRs        —                                                         │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Created acme/api#100 https://github.com/acme/api/issues/100                            Updated 09:00
+→ detail • ← sidebar • a assign me • c comment • o open • y copy • / filter • m m… • ? more • q quit

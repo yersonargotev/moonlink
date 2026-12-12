@@ -4,8 +4,9 @@
 // (`moonlink issue list`) and the TUI's item tabs both go through it, so they
 // always show the same items in the same order.
 //
-// A Snapshot (snapshot.go) holds the boards of every pinned project. Refresh
-// rebuilds it, keeping stale boards for projects that fail, and
+// A Snapshot (snapshot.go) holds the boards of every pinned project and the
+// My work of every profile (mywork.go). Refresh rebuilds it, keeping stale
+// data for projects and searches that fail, and
 // LoadCache/SaveCache keep it in <user cache dir>/moonlink/snapshot.json
 // through app.System. A Replay (replay.go) shows a user's local edits over
 // it until a refresh supersedes them, for every interface that edits.
@@ -23,15 +24,39 @@ import (
 	"github.com/yersonargotev/moonlink/internal/project"
 )
 
-// Board is a project's board together with the profile it was read as.
-// Profile.User is "me" for the mine scope.
+// Board is a project's board, or a pinned repository's, together with
+// the profile it was read as. Profile.User is "me" for the mine scope.
 type Board struct {
 	app.Board
 	Profile config.Profile
+	// Repo is set on a pinned repository's board, which has no Project:
+	// its items are the repository's (see LoadRepo).
+	Repo *Repo
 }
 
-// Ref is the project's "<owner>/<number>".
-func (b Board) Ref() string { return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number) }
+// Repo is a pinned repository whose board holds at most RepoLimit open
+// issues and as many open pull requests, the most recently updated, out of
+// its OpenCounts.
+type Repo struct {
+	Name string // "<owner>/<name>"
+	app.OpenCounts
+}
+
+// RepoLimit is how many open items of each kind a pinned repository's
+// board holds.
+const RepoLimit = 100
+
+// Ref is the project's "<owner>/<number>", a pinned repository's
+// "<owner>/<name>", or "" for a board of neither (MyWork).
+func (b Board) Ref() string {
+	switch {
+	case b.Repo != nil:
+		return b.Repo.Name
+	case b.Project.Owner == "":
+		return ""
+	}
+	return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number)
+}
 
 // Load fetches project ref ("<owner>/<number>"), with its related pull
 // requests, as the profile whose owners include its owner, using that
@@ -84,6 +109,27 @@ func (l Loader) LoadReachable(ctx context.Context, cfg config.Config) (boards []
 		boards = append(boards, b)
 	}
 	return boards, errs
+}
+
+// LoadRepo fetches pinned repository r's open items as the profile that
+// reads it (config.Config.RepoProfile).
+func (l Loader) LoadRepo(ctx context.Context, cfg config.Config, r config.PinnedRepo) (Board, error) {
+	prof, ok := cfg.RepoProfile(r.Owner, r.Profile)
+	if !ok {
+		return Board{}, fmt.Errorf("no profile reads %s; pin it with --profile <name>", r.Repo())
+	}
+	auth, err := l.auths.Auth(ctx, prof)
+	if err == nil {
+		var items app.RepoItems
+		if items, err = l.app.GitHub.RepoItems(ctx, auth, r.Repo(), RepoLimit); err == nil {
+			return Board{
+				Board:   app.Board{Items: items.Items},
+				Profile: prof,
+				Repo:    &Repo{Name: r.Repo(), OpenCounts: items.OpenCounts},
+			}, nil
+		}
+	}
+	return Board{}, fmt.Errorf("load %s (profile %s): %w", r.Repo(), prof.Name, err)
 }
 
 func (l Loader) loadAs(ctx context.Context, prof config.Profile, owner string, number int) (Board, error) {

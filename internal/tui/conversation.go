@@ -180,9 +180,9 @@ func (m Model) startConversationLoad() (Model, tea.Cmd) {
 	m.convGen++
 	it := m.conv.row.Item
 	m.showInFlight("Loading the conversation of " + it.Key())
-	a, cfg, gen := m.app, m.cfg, m.convGen
+	a, cfg, gen, fallbackProfile := m.app, m.cfg, m.convGen, m.conv.row.Board.Profile.Name
 	return m, func() tea.Msg {
-		c, err := issue.Conversation(context.Background(), a, cfg, it.Repo, it.Number)
+		c, err := issue.Conversation(context.Background(), a, cfg, it.Repo, it.Number, fallbackProfile)
 		return conversationMsg{gen: gen, conv: c, err: err}
 	}
 }

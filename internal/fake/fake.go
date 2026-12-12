@@ -123,7 +123,14 @@ type GitHub struct {
 	repos        map[orgKey][]string      // see SetRepositories
 	convs        map[convKey]app.Conversation
 	standalone   map[app.Auth][]app.Item // see SetIssue
+	myWork       map[app.Auth]app.MyWork // see SetMyWork
+	myWorkErrs   map[app.Auth]error      // see FailMyWork
+	myWorkCalls  []app.StateFilter       // see MyWorkCalls
+	myWorkHold   chan struct{}           // while non-nil, MyWork waits for it to close
+	repoItems    map[repoKey][]app.Item  // see SetRepoItems
 }
+
+type repoKey struct{ host, token, repo string }
 
 type createdIssue struct {
 	item app.Item
@@ -290,6 +297,9 @@ func NewGitHub() *GitHub {
 		repos:      map[orgKey][]string{},
 		convs:      map[convKey]app.Conversation{},
 		standalone: map[app.Auth][]app.Item{},
+		myWork:     map[app.Auth]app.MyWork{},
+		myWorkErrs: map[app.Auth]error{},
+		repoItems:  map[repoKey][]app.Item{},
 	}
 }
 
@@ -409,8 +419,8 @@ func (g *GitHub) Item(_ context.Context, auth app.Auth, repo string, number int)
 	return app.Item{}, fmt.Errorf("fake: %s#%d not found on %s for this token", repo, number, auth.Host)
 }
 
-// visible is every item, related pull request, and standalone issue auth
-// can read.
+// visible is every item, related pull request, standalone issue, and My
+// work item auth can read.
 func (g *GitHub) visible(auth app.Auth) []app.Item {
 	var items []app.Item
 	for k, b := range g.boards {
@@ -418,7 +428,79 @@ func (g *GitHub) visible(auth app.Auth) []app.Item {
 			items = append(append(items, b.Items...), b.Related...)
 		}
 	}
-	return append(items, g.standalone[auth]...)
+	return append(append(items, g.standalone[auth]...), g.myWork[auth].Items...)
+}
+
+// SetMyWork scripts what a My work search by token on host finds, in the
+// order given (search's most recently updated first). Like GitHub search it
+// may find more than the mine scope selects, such as a pull request whose
+// review was requested from a team. Unscripted searches find nothing.
+func (g *GitHub) SetMyWork(host, token string, items ...app.Item) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	auth := app.Auth{Host: host, Token: token}
+	w := g.myWork[auth]
+	w.Items = slices.Clone(items)
+	g.myWork[auth] = w
+}
+
+// CutMyWork marks the My work search by token on host as cut: it found more
+// items than it returned.
+func (g *GitHub) CutMyWork(host, token string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	auth := app.Auth{Host: host, Token: token}
+	w := g.myWork[auth]
+	w.Cut = true
+	g.myWork[auth] = w
+}
+
+// FailMyWork makes the My work search by token on host return err.
+func (g *GitHub) FailMyWork(host, token string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.myWorkErrs[app.Auth{Host: host, Token: token}] = err
+}
+
+// HoldMyWork makes MyWork calls wait until release is called, simulating
+// a slow search. Calling release more than once is harmless.
+func (g *GitHub) HoldMyWork() (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := make(chan struct{})
+	g.myWorkHold = h
+	return sync.OnceFunc(func() { close(h) })
+}
+
+// MyWork serves the scripted My work of auth in state.
+func (g *GitHub) MyWork(_ context.Context, auth app.Auth, state app.StateFilter) (app.MyWork, error) {
+	g.mu.Lock()
+	hold := g.myWorkHold
+	g.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.myWorkCalls = append(g.myWorkCalls, state)
+	if err := g.myWorkErrs[auth]; err != nil {
+		return app.MyWork{}, err
+	}
+	w := g.myWork[auth]
+	out := app.MyWork{Cut: w.Cut}
+	for _, it := range w.Items {
+		if state == app.AllItems || (state == app.OpenItems) == (it.State == app.StateOpen) {
+			out.Items = append(out.Items, it)
+		}
+	}
+	return out, nil
+}
+
+// MyWorkCalls are the states of every My work search so far, in order.
+func (g *GitHub) MyWorkCalls() []app.StateFilter {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.myWorkCalls)
 }
 
 // SetIssue scripts an issue token can read on host that is an item of no
@@ -497,6 +579,13 @@ func (g *GitHub) updateEverywhere(f func(*app.Item)) {
 		}
 		g.standalone[auth] = items
 	}
+	for auth, w := range g.myWork {
+		w.Items = slices.Clone(w.Items)
+		for i := range w.Items {
+			f(&w.Items[i])
+		}
+		g.myWork[auth] = w
+	}
 }
 
 // AddAssignee adds login to the assignees of content contentID in every
@@ -547,10 +636,30 @@ func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body st
 }
 
 // updateContent applies f to every item and related pull request with
-// contentID in the boards scripted for auth and reports whether there was
-// one.
+// contentID in the boards, the My work, and the issues (SetIssue) scripted
+// for auth and reports whether there was one.
 func (g *GitHub) updateContent(auth app.Auth, contentID string, f func(*app.Item)) bool {
 	found := false
+	if items, ok := g.standalone[auth]; ok {
+		items = slices.Clone(items)
+		for i := range items {
+			if items[i].ContentID == contentID {
+				f(&items[i])
+				found = true
+			}
+		}
+		g.standalone[auth] = items
+	}
+	if w, ok := g.myWork[auth]; ok {
+		w.Items = slices.Clone(w.Items)
+		for i := range w.Items {
+			if w.Items[i].ContentID == contentID {
+				f(&w.Items[i])
+				found = true
+			}
+		}
+		g.myWork[auth] = w
+	}
 	for k, b := range g.boards {
 		if k.host != auth.Host || k.token != auth.Token {
 			continue
@@ -617,8 +726,9 @@ func (g *GitHub) awaitHolds(call string) {
 }
 
 // CreateIssue numbers issues per repository from 100 and records them so
-// AddToProject can add them to a scripted board.
-func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app.Item, error) {
+// AddToProject can add them to a scripted board. Mutations lists it as
+// "<token> CreateIssue <repo>".
+func (g *GitHub) CreateIssue(_ context.Context, auth app.Auth, n app.NewIssue) (app.Item, error) {
 	g.awaitHolds("CreateIssue " + n.Repo)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -636,6 +746,7 @@ func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app
 		Assignees: slices.Clone(n.Assignees),
 	}
 	g.issues[it.ContentID] = createdIssue{item: it, body: n.Body}
+	g.mutations = append(g.mutations, fmt.Sprintf("%s CreateIssue %s", auth.Token, n.Repo))
 	return it, nil
 }
 
@@ -673,6 +784,42 @@ func (g *GitHub) AddToProject(_ context.Context, auth app.Auth, projectID, conte
 	b.Items = append(slices.Clone(b.Items), it)
 	g.boards[k] = b
 	return it.ID, nil
+}
+
+// SetRepoItems scripts the issues and pull requests of repository repo
+// ("<owner>/<name>", any case) as seen by token on host, in any state and
+// order: RepoItems keeps the open ones, sorts and cuts them, and counts
+// them. RepoItems for unscripted combinations fails as not found.
+func (g *GitHub) SetRepoItems(host, token, repo string, items ...app.Item) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.repoItems[repoKey{host, token, strings.ToLower(repo)}] = slices.Clone(items)
+}
+
+func (g *GitHub) RepoItems(_ context.Context, auth app.Auth, repo string, limit int) (app.RepoItems, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	items, ok := g.repoItems[repoKey{auth.Host, auth.Token, strings.ToLower(repo)}]
+	if !ok {
+		return app.RepoItems{}, fmt.Errorf("fake: no repository %s on %s visible to this token", repo, auth.Host)
+	}
+	var r app.RepoItems
+	for _, kind := range []app.ItemKind{app.KindIssue, app.KindPullRequest} {
+		var open []app.Item
+		for _, it := range items {
+			if it.Kind == kind && it.State == app.StateOpen {
+				open = append(open, it)
+			}
+		}
+		slices.SortStableFunc(open, func(x, y app.Item) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
+		if kind == app.KindIssue {
+			r.Issues = len(open)
+		} else {
+			r.PullRequests = len(open)
+		}
+		r.Items = append(r.Items, open[:min(len(open), limit)]...)
+	}
+	return r, nil
 }
 
 // SetRepositories scripts the repositories owner has, as seen by token on

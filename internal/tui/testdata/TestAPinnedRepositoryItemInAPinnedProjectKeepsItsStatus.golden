@@ -1,0 +1,24 @@
+ [ Issues ]  PRs    Today                                                                           
+╭──────────────────────────╮┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│   My work                │┃ Issues · acme/api                                          [all 3/3] ┃
+│                          │┃   #40  Retry webhooks                                             2h ┃
+│ Projects                 │┃   #41  Document the API                                           1d ┃
+│ acme                     │┃ › #5   Rate limit search                                   Todo      ┃
+│   ▾ Roadmap #12          │┃                                                                      ┃
+│   ├── api              4 │┃                                                                      ┃
+│   └── web              5 │┃                                                                      ┃
+│     Platform with a tit… │┃                                                                      ┃
+│ alice                    │┃                                                                      ┃
+│     Reading list #4      │┃                                                                      ┃
+│                          │┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│ Repositories             │╭──────────────────────────────────────────────────────────────────────╮
+│ acme                     ││ Rate limit search                                                    │
+│ ›   api                  ││ acme/api#5 · open · Todo · 0 comments                                │
+│ bob                      ││ Project    acme/12 Roadmap                                           │
+│     tools                ││ Repo       acme/api                                                  │
+│                          ││ Assignees  bob                                                       │
+│                          ││ Branch     —                                                         │
+│                          ││ PRs        —                                                         │
+╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+Updated 09:00                                                                                       
+→ detail • ← sidebar • s status • a assign me • c comment • o open • y copy • / f… • ? more • q quit

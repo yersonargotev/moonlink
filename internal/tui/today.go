@@ -16,11 +16,12 @@ import (
 // included, so a status change regroups at once) for q, as of the injected
 // clock. q's narrowing applies to the current project's board only.
 func (m Model) summary(q board.Query) today.Summary {
-	return today.Build(m.cfg, m.replay.Snapshot().Boards, m.app.Clock.Now(), func(b board.Board) board.Query {
+	return today.Build(m.cfg, m.replay.Snapshot(), m.app.Clock.Now(), func(b board.Board) board.Query {
+		bq := q
 		if m.current < 0 || !strings.EqualFold(b.Ref(), m.pins[m.current].Ref()) {
-			q.Repo = ""
+			bq.Repo = ""
 		}
-		return q
+		return bq
 	})
 }
 
@@ -39,7 +40,7 @@ func (m Model) todayContent(inner int) listContent {
 	if m.refreshing && len(m.replay.Snapshot().Boards) < len(m.pins) {
 		lines = append(lines, m.glyph()+muted.Render("Loading"))
 	}
-	for _, err := range m.failures() {
+	for _, err := range m.failures(false) { // pinned repositories are not part of Today
 		lines = append(lines, ansi.Truncate("Error: "+m.text(err.Error()), inner, "…"))
 	}
 	if notice := s.Notice(); notice != "" {

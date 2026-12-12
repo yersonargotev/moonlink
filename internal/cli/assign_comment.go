@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/yersonargotev/moonlink/internal/app"
+	"github.com/yersonargotev/moonlink/internal/board"
 	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/issue"
 )
@@ -34,6 +36,9 @@ type postedComment struct {
 	URL       string    `json:"url"`
 }
 
+// profileFlagHelp describes --profile of assign and comment.
+const profileFlagHelp = "profile to act as when no profile's owners include the repository owner (default: the profile whose My work has the item)"
+
 // checkKind fails when the item key is of kind got and the command <want>
 // <verb> takes the other kind, naming the command that takes it.
 func checkKind(key string, got, want app.ItemKind, verb string) error {
@@ -43,20 +48,64 @@ func checkKind(key string, got, want app.ItemKind, verb string) error {
 	return fmt.Errorf("%s is %s, not %s: use `moonlink %s %s`", key, got.Noun(), want.Noun(), got.Command(), verb)
 }
 
-// getItem fetches ref as the profile that owns its repository and fails
-// unless it is of kind, naming `<other kind> <verb>`.
-func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kind app.ItemKind, verb string) (app.Item, error) {
-	it, err := issue.Get(ctx, a, cfg, ref)
+// getItem fetches ref as the profile that acts on it (actingProfile) and
+// fails unless it is of kind, naming `<other kind> <verb>`.
+// fallbackProfile is the profile to pass on to the write ("" when a
+// profile owns the repository).
+func getItem(ctx context.Context, a *app.App, cfg config.Config, ref string, kind app.ItemKind, verb, profile string) (it app.Item, fallbackProfile string, err error) {
+	fallbackProfile, err = actingProfile(ctx, a, cfg, ref, profile)
 	if err != nil {
-		return app.Item{}, err
+		return app.Item{}, "", err
 	}
-	return it, checkKind(it.Key(), it.Kind, kind, verb)
+	it, err = issue.Get(ctx, a, cfg, ref, fallbackProfile)
+	if err != nil {
+		return app.Item{}, "", err
+	}
+	return it, fallbackProfile, checkKind(it.Key(), it.Kind, kind, verb)
+}
+
+// actingProfile names the profile to act on item ref as when no profile's
+// owners include its repository's owner: --profile (profile), else the
+// pinned repository's saved profile, else the profile whose My work has it
+// (board.FoundBy). It is "" when a profile owns the repository, which then
+// acts, and refuses a --profile naming another. Never the active gh account.
+func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, profile string) (string, error) {
+	repo, _, err := app.ParseItemRef(ref)
+	if err != nil {
+		return "", nil // issue.Get reports it
+	}
+	if profile != "" {
+		if _, err := cfg.ProfileNamed(profile); err != nil {
+			return "", err
+		}
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	if owning, ok := cfg.ProfileFor(owner); ok {
+		if profile != "" && profile != owning.Name {
+			return "", fmt.Errorf("%s is in profile %s, whose owners include %q; drop --profile", repo, owning.Name, owner)
+		}
+		return "", nil
+	}
+	if profile != "" {
+		return profile, nil
+	}
+	if saved, ok := cfg.ProfileForRepo(owner, name); ok { // no profile owns it, so the profile saved with its pin
+		return saved.Name, nil
+	}
+	prof, ok, err := board.FoundBy(ctx, a, cfg, ref)
+	switch {
+	case ok:
+		return prof.Name, nil
+	case err != nil:
+		return "", fmt.Errorf("%s: no profile includes %q, and looking for it in My work failed: %w", ref, owner, err)
+	}
+	return "", fmt.Errorf("%s: no profile includes %q and none has %s in My work; pass --profile <name> to choose the profile to act as", ref, owner, ref)
 }
 
 // newAssignCmd is `<kind> assign <owner>/<repo>#<n> [--user <login>]
-// [--json]`, shared by issues and pull requests.
+// [--profile <name>] [--json]`, shared by issues and pull requests.
 func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
-	var user string
+	var user, profile string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "assign <owner>/<repo>#<number>",
@@ -67,11 +116,11 @@ func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			it, err := getItem(cmd.Context(), a, cfg, args[0], kind, "assign")
+			it, fallbackProfile, err := getItem(cmd.Context(), a, cfg, args[0], kind, "assign", profile)
 			if err != nil {
 				return err
 			}
-			res, err := issue.Assign(cmd.Context(), a, cfg, it, user)
+			res, err := issue.Assign(cmd.Context(), a, cfg, it, user, fallbackProfile)
 			if err != nil {
 				return err
 			}
@@ -89,15 +138,16 @@ func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&user, "user", "", "login to assign (default: the profile user)")
+	cmd.Flags().StringVar(&profile, "profile", "", profileFlagHelp)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the assignment as JSON")
 	return cmd
 }
 
 // newCommentCmd is `<kind> comment <owner>/<repo>#<n> --body <text>` or
-// `--body-file <path>` (`-` reads standard input), with `--json`, shared
-// by issues and pull requests.
+// `--body-file <path>` (`-` reads standard input), with `--profile` and
+// `--json`, shared by issues and pull requests.
 func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
-	var body, bodyFile string
+	var body, bodyFile, profile string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "comment <owner>/<repo>#<number>",
@@ -124,11 +174,11 @@ func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			it, err := getItem(cmd.Context(), a, cfg, args[0], kind, "comment")
+			it, fallbackProfile, err := getItem(cmd.Context(), a, cfg, args[0], kind, "comment", profile)
 			if err != nil {
 				return err
 			}
-			_, c, err := issue.Comment(cmd.Context(), a, cfg, it, body)
+			_, c, err := issue.Comment(cmd.Context(), a, cfg, it, body, fallbackProfile)
 			if err != nil {
 				return err
 			}
@@ -143,6 +193,7 @@ func newCommentCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&body, "body", "", "comment text")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "read the comment from a file (- for standard input)")
+	cmd.Flags().StringVar(&profile, "profile", "", profileFlagHelp)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the posted comment as JSON")
 	cmd.MarkFlagsMutuallyExclusive("body", "body-file")
 	return cmd

@@ -20,10 +20,12 @@ import (
 // Status are choices moved with ←/→ (Repo starts at the narrowed project
 // repository, if any); Title and Body take text. tab and
 // shift+tab move between fields, ctrl+s submits through board.Create, esc
-// cancels.
+// cancels. In a pinned repository the form creates in that repository
+// only, through board.CreateInRepo, and has no Status field.
 type createForm struct {
-	ref        string   // project the form creates in
-	repos      []string // board.Repos
+	ref        string    // project or pinned repository the form creates in
+	repos      []string  // board.Repos, or the pinned repository
+	fields     formField // how many fields the form has: fieldCount, or fieldStatus without Status
 	repo       int
 	title      textinput.Model
 	body       textarea.Model
@@ -52,9 +54,13 @@ type createdMsg struct {
 }
 
 // newCreateForm is the form for b, proposing repo (the narrowed project
-// repository, or "") when it is one of b's repositories.
+// repository, or "") when it is one of b's repositories. On a pinned
+// repository's board it is the form for that repository, without Status.
 func newCreateForm(b *board.Board, repo string) *createForm {
-	f := &createForm{ref: b.Ref(), repos: b.Repos(), statuses: []string{""}}
+	f := &createForm{ref: b.Ref(), repos: b.Repos(), statuses: []string{""}, fields: fieldCount}
+	if b.Repo != nil {
+		f.repos, f.fields = []string{b.Repo.Name}, fieldStatus
+	}
 	f.repo = max(slices.IndexFunc(f.repos, func(r string) bool { return strings.EqualFold(r, repo) }), 0)
 	for _, o := range b.Status.Options {
 		f.statuses = append(f.statuses, o.Name)
@@ -110,10 +116,10 @@ func (m Model) updateCreate(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			Title: f.title.Value(), Body: f.body.Value(), Status: f.statuses[f.status], Repo: f.repoName(),
 		})
 	case "tab":
-		f.field = (f.field + 1) % fieldCount
+		f.field = (f.field + 1) % f.fields
 		return m, f.focus()
 	case "shift+tab":
-		f.field = (f.field + fieldCount - 1) % fieldCount
+		f.field = (f.field + f.fields - 1) % f.fields
 		return m, f.focus()
 	}
 	var cmd tea.Cmd
@@ -156,9 +162,15 @@ func (f *createForm) repoName() string {
 }
 
 func (m Model) create(n board.IssueDraft) tea.Cmd {
-	a, b := m.app, *m.board
+	a, cfg, b := m.app, m.cfg, *m.board
 	return func() tea.Msg {
-		it, err := board.Create(context.Background(), a, b, n)
+		var it app.Item
+		var err error
+		if b.Repo != nil {
+			it, _, err = board.CreateInRepo(context.Background(), a, cfg, n)
+		} else {
+			it, err = board.Create(context.Background(), a, b, n)
+		}
 		return createdMsg{ref: b.Ref(), item: it, err: err}
 	}
 }
@@ -181,7 +193,8 @@ func (m Model) created(msg createdMsg) Model {
 	} else {
 		m.showOutcome("Created " + msg.item.Key() + " " + msg.item.URL)
 	}
-	if msg.item.ID == "" || m.board == nil || m.board.Ref() != msg.ref {
+	// A project's issue joins its board once added to the project (ID).
+	if m.board == nil || m.board.Ref() != msg.ref || m.board.Repo == nil && msg.item.ID == "" {
 		return m
 	}
 	// A local edit, settled at once: it shows the issue until a refresh
@@ -194,7 +207,7 @@ func (m Model) created(msg createdMsg) Model {
 	if !board.Mine(msg.item, b.Profile.User) {
 		m.all = true
 	}
-	m.sel[m.tab] = slices.IndexFunc(m.rows(), func(r today.Row) bool { return r.Item.ID == msg.item.ID })
+	m.sel[m.tab] = slices.IndexFunc(m.rows(), func(r today.Row) bool { return strings.EqualFold(r.Item.Key(), msg.item.Key()) })
 	return m
 }
 
@@ -232,7 +245,10 @@ func (m Model) viewCreate(width, height int) string {
 	for _, l := range bodyLines[1:] {
 		lines = append(lines, strings.Repeat(" ", 10)+l)
 	}
-	lines = append(lines, label(fieldStatus, "Status")+choice(fieldStatus, m.text(status)), "")
+	if f.fields > fieldStatus {
+		lines = append(lines, label(fieldStatus, "Status")+choice(fieldStatus, m.text(status)))
+	}
+	lines = append(lines, "")
 	switch {
 	case f.submitting:
 		lines = append(lines, m.glyph()+muted.Render("Creating"))
