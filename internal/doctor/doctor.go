@@ -66,17 +66,23 @@ const (
 	AreaGit Area = "git"
 )
 
-var areas = map[string]Area{
-	CheckGHInstalled: AreaAPI,
-	CheckLoggedIn:    AreaAPI,
-	CheckScopes:      AreaAPI,
-	CheckSSO:         AreaAPI,
-	CheckGitScopes:   AreaGit,
-	CheckSSHKey:      AreaGit,
-	CheckSSHAlias:    AreaGit,
-	CheckSSHUpload:   AreaGit,
-	CheckRewrites:    AreaGit,
-	CheckSigning:     AreaGit,
+// checkInfo is each check's title in the text output and its Area (none
+// for an optional tool).
+var checkInfo = map[string]struct {
+	title string
+	area  Area
+}{
+	CheckGHInstalled: {"gh installed", AreaAPI},
+	CheckLoggedIn:    {"logged in", AreaAPI},
+	CheckScopes:      {"scopes", AreaAPI},
+	CheckSSO:         {"SSO", AreaAPI},
+	CheckGitScopes:   {"git scopes", AreaGit},
+	CheckSSHKey:      {"SSH key", AreaGit},
+	CheckSSHAlias:    {"SSH alias", AreaGit},
+	CheckSSHUpload:   {"key on GitHub", AreaGit},
+	CheckRewrites:    {"git rewrites", AreaGit},
+	CheckSigning:     {"commit signing", AreaGit},
+	CheckAPM:         {"apm installed", ""},
 }
 
 // Check is one line of the report. Its JSON form is part of the stable
@@ -127,7 +133,7 @@ func Run(ctx context.Context, a *app.App, cfg config.Config) Report {
 		pr.Checks = append(checks, checkSetup(ctx, a, p, auth)...)
 		for i := range pr.Checks {
 			c := &pr.Checks[i]
-			c.Area = areas[c.ID]
+			c.Area = checkInfo[c.ID].area
 			if c.Status == Fail {
 				pr.OK = false
 				if c.Area == AreaAPI {

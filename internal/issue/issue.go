@@ -159,29 +159,21 @@ type Assignment struct {
 // Someone already assigned (logins compare case-insensitively) is a
 // no-op that makes no request.
 func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, user, fallbackProfile string) (Assignment, error) {
-	prof, auth, err := authFor(ctx, a, cfg, it.Repo, fallbackProfile)
-	if err != nil {
-		return Assignment{}, err
-	}
-	if user == "" {
-		user = prof.User
-	}
-	if it.AssignedTo(user) {
-		return Assignment{Item: it, User: user}, nil
-	}
-	assignees, err := a.GitHub.AddAssignee(ctx, auth, it.ContentID, user)
-	if err != nil {
-		return Assignment{}, fmt.Errorf("assign %s to %s (profile %s): %w", user, it.Key(), prof.Name, err)
-	}
-	it.Assignees = assignees
-	return Assignment{Item: it, User: user, Changed: true}, nil
+	return setAssigned(ctx, a, cfg, it, user, fallbackProfile, true)
 }
 
 // Unassign unassigns user from it, or the acting profile's user when user
 // is empty, as the profile that owns its repository, else as
 // fallbackProfile. Someone not assigned (logins compare case-insensitively)
-// is a no-op that makes no request. User is who was unassigned.
+// is a no-op that makes no request, so it should be a fresh read, as Get
+// returns. User is who was unassigned.
 func Unassign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, user, fallbackProfile string) (Assignment, error) {
+	return setAssigned(ctx, a, cfg, it, user, fallbackProfile, false)
+}
+
+// setAssigned assigns user to it (assigned) or unassigns user from it,
+// unless it already is or is not assigned; see Assign and Unassign.
+func setAssigned(ctx context.Context, a *app.App, cfg config.Config, it app.Item, user, fallbackProfile string, assigned bool) (Assignment, error) {
 	prof, auth, err := authFor(ctx, a, cfg, it.Repo, fallbackProfile)
 	if err != nil {
 		return Assignment{}, err
@@ -189,12 +181,16 @@ func Unassign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, u
 	if user == "" {
 		user = prof.User
 	}
-	if !it.AssignedTo(user) {
+	if it.AssignedTo(user) == assigned {
 		return Assignment{Item: it, User: user}, nil
 	}
-	assignees, err := a.GitHub.RemoveAssignee(ctx, auth, it.ContentID, user)
+	write, action := a.GitHub.AddAssignee, "assign %s to %s"
+	if !assigned {
+		write, action = a.GitHub.RemoveAssignee, "unassign %s from %s"
+	}
+	assignees, err := write(ctx, auth, it.ContentID, user)
 	if err != nil {
-		return Assignment{}, fmt.Errorf("unassign %s from %s (profile %s): %w", user, it.Key(), prof.Name, err)
+		return Assignment{}, fmt.Errorf(action+" (profile %s): %w", user, it.Key(), prof.Name, err)
 	}
 	it.Assignees = assignees
 	return Assignment{Item: it, User: user, Changed: true}, nil

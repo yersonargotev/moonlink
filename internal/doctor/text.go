@@ -7,24 +7,10 @@ import (
 
 var marks = map[Status]string{Pass: "✓", Fail: "✗", Skip: "-", Warn: "!"}
 
-var checkTitles = map[string]string{
-	CheckGHInstalled: "gh installed",
-	CheckLoggedIn:    "logged in",
-	CheckScopes:      "scopes",
-	CheckSSO:         "SSO",
-	CheckGitScopes:   "git scopes",
-	CheckSSHKey:      "SSH key",
-	CheckSSHAlias:    "SSH alias",
-	CheckSSHUpload:   "key on GitHub",
-	CheckRewrites:    "git rewrites",
-	CheckSigning:     "commit signing",
-	CheckAPM:         "apm installed",
-}
-
 // printChecks prints checks indented by indent, each fix under its check.
 func printChecks(w io.Writer, indent string, checks []Check) {
 	for _, c := range checks {
-		title := checkTitles[c.ID]
+		title := checkInfo[c.ID].title
 		if c.Org != "" {
 			title += " " + c.Org
 		}
