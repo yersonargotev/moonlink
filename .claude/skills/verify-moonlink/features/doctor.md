@@ -7,6 +7,7 @@
 - `doctor-gh` covers gh installed, account logged in, and the API scopes (`scopes`), with a `gh auth refresh` fix line when any are missing.
 - `doctor-sso` reports SSO per organization. The profile's own user login is skipped, because user accounts have no SAML SSO.
 - `doctor-ssh-reuse` finds an SSH key made without MoonLink, the way `moonlink setup` reuses it: a `~/.ssh/config` Host for the profile's host whose key is one of the account's authentication keys, else such a key pair in `~/.ssh`. The `SSH key` line names where the key came from, and a Host that is the bare host needs no git rewrite.
+- `doctor-signing-reuse` finds SSH commit signing made without MoonLink, the way `moonlink setup` reuses it. It reads the global git config and the files its `include` and `includeIf` sections include, and passes `commit_signing` when the `user.signingkey` there is one of the account's signing keys. The detail names the key and the include it comes from; a `gitdir:` include says it applies by directory. A key that is not on the account fails, naming that key. When commits are signed with another key than the SSH key, `ssh_upload` checks authentication only.
 - `doctor-ssh-git` covers, under `Git over SSH`, the setup-only scopes (`git_scopes`, fixed with `gh auth refresh`), and the SSH key, host alias, key on GitHub, git rewrites, and signing, each with a `moonlink setup --profile <name>` fix line.
 - `doctor-api-ok` reports `area` on every profile check and `apiOk` per profile and at the root, true when only `git` checks fail; `ok` and the exit status still mean every check passed.
 - `doctor-apm` reports `apm` under `Optional`; [packages.md](./packages.md) drives it with and without `apm`.
@@ -38,10 +39,18 @@ Preconditions:
   - Control: a `.pub` on no account (any other ed25519 public key) with the first config falls back to MoonLink's naming: `✗ SSH key: no key at ~/.ssh/id_ed25519_sandbox`.
 
   Remove `$H/.ssh` afterwards, so later recipes see the usual disposable HOME. Copy only the public half of the key; never copy a private key into the run.
+- **Reused signing.** Pick a signing key of the sandbox account with `GH_TOKEN=$(gh auth token -u "$MOONLINK_VERIFY_USER") gh api user/ssh_signing_keys --jq '.[0].key'`. With `H` as above, write it to `$H/.ssh/id_verify_signing.pub` (public half only), and write `$H/.gitconfig` with `[includeIf "hasconfig:remote.*.url:git@github.com:$MOONLINK_VERIFY_USER/**"]` and `path = ~/.gitconfig-sign`. Write `$H/.gitconfig-sign` with `[gpg] format = ssh`, `[commit] gpgsign = true`, and `[user] signingkey = ~/.ssh/id_verify_signing.pub`, one key per line under its section. Then drive these states, each with `scripts/moonlink-verify cli <label> -- doctor`:
+  - As written: `✓ commit signing: SSH key ~/.ssh/id_verify_signing.pub, from includeIf "hasconfig:remote.*.url:git@github.com:<user>/**" (~/.gitconfig-sign)`.
+  - `signingkey` pointing at a `.pub` on no account (any other ed25519 public key): `✗ commit signing: <that path> (from includeIf "hasconfig:…" (~/.gitconfig-sign)) is not a signing key of <user>; commits show as Unverified`, with the `moonlink setup --profile sandbox` fix line.
+  - The include's condition changed to `gitdir:~/work/`, with the signing key restored: the same `✓` line, naming `includeIf "gitdir:~/work/"` and ending `, which applies by directory`.
+  - Add `$H/.ssh/id_verify` (any text), `$H/.ssh/id_verify.pub` holding an authentication key of the account (`gh api user/keys`) that is not the signing key, and `$H/.ssh/config` with `Host gh-verify`, `HostName github.com`, `IdentityFile ~/.ssh/id_verify`, `IdentitiesOnly yes`: `✓ key on GitHub: authentication (commits are signed with ~/.ssh/id_verify_signing.pub)`. Skip this state when the account has no such second key.
+
+  Remove `$H/.ssh`, `$H/.gitconfig`, and `$H/.gitconfig-sign` afterwards. Never copy a private key into the run.
 - **Read-only.** After the report, run `find "${TMPDIR%/}/moonlink-verify/runs/$MOONLINK_VERIFY_RUN_ID/home" -type f -newer "${TMPDIR%/}/moonlink-verify/evidence/$MOONLINK_VERIFY_RUN_ID/doctor.cmd"` (adjust the paths if you set `MOONLINK_VERIFY_ROOT`). It prints nothing: doctor wrote no file.
 
 ## Gotchas
 
+- Setup's reuse of hand-made signing (writing no signing config, uploading the SSH key for authentication only) cannot be driven here either; doctor's `doctor-signing-reuse` states prove the shared resolution, and setup's path is proved by a manual run on a real machine recorded in the PR.
 - Setup's interactive key choice (no key on the account yet, several key pairs in `~/.ssh`) cannot be driven here, since the helper refuses `moonlink setup`. Prove it with a manual run on a real machine and record that run in the PR.
 - Failing SSH and git checks are expected in the disposable HOME. Prove them as reported failures, never by running `moonlink setup`, which the helper refuses.
 - Doctor wants `admin:public_key` and `admin:ssh_signing_key` as well, in `git_scopes`. A sandbox account without them reports `✗ git scopes` and keeps `apiOk: true`; one without `repo`, `read:org`, or `project` reports `✗ scopes` and `apiOk: false`. Do not run `gh auth refresh` to fix either during verification. Ask the user.

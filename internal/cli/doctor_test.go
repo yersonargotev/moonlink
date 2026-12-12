@@ -606,3 +606,243 @@ func TestDoctorFindsTheKeyWhenOnlyTheSigningKeysCannotBeListed(t *testing.T) {
 		t.Errorf("work checks =\n%v\nwant\n%v", rows[5:8], want)
 	}
 }
+
+// handMadeSigning is the issue's hand-made signing setup: personal's key
+// signs globally, and work's key in repositories under ~/work/.
+const handMadeSigning = `[gpg]
+	format = ssh
+[commit]
+	gpgsign = true
+[user]
+	signingkey = ~/.ssh/id_ed25519.pub
+
+[includeIf "gitdir:~/work/"]
+	path = ~/.gitconfig-work
+`
+
+// signingRows are the commit_signing checks of r.
+func signingRows(r jsonReport) []checkRow {
+	var rows []checkRow
+	for _, c := range gitChecks(r) {
+		if c.id == "commit_signing" {
+			rows = append(rows, c)
+		}
+	}
+	return rows
+}
+
+// A global SSH signing setup made by hand counts for the profile whose
+// account has its key as a signing key; another profile, whose account does
+// not, is told its commits show as Unverified.
+func TestDoctorRecognizesGlobalHandMadeSigning(t *testing.T) {
+	m := handMadeDoctorMachine(t)
+	m.sys.Seed(t, filepath.Join(m.sys.Home(), ".gitconfig"), strings.SplitAfter(handMadeSigning, "\n\n")[0])
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	_, r := doctorJSON(t, a)
+
+	want := []checkRow{
+		{"personal", "commit_signing", "pass", "SSH key ~/.ssh/id_ed25519.pub, from ~/.gitconfig"},
+		{"work", "commit_signing", "fail", "~/.ssh/id_ed25519.pub (from ~/.gitconfig) is not a signing key of alice-acme; commits show as Unverified"},
+	}
+	if got := signingRows(r); !slices.Equal(got, want) {
+		t.Errorf("commit_signing =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// signingDoctor runs doctor on m with gitconfig as ~/.gitconfig and files
+// (relative to the home) seeded, and returns the commit_signing checks.
+func signingDoctor(t *testing.T, m *sshMachine, gitconfig string, files map[string]string) []checkRow {
+	t.Helper()
+	m.sys.Seed(t, filepath.Join(m.sys.Home(), ".gitconfig"), gitconfig)
+	for name, data := range files {
+		m.sys.Seed(t, filepath.Join(m.sys.Home(), name), data)
+	}
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+	before := snapshot(t, m.sys.Home())
+	_, r := doctorJSON(t, a)
+	if after := snapshot(t, m.sys.Home()); !maps.Equal(before, after) {
+		t.Errorf("doctor changed the home")
+	}
+	return signingRows(r)
+}
+
+// sshSigning is a git config that signs with SSH and key.
+func sshSigning(key string) string {
+	return "[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = " + key + "\n"
+}
+
+const notSetUpWork = "SSH commit signing is not set up for work's repositories"
+
+// An includeIf "hasconfig:remote.*.url:…" applies to the profile one of
+// whose remotes it matches, and only to it.
+func TestDoctorRecognizesHandMadeSigningForMatchingRemotes(t *testing.T) {
+	m := handMadeDoctorMachine(t)
+
+	got := signingDoctor(t, m, "[includeIf \"hasconfig:remote.*.url:git@github.com:alice-labs/**\"]\n\tpath = ~/.gitconfig-personal\n",
+		map[string]string{".gitconfig-personal": sshSigning("~/.ssh/id_ed25519.pub")})
+
+	want := []checkRow{
+		{"personal", "commit_signing", "pass", `SSH key ~/.ssh/id_ed25519.pub, from includeIf "hasconfig:remote.*.url:git@github.com:alice-labs/**" (~/.gitconfig-personal)`},
+		{"work", "commit_signing", "fail", notSetUpWork},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("commit_signing =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// An includeIf "gitdir:…" counts for the profile whose account has its key
+// as a signing key, and says it applies by directory.
+func TestDoctorRecognizesHandMadeSigningByDirectory(t *testing.T) {
+	m := handMadeDoctorMachine(t)
+
+	got := signingDoctor(t, m, handMadeSigning, map[string]string{".gitconfig-work": "[user]\n\tsigningkey = ~/.ssh/id_work.pub\n"})
+
+	want := []checkRow{
+		{"personal", "commit_signing", "pass", "SSH key ~/.ssh/id_ed25519.pub, from ~/.gitconfig"},
+		{"work", "commit_signing", "pass", `SSH key ~/.ssh/id_work.pub, from includeIf "gitdir:~/work/" (~/.gitconfig-work), which applies by directory`},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("commit_signing =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// user.signingkey takes the forms git takes for SSH; a relative path and a
+// missing key cannot be checked, and say why.
+func TestDoctorResolvesEachFormOfTheSigningKey(t *testing.T) {
+	const personalFP = "SHA256:1J2Gx8trv6LbdEOgWnro59z8e3cA0MEq0+Gi6rMoaq0"
+	for _, tc := range []struct {
+		name, gitconfig string
+		files           map[string]string
+		want            checkRow
+	}{
+		{"key:: literal", sshSigning("key::" + personalPub + " alice@laptop"), nil,
+			checkRow{"personal", "commit_signing", "pass", "SSH key literal ssh-ed25519 " + personalFP + ", from ~/.gitconfig"}},
+		{"bare literal", sshSigning(personalPub), nil,
+			checkRow{"personal", "commit_signing", "pass", "SSH key literal ssh-ed25519 " + personalFP + ", from ~/.gitconfig"}},
+		{"private key path", sshSigning("~/.ssh/id_ed25519"), nil,
+			checkRow{"personal", "commit_signing", "pass", "SSH key ~/.ssh/id_ed25519, from ~/.gitconfig"}},
+		{"absolute path in an included file", "[include]\n\tpath = conf/signing\n", map[string]string{"conf/signing": sshSigning("HOME/.ssh/id_ed25519.pub")},
+			checkRow{"personal", "commit_signing", "pass", "SSH key ~/.ssh/id_ed25519.pub, from ~/conf/signing"}},
+		{"relative path", sshSigning("id_ed25519.pub"), nil,
+			checkRow{"personal", "commit_signing", "fail", "user.signingkey id_ed25519.pub (from ~/.gitconfig) is a relative path, which git resolves in each repository, so it cannot be checked"}},
+		{"no signing key", "[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n", nil,
+			checkRow{"personal", "commit_signing", "fail", "gpg.format is ssh and commit.gpgsign is true (from ~/.gitconfig) but user.signingkey is not set, so git signs with the ssh agent's first key, which cannot be checked"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := handMadeDoctorMachine(t)
+			home := filepath.ToSlash(m.sys.Home())
+			files := map[string]string{}
+			for name, data := range tc.files {
+				files[name] = strings.ReplaceAll(data, "HOME", home)
+			}
+
+			got := signingDoctor(t, m, tc.gitconfig, files)
+
+			if got[0] != tc.want {
+				t.Errorf("personal commit_signing =\n%v\nwant\n%v", got[0], tc.want)
+			}
+		})
+	}
+}
+
+// Includes are followed as git follows them: relative to the including
+// file, skipping a file that cannot be read, and no deeper than 10 levels.
+func TestDoctorFollowsIncludesAsGitDoes(t *testing.T) {
+	m := handMadeDoctorMachine(t)
+	files := map[string]string{
+		// ~/conf/a includes ../missing (skipped), then sets the signing.
+		"conf/a": "[include]\n\tpath = ../missing\n" + sshSigning("~/.ssh/id_ed25519.pub") + "[include]\n\tpath = deep/1\n",
+	}
+	// ~/conf/a is at depth 1; deep/1 … deep/9 reach depth 10, and deep/10,
+	// at depth 11, which would point the key at a missing file, is not read.
+	for i := 1; i <= 10; i++ {
+		files[fmt.Sprintf("conf/deep/%d", i)] = fmt.Sprintf("[include]\n\tpath = %d\n", i+1)
+	}
+	files["conf/deep/10"] = "[user]\n\tsigningkey = ~/.ssh/nowhere.pub\n"
+
+	got := signingDoctor(t, m, "[include]\n\tpath = conf/a\n", files)
+
+	want := checkRow{"personal", "commit_signing", "pass", "SSH key ~/.ssh/id_ed25519.pub, from ~/conf/a"}
+	if got[0] != want {
+		t.Errorf("personal commit_signing =\n%v\nwant\n%v", got[0], want)
+	}
+}
+
+// Without the account's signing keys, doctor checks only MoonLink's own
+// signing, as before, and says why.
+func TestDoctorChecksOnlyMoonLinksSigningWithoutTheSigningKeys(t *testing.T) {
+	t.Run("hand-made", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, detail string
+			degrade      func(m *sshMachine)
+		}{
+			{"no token", "not logged in", func(m *sshMachine) {
+				m.sys.Respond("gh auth token -u alice-acme --hostname github.com", fake.Response{Err: errors.New("no oauth token found")})
+			}},
+			{"no signing scope", "HTTP 404: Not Found", func(m *sshMachine) {
+				m.gh.FailSSHKeys("github.com", "tok-acme", app.SSHKeySigning, errors.New("HTTP 404: Not Found"))
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				m := handMadeDoctorMachine(t)
+				tc.degrade(m)
+
+				got := signingDoctor(t, m, sshSigning("~/.ssh/id_work.pub"), nil)
+
+				want := checkRow{"work", "commit_signing", "fail", notSetUpWork + "; SSH signing in the git config not compared with alice-acme's signing keys: " + tc.detail}
+				if got[1] != want {
+					t.Errorf("work commit_signing =\n%v\nwant\n%v", got[1], want)
+				}
+			})
+		}
+	})
+	t.Run("MoonLink's", func(t *testing.T) {
+		sys, gh := setUpMachine(t)
+		gh.FailSSHKeys("github.com", "tok-acme", app.SSHKeySigning, errors.New("HTTP 404: Not Found"))
+		a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+		_, r := doctorJSON(t, a)
+
+		want := checkRow{"work", "commit_signing", "pass", "SSH key ~/.ssh/id_ed25519_work.pub"}
+		if got := signingRows(r)[1]; got != want {
+			t.Errorf("work commit_signing =\n%v\nwant\n%v", got, want)
+		}
+	})
+}
+
+// signingPub is a third public key, built like the others, that the
+// personal account has only as a signing key.
+const signingPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFNTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NT"
+
+// signingKeyMachine is the hand-made SSH setup with each key on its account
+// for authentication only, and personal's commits signed with another key,
+// ~/.ssh/id_signing.pub, which is a signing key of personal's account.
+func signingKeyMachine(t *testing.T) *sshMachine {
+	t.Helper()
+	m := newSSHMachine(t, "darwin")
+	m.sys.SetEnv("SHELL", "/bin/zsh")
+	m.handMade(t)
+	m.sys.Seed(t, filepath.Join(m.ssh, "id_signing.pub"), signingPub+" signing\n")
+	m.sys.Seed(t, filepath.Join(m.sys.Home(), ".gitconfig"), sshSigning("~/.ssh/id_signing.pub"))
+	m.gh.AddSSHKey("github.com", "tok-alice", app.SSHKey{Key: signingPub, Type: app.SSHKeySigning})
+	return m
+}
+
+// When commits are signed with another key, the profile's SSH key needs to
+// be on GitHub for authentication only.
+func TestDoctorChecksOnlyAuthenticationWhenCommitsAreSignedWithAnotherKey(t *testing.T) {
+	m := signingKeyMachine(t)
+	a := fake.NewApp(t, fake.WithSystem(m.sys), fake.WithGitHub(m.gh))
+
+	_, r := doctorJSON(t, a)
+
+	want := []checkRow{
+		{"personal", "ssh_upload", "pass", "authentication (commits are signed with ~/.ssh/id_signing.pub)"},
+		{"personal", "commit_signing", "pass", "SSH key ~/.ssh/id_signing.pub, from ~/.gitconfig"},
+	}
+	rows := gitChecks(r)
+	if got := []checkRow{rows[2], rows[4]}; !slices.Equal(got, want) {
+		t.Errorf("personal checks =\n%v\nwant\n%v", got, want)
+	}
+}

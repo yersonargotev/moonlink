@@ -593,9 +593,14 @@ func TestSetupSSHWritesAHostForAKeyOnTheAccount(t *testing.T) {
 }
 
 // secondRunChangesNothing runs args again, without answers, and checks
-// that it runs only read-only commands, asks nothing, and changes nothing.
+// that it runs only read-only commands (of the SSH step for setup ssh, of
+// setup otherwise), asks nothing, and changes nothing.
 func secondRunChangesNothing(t *testing.T, m *sshMachine, a *app.App, args ...string) {
 	t.Helper()
+	allowed := readOnlySetup
+	if len(args) > 1 && args[1] == "ssh" {
+		allowed = readOnlySSH
+	}
 	before := snapshot(t, m.sys.Home())
 	ran := len(m.sys.Commands())
 
@@ -605,7 +610,7 @@ func secondRunChangesNothing(t *testing.T, m *sshMachine, a *app.App, args ...st
 		t.Fatalf("second run: exit %d, stderr %q, stdout:\n%s", code, errOut, out)
 	}
 	for _, c := range m.sys.Commands()[ran:] {
-		if !readOnly(readOnlySSH, c.String()) {
+		if !readOnly(allowed, c.String()) {
 			t.Errorf("second run ran %q", c)
 		}
 	}
