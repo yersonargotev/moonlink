@@ -201,9 +201,12 @@ moonlink gh <gh arguments>
 # e.g. moonlink gh pr create --fill
 #      moonlink gh pr checks 12
 #      moonlink gh issue list -R your-org/your-repo
+#      moonlink gh --profile work api user
 ```
 
-This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations` (or user) include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. An owner in no profile is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token. Every argument goes to `gh` unchanged, and the exit status is `gh`'s.
+This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations` (or user) include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. An owner in no profile is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token.
+
+For a `gh` command that names no repository (`gh api`, `gh search`) or names it only as an argument (`gh repo view <owner>/<repo>`), put `--profile <name>` first: `moonlink gh --profile work repo view your-org/your-repo` runs as the profile `work` from any directory. MoonLink reads `--profile` only as the first argument and never passes it to `gh`. It chooses the profile when no repository resolves or no profile includes the repository owner; when a profile includes that owner, that profile acts and `--profile` is refused. Every other argument goes to `gh` unchanged, and the exit status is `gh`'s.
 
 An organization your account reaches only as a collaborator, not as a member, is not found by `moonlink init`: add it to the profile's `organizations` by hand, then run `moonlink setup` to route its SSH remotes through the profile's alias. The design is in [ADR 0002](docs/adr/0002-pass-gh-through-with-the-profile-token.md).
 

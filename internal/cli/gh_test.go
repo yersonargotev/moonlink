@@ -398,3 +398,20 @@ func TestGHRefusesAProfileOnAnotherHostThanTheRepository(t *testing.T) {
 	}
 	ghDidNotRun(t, sys)
 }
+
+// The agent guide describes a leading --profile for moonlink gh and no
+// longer sends agents to -R for a repository gh takes only positionally.
+func TestAgentGuideDescribesGHProfile(t *testing.T) {
+	code, out, errOut := run(t, "skill", "show")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	for _, want := range []string{"moonlink gh --profile <name> api user", "moonlink gh --profile <name> repo view <owner>/<repo>", "drop --profile"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the guide lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "so pass `-R` there") {
+		t.Error("the guide still advises -R for gh repo view <owner>/<repo>")
+	}
+}
