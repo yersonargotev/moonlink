@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `moonlink repo pin <owner>/<repo>`, `repo unpin`, and `repo list` (with `--json`) manage pinned repositories, kept in the new `pinned_repos` config list. A repository is read as the profile that owns its owner; for one no profile covers, `repo pin --profile <name>` saves the profile to use.
+
 ## [0.1.0] - 2026-11-14
 
 The first release.

@@ -38,6 +38,7 @@ Usage: moonlink-verify <command> [args]
   packages apm <label> -- <apm args>
                                 run bare apm there, without MoonLink's tokens, as the control; same evidence files
   config clear                  move the run's config aside (to drive first-run `moonlink init`)
+  config show <label>           print the run's config and copy it to evidence/<label>.yaml
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   config other <user> [<orgs>]  add a profile "other" for another gh login and its comma-separated
                                 organizations, for the moonlink gh recipes (reads only)
@@ -547,6 +548,8 @@ cmd_tui() {
 # can name items outside the sandbox (MoonLink picks a profile by owner).
 # cmd_config map <Status> <group> writes a status_mapping for the sandbox
 # project (before pinned:, so noscope can still append pins); unmap drops it.
+# cmd_config show <label> copies the run's config, as the binary left it, to
+# evidence/<label>.yaml and prints it.
 # Only the disposable HOME is touched; the evidence copy is refreshed.
 cmd_config() {
   load_run
@@ -600,6 +603,13 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
+    show)
+      local label="${2:-}"
+      [[ "$label" =~ ^[A-Za-z0-9._-]+$ ]] || die "usage: config show <label>"
+      [[ -f "$V_CONFIG" ]] || die "no config at $V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/$label.yaml"
+      cat "$V_CONFIG"
+      ;;
     other)
       local user="${2:-}" orgs="${3:-}"
       [[ "$user" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ && "$orgs" =~ ^[A-Za-z0-9,-]*$ ]] || die "usage: config other <user> [<org>,<org>...]"
@@ -610,7 +620,7 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
-    *) die "usage: config clear|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin" ;;
+    *) die "usage: config clear|show <label>|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin" ;;
   esac
 }
 
