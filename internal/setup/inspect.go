@@ -184,10 +184,23 @@ func RewritePrefixes(sys app.System, p config.Profile, alias string) (all, missi
 	return all, missing, nil
 }
 
+// readGitConfig reads the entries of the global git config, without its
+// includes.
 func readGitConfig(sys app.System) (gitConfig, error) {
-	data, err := sys.ReadFile(GitConfigPath(sys))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	_, text, err := readGlobalGitConfig(sys)
+	if err != nil {
 		return nil, err
 	}
-	return parseGitConfig(string(data)), nil
+	return parseGitConfig(text), nil
+}
+
+// readGlobalGitConfig reads the global git config file; a missing file
+// reads as empty.
+func readGlobalGitConfig(sys app.System) (path, text string, err error) {
+	path = GitConfigPath(sys)
+	data, err := sys.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", "", err
+	}
+	return path, string(data), nil
 }

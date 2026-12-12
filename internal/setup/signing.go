@@ -54,10 +54,16 @@ type SigningResult struct {
 // Verified: MoonLink's signing, or a reused one.
 func (g SigningResult) OK() bool { return g.Found == SigningOwn || g.Found == SigningReused }
 
+// SignsWithOtherKey reports whether commits are signed with a reused key
+// other than the profile's SSH key pub, which then needs no signing upload.
+func (g SigningResult) SignsWithOtherKey(pub string) bool {
+	return g.Found == SigningReused && g.Key != pub
+}
+
 // Uploads are the uses GitHub must have the profile's SSH key pub for:
 // authentication, and signing unless commits are signed with another key.
 func (g SigningResult) Uploads(pub string) []app.SSHKeyType {
-	if g.Found == SigningReused && g.Key != pub {
+	if g.SignsWithOtherKey(pub) {
 		return []app.SSHKeyType{app.SSHKeyAuthentication}
 	}
 	return keyUses
@@ -97,9 +103,7 @@ func ResolveSigning(ctx context.Context, sys app.System, p config.Profile, r SSH
 		return SigningResult{}, err
 	}
 	ev := signingEval{sys: sys, entries: entries, urls: remoteURLs(p, r)}
-	every := func(*gitInclude) bool { return true }
-	none := func(*gitInclude) bool { return false }
-	if !ev.effective(every).signs() && !ev.effective(none).signs() {
+	if !ev.effective(everyGitdir).signs() && !ev.effective(noGitdir).signs() {
 		return notSetUp, nil
 	}
 	keys, err := account.List(ctx, app.SSHKeySigning)
@@ -175,6 +179,12 @@ type gitInclude struct {
 	file      string // the included file
 }
 
+// everyGitdir and noGitdir decide every gitdir include the same way.
+func everyGitdir(*gitInclude) bool { return true }
+func noGitdir(*gitInclude) bool    { return false }
+
+// byDirectory reports whether inc's condition is on the repository's
+// directory (gitdir: or gitdir/i:).
 func (inc *gitInclude) byDirectory() bool {
 	return strings.HasPrefix(inc.condition, "gitdir:") || strings.HasPrefix(inc.condition, "gitdir/i:")
 }
@@ -195,16 +205,18 @@ const maxIncludeDepth = 10
 // as git does, and includes nested deeper than maxIncludeDepth are not
 // followed.
 func loadGitConfig(sys app.System) ([]configEntry, error) {
-	path := GitConfigPath(sys)
-	data, err := sys.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	path, text, err := readGlobalGitConfig(sys)
+	if err != nil {
 		return nil, err
 	}
 	var entries []configEntry
-	expandGitConfig(sys, path, string(data), nil, &entries)
+	expandGitConfig(sys, path, text, nil, &entries)
 	return entries, nil
 }
 
+// expandGitConfig appends the entries of text, the content of file, to out,
+// each followed by the entries of the file it includes, if any; via are the
+// includes that brought file in.
 func expandGitConfig(sys app.System, file, text string, via []*gitInclude, out *[]configEntry) {
 	for _, e := range parseGitConfig(text) {
 		*out = append(*out, configEntry{e, file, via})
@@ -302,8 +314,7 @@ func (ev signingEval) lastKey(inc *gitInclude) *configEntry {
 	var key *configEntry
 	for i := range ev.entries {
 		e := &ev.entries[i]
-		if e.section == "user" && e.key == "signingkey" && slices.Contains(e.via, inc) &&
-			ev.applies(e, func(*gitInclude) bool { return true }) {
+		if e.section == "user" && e.key == "signingkey" && slices.Contains(e.via, inc) && ev.applies(e, everyGitdir) {
 			key = e
 		}
 	}
@@ -411,6 +422,7 @@ func gitBool(v string) bool {
 // whole path component ("**/", "/**/", or a trailing "/**").
 func wildmatch(pattern, text string) bool { return dowild(pattern, 0, text) }
 
+// dowild matches text against pat from pat[pi], as git's dowild does.
 func dowild(pat string, pi int, text string) bool {
 	for ; pi < len(pat); pi++ {
 		c := pat[pi]

@@ -47,7 +47,7 @@ re-running changes nothing. Ends with doctor.
 			}
 			for _, p := range profiles {
 				s.Printf("\n%s (%s on %s)\n", p.Name, p.User, p.Host)
-				if err := setupProfile(cmd, a, s, p, all); err != nil {
+				if err := setupProfile(cmd, s, p, all); err != nil {
 					return stop(fmt.Errorf("profile %s: %w", p.Name, err))
 				}
 			}
@@ -85,13 +85,13 @@ re-running changes nothing. Ends with doctor.
 
 // setupProfile runs the per-profile steps once gh is installed. all are
 // every configured profile.
-func setupProfile(cmd *cobra.Command, a *app.App, s *setup.Session, p config.Profile, all []config.Profile) error {
+func setupProfile(cmd *cobra.Command, s *setup.Session, p config.Profile, all []config.Profile) error {
 	ctx := cmd.Context()
 	missing, err := setup.Auth(ctx, s, p)
 	if err != nil {
 		return err
 	}
-	account := setup.ProfileKeys(a.System, a.GitHub, p)
+	account := setup.ProfileKeys(s.App.System, s.App.GitHub, p)
 	r, err := setup.SSH(ctx, s, p, all, missing, account)
 	if err != nil {
 		return err

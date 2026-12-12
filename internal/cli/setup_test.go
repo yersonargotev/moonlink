@@ -642,3 +642,31 @@ func TestSetupUploadsTheKeyForAuthenticationOnlyWhenCommitsAreSignedWithAnotherK
 	}
 	secondRunChangesNothing(t, m, a, "setup", "--profile", "personal")
 }
+
+// A new key, when commits are signed with another key, is uploaded for
+// authentication only.
+func TestSetupUploadsANewKeyForAuthenticationOnlyWhenCommitsAreSignedWithAnotherKey(t *testing.T) {
+	m, a := newSetupMachine(t)
+	m.sys.Seed(t, filepath.Join(m.ssh, "id_signing.pub"), signingPub+" signing\n")
+	m.sys.Seed(t, filepath.Join(m.sys.Home(), ".gitconfig"), sshSigning("~/.ssh/id_signing.pub"))
+	m.gh.AddSSHKey("github.com", "tok-alice", app.SSHKey{Key: signingPub, Type: app.SSHKeySigning})
+
+	code, out, errOut := runAppIn(t, a, "", "setup", "--profile", "personal", "--yes")
+
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, errOut, out)
+	}
+	key := filepath.Join(m.ssh, "id_ed25519_personal")
+	var uploads []string
+	for _, line := range commandLines(m.sys) {
+		if strings.HasPrefix(line, "gh ssh-key add") {
+			uploads = append(uploads, line)
+		}
+	}
+	if want := []string{"gh ssh-key add " + key + ".pub --title moonlink-personal --type authentication"}; !slices.Equal(uploads, want) {
+		t.Errorf("uploads =\n%v\nwant\n%v", uploads, want)
+	}
+	if !strings.Contains(out, "All checks passed.") {
+		t.Errorf("doctor after setup should pass:\n%s", out)
+	}
+}

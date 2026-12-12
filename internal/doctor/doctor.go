@@ -2,8 +2,9 @@
 // installed, account logged in, required scopes, SSO per organization, and
 // what `moonlink setup` prepares: the SSH key, its Host alias, the key on
 // GitHub for authentication and signing (authentication only when commits
-// are signed with another key), git URL rewrites, and commit signing. The SSH and git checks reuse setup's own detection (setup's
-// inspect.go), so doctor passes exactly when setup has nothing left to do.
+// are signed with another key), git URL rewrites, and commit signing. The
+// SSH and git checks reuse setup's own detection (setup's inspect.go and
+// signing.go), so doctor passes exactly when setup has nothing left to do.
 // It also reports the optional tools of the machine (apm), whose absence
 // is a warning and never fails the run.
 //
@@ -386,11 +387,10 @@ func checkUpload(ctx context.Context, a *app.App, r setup.SSHResult, keyExists b
 		return Fail, err.Error()
 	}
 	missing := setup.MissingUploads(keys, pub, uses)
-	switch {
-	case len(missing) > 0:
-	case len(uses) == 1:
-		return Pass, "authentication (commits are signed with " + signing.KeyName + ")"
-	default:
+	if len(missing) == 0 {
+		if signing.SignsWithOtherKey(pub) {
+			return Pass, "authentication (commits are signed with " + signing.KeyName + ")"
+		}
 		return Pass, "authentication and signing"
 	}
 	names := make([]string, len(missing))

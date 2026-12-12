@@ -363,7 +363,7 @@ func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResu
 	missingUses := MissingUploads(keys, r.PublicKey, uses)
 	for _, typ := range keyUses {
 		what := fmt.Sprintf("GitHub %s key", typ)
-		if !slices.Contains(uses, typ) {
+		if typ == app.SSHKeySigning && signing.SignsWithOtherKey(r.PublicKey) {
 			s.OK(what, "not needed, commits are signed with "+signing.KeyName)
 			continue
 		}

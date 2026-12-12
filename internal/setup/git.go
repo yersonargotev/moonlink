@@ -88,18 +88,16 @@ func Rewrites(s *Session, p config.Profile, r SSHResult) error {
 // p's account.
 func Signing(ctx context.Context, s *Session, p config.Profile, r SSHResult, account *AccountKeys) error {
 	sys := s.App.System
-	found, err := ResolveSigning(ctx, sys, p, r, account)
+	current, err := ResolveSigning(ctx, sys, p, r, account)
 	if err != nil {
 		return err
 	}
 	switch {
-	case found.Found == SigningReused:
-		s.OK("commit signing", "reusing "+found.Detail)
+	case current.Found == SigningReused:
+		s.OK("commit signing", "reusing "+current.Detail)
 		return nil
-	case found.Found == SigningUnverified:
-		s.Printf("  ! commit signing: %s\n", found.Detail)
-	case found.Unchecked != nil:
-		s.Printf("  ! commit signing: SSH signing in the git config not compared with %s's signing keys (%v)\n", p.User, found.Unchecked)
+	case current.Found == SigningUnverified || current.Unchecked != nil:
+		s.Printf("  ! commit signing: %s\n", current.Detail)
 	}
 	sg := signingFor(sys, p, r)
 	if _, err := s.Edit(sg.file, 0o644, func(string) (string, error) { return sg.content, nil }); err != nil {
