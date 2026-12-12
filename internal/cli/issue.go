@@ -110,26 +110,34 @@ func newStatusCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 	return cmd
 }
 
-// newIssueCreateCmd is `issue create --project <owner>/<n> --repo <r>
+// newIssueCreateCmd is `issue create [--project <owner>/<n>] --repo <r>
 // --title <t> [--body] [--status] [--parent <owner>/<repo>#<n>] [--json]`.
-// The parent is resolved before anything is created. A partial failure
-// still prints the created issue, then fails with its URL.
+// Without --project the issue is created in --repo only (board.CreateInRepo)
+// and --status is refused. The parent is resolved before anything is
+// created. A partial failure still prints the created issue, then fails
+// with its URL.
 func newIssueCreateCmd(a *app.App) *cobra.Command {
 	var ref, parent string
 	var n board.IssueDraft
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create an issue in one of the project's repositories, add it to the project, and assign it to you",
+		Short: "Create an issue in a repository and assign it to you; with --project, in one of the project's repositories, added to the project",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			inProject := cmd.Flags().Changed("project")
+			if !inProject && n.Status != "" {
+				return fmt.Errorf("--status needs --project: only a project item has a Status")
+			}
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
 			}
-			b, err := board.Load(cmd.Context(), a, cfg, ref)
-			if err != nil {
-				return err
+			var b board.Board
+			if inProject {
+				if b, err = board.Load(cmd.Context(), a, cfg, ref); err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("parent") {
 				p, err := issue.GetParent(cmd.Context(), a, cfg, parent)
@@ -138,14 +146,23 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 				}
 				n.Parent = &p
 			}
-			it, err := board.Create(cmd.Context(), a, b, n)
+			var it app.Item
+			var listed func() listedItem
+			if inProject {
+				it, err = board.Create(cmd.Context(), a, b, n)
+				listed = func() listedItem { return toListed(b, it) }
+			} else {
+				var prof config.Profile
+				it, prof, err = board.CreateInRepo(cmd.Context(), a, cfg, n)
+				listed = func() listedItem { return listedByReference(prof.Name, it) }
+			}
 			var partial *board.PartialError
 			if err != nil && !errors.As(err, &partial) {
 				return err
 			}
 			out := cmd.OutOrStdout()
 			if asJSON {
-				if jerr := writeJSON(out, toListed(b, it)); jerr != nil {
+				if jerr := writeJSON(out, listed()); jerr != nil {
 					return jerr
 				}
 			} else {
@@ -157,14 +174,14 @@ func newIssueCreateCmd(a *app.App) *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number>")
-	cmd.Flags().StringVar(&parent, "parent", "", "create it as a sub-issue of this issue, as <owner>/<repo>#<number> (any repository, in the project or not)")
-	cmd.Flags().StringVar(&n.Repo, "repo", "", "repository already in the project, as <owner>/<name> or <name>")
+	cmd.Flags().StringVar(&ref, "project", "", "project as <owner>/<number> to add the issue to; omit it to create the issue in --repo only")
+	cmd.Flags().StringVar(&parent, "parent", "", "create it as a sub-issue of this issue, as <owner>/<repo>#<number> (any repository, in a project or not)")
+	cmd.Flags().StringVar(&n.Repo, "repo", "", "repository as <owner>/<name>; with --project, one already in the project, or just its name")
 	cmd.Flags().StringVar(&n.Title, "title", "", "issue title")
 	cmd.Flags().StringVar(&n.Body, "body", "", "issue body (Markdown)")
-	cmd.Flags().StringVar(&n.Status, "status", "", "initial project Status option name")
+	cmd.Flags().StringVar(&n.Status, "status", "", "initial project Status option name (needs --project)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the created issue as JSON (the list --json item schema)")
-	for _, f := range []string{"project", "repo", "title"} {
+	for _, f := range []string{"repo", "title"} {
 		_ = cmd.MarkFlagRequired(f)
 	}
 	return cmd

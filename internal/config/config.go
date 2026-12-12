@@ -150,6 +150,17 @@ func (c Config) RepoProfile(owner, saved string) (Profile, bool) {
 	return c.profileNamed(saved)
 }
 
+// ProfileForRepo is the profile that reads and writes repository
+// owner/name: RepoProfile with the profile saved with its pin, if it is
+// pinned.
+func (c Config) ProfileForRepo(owner, name string) (Profile, bool) {
+	saved := ""
+	if i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(owner, name) }); i >= 0 {
+		saved = c.PinnedRepos[i].Profile
+	}
+	return c.RepoProfile(owner, saved)
+}
+
 func (c Config) profileNamed(name string) (Profile, bool) {
 	i := slices.IndexFunc(c.Profiles, func(p Profile) bool { return name != "" && p.Name == name })
 	if i < 0 {

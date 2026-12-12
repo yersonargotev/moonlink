@@ -716,8 +716,9 @@ func (g *GitHub) awaitHolds(call string) {
 }
 
 // CreateIssue numbers issues per repository from 100 and records them so
-// AddToProject can add them to a scripted board.
-func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app.Item, error) {
+// AddToProject can add them to a scripted board. Mutations lists it as
+// "<token> CreateIssue <repo>".
+func (g *GitHub) CreateIssue(_ context.Context, auth app.Auth, n app.NewIssue) (app.Item, error) {
 	g.awaitHolds("CreateIssue " + n.Repo)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -735,6 +736,7 @@ func (g *GitHub) CreateIssue(_ context.Context, _ app.Auth, n app.NewIssue) (app
 		Assignees: slices.Clone(n.Assignees),
 	}
 	g.issues[it.ContentID] = createdIssue{item: it, body: n.Body}
+	g.mutations = append(g.mutations, fmt.Sprintf("%s CreateIssue %s", auth.Token, n.Repo))
 	return it, nil
 }
 
