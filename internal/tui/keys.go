@@ -92,11 +92,15 @@ func (m Model) footerKeys() (keys, tail []key.Binding) {
 	case m.focus == focusSidebar:
 		keys = []key.Binding{hint(k.Select, "select project")}
 		copyLink := hint(k.Copy, "copy project link")
-		if m.cursor.kind == nodeProjectRepo {
+		projectKeys := []key.Binding{k.Link, k.New}
+		switch m.cursorNode().kind {
+		case nodeProjectRepo:
 			keys[0], copyLink = hint(k.Select, "narrow to repo"), hint(k.Copy, "copy repo link")
+		case nodeRepo:
+			keys[0], copyLink, projectKeys = hint(k.Select, "select repo"), hint(k.Copy, "copy repo link"), nil
 		}
 		keys = append(keys, m.sideKeys()...)
-		return append(keys, copyLink, k.Link, k.New), tail
+		return append(append(keys, copyLink), projectKeys...), tail
 	}
 	keys = m.sideKeys()
 	if m.focus == focusDetail {

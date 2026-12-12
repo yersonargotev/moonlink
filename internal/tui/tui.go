@@ -13,10 +13,12 @@
 // the whole screen (conversation.go), and esc returns to the list. In
 // the sidebar, j/k move the cursor (›), l/h fold the tree, and enter makes
 // the highlighted pin the current project (shown with a row background), or
-// narrows it to the highlighted project repository, and moves the focus to
-// the list. On start the first pin in sidebar order is the current project.
+// narrows it to the highlighted project repository, or makes the
+// highlighted pinned repository current, and moves the focus to the list.
+// On start the first pin in sidebar order is the current project.
 //
-// Boards come from a board.Snapshot of every pinned project: the cached one
+// Boards come from a board.Snapshot of every pinned project and pinned
+// repository: the cached one
 // at startup, then a background refresh (at startup, on `r`, and every
 // config.RefreshInterval via app.Clock). A request while a refresh runs is
 // coalesced into it. The status line shows "Refreshing" (with the spinner;
@@ -31,7 +33,10 @@
 // (`/`, `esc` clears), a highlight moved by j/k in the list, a detail pane
 // below (enter focuses it; j/k and pgup/pgdn then scroll it), `o` to open
 // the highlighted item through app.System, and `s` to change its project
-// Status through a picker (see status.go). The Issues tab nests sub-issues
+// Status through a picker (see status.go). A pinned repository's lists show
+// its open items (at most board.RepoLimit per kind; the heading says "100
+// of 1.2k" when cut); an item that is also in a pinned project shows as
+// that project's item, with its Status. The Issues tab nests sub-issues
 // under their parent issue, and l/h expand and collapse parents (tree.go).
 //
 // l/→ and h/← fold what is under the cursor and, with nothing to fold,

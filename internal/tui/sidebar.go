@@ -110,6 +110,16 @@ func (m Model) cursorIndex(nodes []node) int {
 	return 0
 }
 
+// cursorNode is the node under the sidebar cursor, or the zero node when
+// the sidebar has none.
+func (m Model) cursorNode() node {
+	nodes := m.nodes()
+	if len(nodes) == 0 {
+		return node{}
+	}
+	return nodes[m.cursorIndex(nodes)]
+}
+
 // moveCursor moves the sidebar cursor by step nodes, stopping at the ends.
 func (m *Model) moveCursor(step int) {
 	nodes := m.nodes()
