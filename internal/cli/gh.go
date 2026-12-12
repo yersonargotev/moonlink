@@ -19,32 +19,48 @@ var errNoGH = notInstalled(gh.ErrNotInstalled)
 
 func newGHCmd(a *app.App) *cobra.Command {
 	return &cobra.Command{
-		Use:   "gh <gh arguments>",
+		Use:   "gh [--profile <name>] <gh arguments>",
 		Short: "Run gh as the profile that owns the repository, without switching accounts",
 		Long: `Run gh with GH_HOST and GH_TOKEN (GH_ENTERPRISE_TOKEN on GitHub Enterprise
 Server) set, for that gh process only, to the first profile on the host that
 owns the repository: the owner of -R/--repo or GH_REPO when given, otherwise of
 the origin remote of the current directory, with an SSH host alias resolved by
 ssh -G. An owner in no profile is an error, never the active account, and an
-exported GH_TOKEN is replaced. The active gh account does not change. Every
-argument goes to gh unchanged, and the exit status is gh's.`,
+exported GH_TOKEN is replaced. The active gh account does not change.
+
+--profile <name>, only as the first argument, is MoonLink's: it names the
+profile to run as when no repository resolves (gh api, gh search, or
+gh repo view <owner>/<repo> outside a clone) or when no profile includes the
+repository owner. It is refused when a profile includes that owner, since that
+profile acts. Every other argument goes to gh unchanged, and the exit status is
+gh's.`,
 		Example: `  moonlink gh pr create --fill
   moonlink gh pr checks 12
-  moonlink gh issue list -R acme/web`,
+  moonlink gh issue list -R acme/web
+  moonlink gh --profile work api user
+  moonlink gh --profile work repo view acme/web`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			name, args, err := leadingProfile(args)
+			if err != nil {
+				return err
+			}
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
 			}
+			var chosen *config.Profile
+			if name != "" {
+				p, err := cfg.ProfileNamed(name)
+				if err != nil {
+					return err
+				}
+				chosen = &p
+			}
 			ctx := cmd.Context()
-			host, owner, err := targetRepo(ctx, a.System, cfg, args)
+			prof, owner, err := ghProfile(ctx, a.System, cfg, args, chosen)
 			if err != nil {
 				return err
-			}
-			prof, ok := cfg.ProfileOn(host, owner)
-			if !ok {
-				return fmt.Errorf("no profile includes %q on %s; add it to a profile's organizations in %s", owner, host, config.Path(a.System))
 			}
 			auth, err := gh.Auth(ctx, a.System, prof)
 			if errors.Is(err, exec.ErrNotFound) {
@@ -53,14 +69,72 @@ argument goes to gh unchanged, and the exit status is gh's.`,
 			if err != nil {
 				return err
 			}
-			if v := gh.TokenVar(host); a.System.Getenv(v) != "" && a.System.Getenv(v) != auth.Token {
-				fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is replaced by the token of profile %s (%s) for %s\n", v, prof.Name, prof.User, owner)
+			if v := gh.TokenVar(prof.Host); a.System.Getenv(v) != "" && a.System.Getenv(v) != auth.Token {
+				target := ""
+				if owner != "" {
+					target = " for " + owner
+				}
+				fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s is replaced by the token of profile %s (%s)%s\n", v, prof.Name, prof.User, target)
 			}
-			_, err = a.System.Exec(ctx, app.Command{Name: "gh", Args: args, Env: gh.Env(host, auth.Token), Interactive: true})
+			_, err = a.System.Exec(ctx, app.Command{Name: "gh", Args: args, Env: gh.Env(prof.Host, auth.Token), Interactive: true})
 			return passedThrough(err, errNoGH)
 		},
 	}
 }
+
+// leadingProfile splits a leading --profile <name> or --profile=<name>,
+// MoonLink's, from the gh arguments after it. A --profile anywhere else is
+// gh's.
+func leadingProfile(args []string) (name string, rest []string, err error) {
+	errNoName := errors.New("--profile needs a profile name: moonlink gh --profile <name> <gh arguments>")
+	switch {
+	case len(args) == 0:
+		return "", args, nil
+	case args[0] == "--profile":
+		if len(args) < 2 || args[1] == "" || strings.HasPrefix(args[1], "-") {
+			return "", nil, errNoName
+		}
+		return args[1], args[2:], nil
+	case strings.HasPrefix(args[0], "--profile="):
+		if name = strings.TrimPrefix(args[0], "--profile="); name == "" {
+			return "", nil, errNoName
+		}
+		return name, args[1:], nil
+	}
+	return "", args, nil
+}
+
+// ghProfile is the profile gh runs as, and the owner of the repository it
+// acts on ("" when none resolves). The profile that includes that owner on
+// its host acts, and refuses a chosen (--profile) profile. With no
+// repository, or an owner no profile includes, the chosen profile acts, and
+// without one it is an error, never the active account.
+func ghProfile(ctx context.Context, sys app.System, cfg config.Config, args []string, chosen *config.Profile) (config.Profile, string, error) {
+	host, owner, err := targetRepo(ctx, sys, cfg, args)
+	var noRepo noRepoError
+	if errors.As(err, &noRepo) && chosen != nil {
+		return *chosen, "", nil
+	}
+	if err != nil {
+		return config.Profile{}, "", err
+	}
+	owning, ok := cfg.ProfileOn(host, owner)
+	switch {
+	case ok && chosen != nil:
+		return config.Profile{}, "", fmt.Errorf("the repository owner %q is in profile %s, which acts on it; drop --profile", owner, owning.Name)
+	case ok:
+		return owning, owner, nil
+	case chosen == nil:
+		return config.Profile{}, "", fmt.Errorf("no profile includes %q on %s; add it to a profile's organizations in %s", owner, host, config.Path(sys))
+	case !strings.EqualFold(chosen.Host, host):
+		return config.Profile{}, "", fmt.Errorf("profile %s is on %s, not %s, where the repository is", chosen.Name, chosen.Host, host)
+	}
+	return *chosen, owner, nil
+}
+
+// noRepoError is targetRepo's error when no repository names an owner:
+// neither -R/--repo, GH_REPO, nor a GitHub origin remote.
+type noRepoError struct{ error }
 
 // targetRepo is the host and owner of the repository gh acts on: the one
 // -R/--repo or GH_REPO names, as gh reads them, or else origin's.
@@ -117,13 +191,13 @@ func repoFlag(args []string) (string, bool) {
 func originRepo(ctx context.Context, sys app.System, cfg config.Config) (host, owner string, err error) {
 	out, err := sys.Exec(ctx, app.Command{Name: "git", Args: []string{"remote", "get-url", "origin"}})
 	if err != nil {
-		return "", "", fmt.Errorf("no origin remote here (%w); run it in a clone or pass -R <owner>/<repo>", err)
+		return "", "", noRepoError{fmt.Errorf("no origin remote here (%w); run it in a clone, pass -R <owner>/<repo> to a command that takes it, or put --profile <name> first", err)}
 	}
 	remote := strings.TrimSpace(string(out))
 	host, path, ssh, ok := splitRemote(remote)
 	owner, _, _ = strings.Cut(strings.TrimPrefix(path, "/"), "/")
 	if !ok || owner == "" {
-		return "", "", fmt.Errorf("origin remote %q names no GitHub repository; pass -R <owner>/<repo>", remote)
+		return "", "", noRepoError{fmt.Errorf("origin remote %q names no GitHub repository; pass -R <owner>/<repo> to a command that takes it, or put --profile <name> first", remote)}
 	}
 	if ssh && !cfg.HasHost(gh.NormalizeHost(host)) {
 		host = sshHostName(ctx, sys, host)

@@ -162,7 +162,7 @@ func TestGHOutsideACloneAsksForTheRepository(t *testing.T) {
 
 	code, _, errOut := runApp(t, a, "gh", "pr", "list")
 
-	if code == 0 || !strings.Contains(errOut, "no origin remote here") || !strings.Contains(errOut, "-R <owner>/<repo>") {
+	if code == 0 || !strings.Contains(errOut, "no origin remote here") || !strings.Contains(errOut, "run it in a clone, pass -R <owner>/<repo> to a command that takes it, or put --profile <name> first") {
 		t.Fatalf("exit %d, stderr %q; want the no-origin error", code, errOut)
 	}
 }
@@ -235,4 +235,166 @@ func TestGHRunsAsTheProfileThatOwnsTheOriginRepository(t *testing.T) {
 	if c := ghRun(t, sys); !slices.Equal(c.Env, workEnv) {
 		t.Errorf("env = %v, want GH_TOKEN of the work profile", c.Env)
 	}
+}
+
+// personalEnv is what gh gets to run as the personal profile.
+var personalEnv = []string{"GH_HOST=github.com", "GH_TOKEN=tok-alice"}
+
+// ghNoClone is healthyMachine in a directory with no origin remote.
+func ghNoClone(t *testing.T) (*fake.System, *app.App) {
+	t.Helper()
+	sys, gh := healthyMachine(t)
+	sys.Respond("git remote get-url origin", fake.Response{Err: errors.New("exit status 2")})
+	return sys, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+}
+
+// ghDidNotRun fails the test when a gh command ran attached to the terminal.
+func ghDidNotRun(t *testing.T, sys *fake.System) {
+	t.Helper()
+	if slices.ContainsFunc(sys.Commands(), func(c app.Command) bool { return c.Name == "gh" && c.Interactive }) {
+		t.Error("gh ran; want it not to run")
+	}
+}
+
+// Outside a clone, a leading --profile picks the profile for a gh command
+// that names no repository, and never reaches gh.
+func TestGHRunsAsTheProfileGivenFirstWhenNoRepositoryResolves(t *testing.T) {
+	for _, args := range [][]string{
+		{"--profile", "personal", "api", "user"},
+		{"--profile=personal", "api", "user"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			sys, a := ghNoClone(t)
+			sys.Respond("gh api user", fake.Response{})
+
+			if code, _, errOut := runApp(t, a, append([]string{"gh"}, args...)...); code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			c := ghRun(t, sys)
+			if !slices.Equal(c.Env, personalEnv) {
+				t.Errorf("env = %v, want %v", c.Env, personalEnv)
+			}
+			if !slices.Equal(c.Args, []string{"api", "user"}) {
+				t.Errorf("gh args = %v, want [api user]", c.Args)
+			}
+		})
+	}
+}
+
+// A --profile after the first argument is gh's own and passes through.
+func TestGHPassesALaterProfileFlagToGH(t *testing.T) {
+	sys, a := ghMachine(t, "https://github.com/acme/web.git")
+	sys.Respond("gh api user --profile personal", fake.Response{})
+
+	if code, _, errOut := runApp(t, a, "gh", "api", "user", "--profile", "personal"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	c := ghRun(t, sys)
+	if !slices.Equal(c.Args, []string{"api", "user", "--profile", "personal"}) {
+		t.Errorf("gh args = %v, want --profile passed through", c.Args)
+	}
+	if !slices.Equal(c.Env, workEnv) {
+		t.Errorf("env = %v, want %v (origin's profile)", c.Env, workEnv)
+	}
+}
+
+// A repository owner in no profile runs as the profile --profile names.
+func TestGHRunsAsTheProfileGivenForAnOwnerInNoProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		ghRepo string
+		origin string
+	}{
+		{"repo flag", []string{"issue", "list", "-R", "oss/tool"}, "", ""},
+		{"GH_REPO", []string{"issue", "list"}, "oss/tool", ""},
+		{"origin", []string{"issue", "list"}, "", "https://github.com/oss/tool.git"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sys, gh := healthyMachine(t)
+			sys.Respond("git remote get-url origin", fake.Response{Stdout: []byte(tc.origin + "\n")})
+			if tc.ghRepo != "" {
+				sys.SetEnv("GH_REPO", tc.ghRepo)
+			}
+			sys.Respond(strings.Join(append([]string{"gh"}, tc.args...), " "), fake.Response{})
+			a := fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh))
+
+			if code, _, errOut := runApp(t, a, append([]string{"gh", "--profile", "personal"}, tc.args...)...); code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			if c := ghRun(t, sys); !slices.Equal(c.Env, personalEnv) {
+				t.Errorf("env = %v, want %v", c.Env, personalEnv)
+			}
+		})
+	}
+}
+
+// When a profile includes the resolved owner, --profile is refused and the
+// error names that profile, as assign does, even when it names that same
+// profile.
+func TestGHRefusesProfileForAnOwnerAProfileIncludes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		ghRepo  string
+		profile string
+	}{
+		{"repo flag, other profile", []string{"issue", "list", "-R", "acme/web"}, "", "personal"},
+		{"GH_REPO, other profile", []string{"issue", "list"}, "acme/web", "personal"},
+		{"origin, other profile", []string{"pr", "list"}, "", "personal"},
+		{"origin, same profile", []string{"pr", "list"}, "", "work"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sys, a := ghMachine(t, "https://github.com/acme/web.git")
+			if tc.ghRepo != "" {
+				sys.SetEnv("GH_REPO", tc.ghRepo)
+			}
+
+			code, _, errOut := runApp(t, a, append([]string{"gh", "--profile", tc.profile}, tc.args...)...)
+
+			if code == 0 || !strings.Contains(errOut, `"acme" is in profile work`) || !strings.Contains(errOut, "drop --profile") {
+				t.Fatalf("exit %d, stderr %q; want the error naming profile work", code, errOut)
+			}
+			ghDidNotRun(t, sys)
+		})
+	}
+}
+
+// An unknown profile fails before gh runs and names the configured ones.
+func TestGHRefusesAnUnknownProfile(t *testing.T) {
+	sys, a := ghNoClone(t)
+
+	code, _, errOut := runApp(t, a, "gh", "--profile", "nope", "api", "user")
+
+	if code == 0 || !strings.Contains(errOut, `no profile named "nope"`) || !strings.Contains(errOut, "personal, work") {
+		t.Fatalf("exit %d, stderr %q; want the unknown-profile error listing personal, work", code, errOut)
+	}
+	ghDidNotRun(t, sys)
+}
+
+// A leading --profile with no name is an error, not a profile named "".
+func TestGHRefusesAProfileFlagWithoutAName(t *testing.T) {
+	for _, args := range [][]string{{"--profile"}, {"--profile="}, {"--profile=", "api", "user"}} {
+		sys, a := ghNoClone(t)
+
+		code, _, errOut := runApp(t, a, append([]string{"gh"}, args...)...)
+
+		if code == 0 || !strings.Contains(errOut, "--profile needs a profile name") {
+			t.Errorf("%v: exit %d, stderr %q; want the missing-name error", args, code, errOut)
+		}
+		ghDidNotRun(t, sys)
+	}
+}
+
+// The chosen profile's token is for its own host; a repository on another
+// host would get the wrong token, so it is refused.
+func TestGHRefusesAProfileOnAnotherHostThanTheRepository(t *testing.T) {
+	sys, a := ghNoClone(t)
+
+	code, _, errOut := runApp(t, a, "gh", "--profile", "personal", "issue", "list", "-R", "ghe.acme.com/oss/tool")
+
+	if code == 0 || !strings.Contains(errOut, "profile personal is on github.com, not ghe.acme.com") {
+		t.Fatalf("exit %d, stderr %q; want the host mismatch error", code, errOut)
+	}
+	ghDidNotRun(t, sys)
 }
