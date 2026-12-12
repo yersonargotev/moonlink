@@ -2,9 +2,14 @@ package github_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,12 +17,47 @@ import (
 	"github.com/yersonargotev/moonlink/internal/github"
 )
 
+// searches answers each GraphQL search request by its query variable q
+// (`{"data":{"search":{"issueCount":0,"nodes":[]}}}` for one it does not
+// know) and records the searches and the queries, safe for the concurrent
+// requests MyWork makes.
+type searches struct {
+	mu      sync.Mutex
+	results map[string]string // the search field's JSON by q
+	qs      []string
+	queries []string
+}
+
+func (s *searches) RoundTrip(req *http.Request) (*http.Response, error) {
+	var in struct {
+		Query     string
+		Variables struct{ Q string }
+	}
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.qs = append(s.qs, in.Variables.Q)
+	s.queries = append(s.queries, in.Query)
+	result, ok := s.results[in.Variables.Q]
+	s.mu.Unlock()
+	if !ok {
+		result = `{"issueCount":0,"nodes":[]}`
+	}
+	return &http.Response{
+		StatusCode: 200,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"data":{"search":` + result + `}}`)),
+		Request:    req,
+	}, nil
+}
+
 // The open My work searches, in order: assigned items, authored pull
 // requests, and pull requests whose review is requested from the user
 // (user-review-requested, so not from their teams).
 func TestMyWorkSearchesTheMineScopeOfTheTokensUser(t *testing.T) {
-	rt := &pages{bodies: []string{`{"data":{
-  "s0":{"issueCount":2,"nodes":[
+	rt := &searches{results: map[string]string{
+		"is:open archived:false assignee:@me sort:updated-desc": `{"issueCount":2,"nodes":[
     {"__typename":"Issue","id":"I_1","number":3,"title":"Third-party bug","url":"https://github.com/oss/tool/issues/3",
      "state":"OPEN","updatedAt":"2026-01-04T10:00:00Z","repository":{"nameWithOwner":"oss/tool"},"author":{"login":"bob"},
      "assignees":{"nodes":[{"login":"alice"}]},"comments":{"totalCount":0},"linkedBranches":{"nodes":[]},
@@ -29,12 +69,12 @@ func TestMyWorkSearchesTheMineScopeOfTheTokensUser(t *testing.T) {
   "s1":{"issueCount":1,"nodes":[
     {"__typename":"PullRequest","id":"PR_1","number":21,"title":"Fix redirect","url":"https://github.com/acme/web/pull/21",
      "state":"OPEN","isDraft":true,"updatedAt":"2026-01-03T10:00:00Z","repository":{"nameWithOwner":"acme/web"},
-     "author":{"login":"alice"},"assignees":{"nodes":[{"login":"alice"}]},"reviewRequests":{"nodes":[]},"comments":{"totalCount":1}}]},
-  "s2":{"issueCount":150,"nodes":[
+     "author":{"login":"alice"},"assignees":{"nodes":[{"login":"alice"}]},"reviewRequests":{"nodes":[]},"comments":{"totalCount":1}}]}`,
+		"is:open is:pr archived:false user-review-requested:@me sort:updated-desc": `{"issueCount":150,"nodes":[
     {"__typename":"PullRequest","id":"PR_2","number":7,"title":"Review me","url":"https://github.com/lib/core/pull/7",
      "state":"OPEN","updatedAt":"2026-01-05T08:00:00Z","repository":{"nameWithOwner":"lib/core"},"author":{"login":"bob"},
      "assignees":{"nodes":[]},"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"alice"}},{"requestedReviewer":{}}]},
-     "comments":{"totalCount":0}}]}}}`}}
+     "comments":{"totalCount":0}}]}`}}
 	c := github.New(github.WithTransport(rt))
 
 	got, err := c.MyWork(context.Background(), app.Auth{Host: "github.com", Token: "t"}, app.OpenItems)
@@ -42,15 +82,16 @@ func TestMyWorkSearchesTheMineScopeOfTheTokensUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantVars := map[string]any{
-		"q0": "is:open archived:false assignee:@me sort:updated-desc",
-		"q1": "is:open is:pr archived:false author:@me sort:updated-desc",
-		"q2": "is:open is:pr archived:false user-review-requested:@me sort:updated-desc",
+	slices.Sort(rt.qs)
+	wantQs := []string{
+		"is:open archived:false assignee:@me sort:updated-desc",
+		"is:open is:pr archived:false author:@me sort:updated-desc",
+		"is:open is:pr archived:false user-review-requested:@me sort:updated-desc",
 	}
-	if len(rt.vars) != 1 || !reflect.DeepEqual(rt.vars[0], wantVars) {
-		t.Errorf("requests = %v, want one with %v", rt.vars, wantVars)
+	if !reflect.DeepEqual(rt.qs, wantQs) {
+		t.Errorf("searches = %q, want %q", rt.qs, wantQs)
 	}
-	if q := rt.queries[0]; !strings.Contains(q, "search(query: $q2, type: ISSUE, first: 100)") {
+	if q := rt.queries[0]; !strings.Contains(q, "search(query: $q, type: ISSUE, first: 100)") {
 		t.Errorf("query = %s", q)
 	}
 	ts := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
@@ -88,9 +129,10 @@ func TestMyWorkCapsClosedPullRequestsAtTheMostRecentHundred(t *testing.T) {
 		authored = append(authored, closedPull(n))
 		assigned = append(assigned, closedPull(60+n))
 	}
-	body := `{"data":{"s4":{"issueCount":60,"nodes":[` + strings.Join(authored, ",") +
-		`]},"s5":{"issueCount":60,"nodes":[` + strings.Join(assigned, ",") + `]}}}`
-	rt := &pages{bodies: []string{body}}
+	rt := &searches{results: map[string]string{
+		"is:closed is:pr archived:false author:@me sort:updated-desc":   `{"issueCount":60,"nodes":[` + strings.Join(authored, ",") + `]}`,
+		"is:closed is:pr archived:false assignee:@me sort:updated-desc": `{"issueCount":60,"nodes":[` + strings.Join(assigned, ",") + `]}`,
+	}}
 	c := github.New(github.WithTransport(rt))
 
 	got, err := c.MyWork(context.Background(), app.Auth{Host: "github.com", Token: "t"}, app.AllItems)
@@ -98,9 +140,8 @@ func TestMyWorkCapsClosedPullRequestsAtTheMostRecentHundred(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rt.vars[0]) != 6 || rt.vars[0]["q3"] != "is:closed is:issue archived:false assignee:@me sort:updated-desc" ||
-		rt.vars[0]["q5"] != "is:closed is:pr archived:false assignee:@me sort:updated-desc" {
-		t.Errorf("searches = %v", rt.vars[0])
+	if len(rt.qs) != 6 || !slices.Contains(rt.qs, "is:closed is:issue archived:false assignee:@me sort:updated-desc") {
+		t.Errorf("searches = %q, want the three open and the three closed", rt.qs)
 	}
 	if len(got.Items) != 100 || got.Items[0].Number != 120 || got.Items[99].Number != 21 || !got.Cut {
 		t.Errorf("got %d items, first #%d, last #%d, cut %v; want 100 from #120 to #21, cut",
