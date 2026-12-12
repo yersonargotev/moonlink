@@ -532,7 +532,8 @@ func toItem(ct *boardContent) (app.Item, bool) {
 			}
 		}
 		for _, pr := range ct.ClosedByPullRequestsReferences.Nodes {
-			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repository.NameWithOwner, Number: pr.Number, URL: pr.URL})
+			it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repository.NameWithOwner, Number: pr.Number, URL: pr.URL,
+				State: app.ItemState(strings.ToLower(pr.State))})
 		}
 		if p := ct.Parent; p != nil {
 			it.Parent = &app.IssueRef{Repo: p.Repository.NameWithOwner, Number: p.Number}

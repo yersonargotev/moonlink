@@ -123,6 +123,9 @@ type GitHub struct {
 	repos        map[orgKey][]string      // see SetRepositories
 	convs        map[convKey]app.Conversation
 	standalone   map[app.Auth][]app.Item // see SetIssue
+	myWork       map[app.Auth]app.MyWork // see SetMyWork
+	myWorkErrs   map[app.Auth]error      // see FailMyWork
+	myWorkCalls  []app.StateFilter       // see MyWorkCalls
 }
 
 type createdIssue struct {
@@ -290,6 +293,8 @@ func NewGitHub() *GitHub {
 		repos:      map[orgKey][]string{},
 		convs:      map[convKey]app.Conversation{},
 		standalone: map[app.Auth][]app.Item{},
+		myWork:     map[app.Auth]app.MyWork{},
+		myWorkErrs: map[app.Auth]error{},
 	}
 }
 
@@ -409,8 +414,8 @@ func (g *GitHub) Item(_ context.Context, auth app.Auth, repo string, number int)
 	return app.Item{}, fmt.Errorf("fake: %s#%d not found on %s for this token", repo, number, auth.Host)
 }
 
-// visible is every item, related pull request, and standalone issue auth
-// can read.
+// visible is every item, related pull request, standalone issue, and My
+// work item auth can read.
 func (g *GitHub) visible(auth app.Auth) []app.Item {
 	var items []app.Item
 	for k, b := range g.boards {
@@ -418,7 +423,63 @@ func (g *GitHub) visible(auth app.Auth) []app.Item {
 			items = append(append(items, b.Items...), b.Related...)
 		}
 	}
-	return append(items, g.standalone[auth]...)
+	return append(append(items, g.standalone[auth]...), g.myWork[auth].Items...)
+}
+
+// SetMyWork scripts what a My work search by token on host finds, in the
+// order given (search's most recently updated first). Like GitHub search it
+// may find more than the mine scope selects, such as a pull request whose
+// review was requested from a team. Unscripted searches find nothing.
+func (g *GitHub) SetMyWork(host, token string, items ...app.Item) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	auth := app.Auth{Host: host, Token: token}
+	w := g.myWork[auth]
+	w.Items = slices.Clone(items)
+	g.myWork[auth] = w
+}
+
+// CutMyWork marks the My work search by token on host as cut: it found more
+// items than it returned.
+func (g *GitHub) CutMyWork(host, token string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	auth := app.Auth{Host: host, Token: token}
+	w := g.myWork[auth]
+	w.Cut = true
+	g.myWork[auth] = w
+}
+
+// FailMyWork makes the My work search by token on host return err.
+func (g *GitHub) FailMyWork(host, token string, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.myWorkErrs[app.Auth{Host: host, Token: token}] = err
+}
+
+// MyWork serves the scripted My work of auth in state.
+func (g *GitHub) MyWork(_ context.Context, auth app.Auth, state app.StateFilter) (app.MyWork, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.myWorkCalls = append(g.myWorkCalls, state)
+	if err := g.myWorkErrs[auth]; err != nil {
+		return app.MyWork{}, err
+	}
+	w := g.myWork[auth]
+	out := app.MyWork{Cut: w.Cut}
+	for _, it := range w.Items {
+		if state == app.AllItems || (state == app.OpenItems) == (it.State == app.StateOpen) {
+			out.Items = append(out.Items, it)
+		}
+	}
+	return out, nil
+}
+
+// MyWorkCalls are the states of every My work search so far, in order.
+func (g *GitHub) MyWorkCalls() []app.StateFilter {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.myWorkCalls)
 }
 
 // SetIssue scripts an issue token can read on host that is an item of no
@@ -497,6 +558,13 @@ func (g *GitHub) updateEverywhere(f func(*app.Item)) {
 		}
 		g.standalone[auth] = items
 	}
+	for auth, w := range g.myWork {
+		w.Items = slices.Clone(w.Items)
+		for i := range w.Items {
+			f(&w.Items[i])
+		}
+		g.myWork[auth] = w
+	}
 }
 
 // AddAssignee adds login to the assignees of content contentID in every
@@ -547,10 +615,20 @@ func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body st
 }
 
 // updateContent applies f to every item and related pull request with
-// contentID in the boards scripted for auth and reports whether there was
-// one.
+// contentID in the boards and the My work scripted for auth and reports
+// whether there was one.
 func (g *GitHub) updateContent(auth app.Auth, contentID string, f func(*app.Item)) bool {
 	found := false
+	if w, ok := g.myWork[auth]; ok {
+		w.Items = slices.Clone(w.Items)
+		for i := range w.Items {
+			if w.Items[i].ContentID == contentID {
+				f(&w.Items[i])
+				found = true
+			}
+		}
+		g.myWork[auth] = w
+	}
 	for k, b := range g.boards {
 		if k.host != auth.Host || k.token != auth.Token {
 			continue

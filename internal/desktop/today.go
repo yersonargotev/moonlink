@@ -69,7 +69,7 @@ func (s *Service) Today(ctx context.Context, project, repo string, all bool) (To
 		repo = ""
 	}
 	build := func(all bool) today.Summary {
-		return today.Build(cfg, snap.Boards, s.app.Clock.Now(), func(b board.Board) board.Query {
+		return today.Build(cfg, snap, s.app.Clock.Now(), func(b board.Board) board.Query {
 			q := board.Query{All: all}
 			if b.Ref() == project {
 				q.Repo = repo

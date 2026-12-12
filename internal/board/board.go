@@ -30,8 +30,14 @@ type Board struct {
 	Profile config.Profile
 }
 
-// Ref is the project's "<owner>/<number>".
-func (b Board) Ref() string { return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number) }
+// Ref is the project's "<owner>/<number>", or "" for a board with no
+// project (MyWork).
+func (b Board) Ref() string {
+	if b.Project.Owner == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/%d", b.Project.Owner, b.Project.Number)
+}
 
 // Load fetches project ref ("<owner>/<number>"), with its related pull
 // requests, as the profile whose owners include its owner, using that
