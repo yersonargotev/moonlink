@@ -85,7 +85,7 @@ func Auth(ctx context.Context, s *Session, p config.Profile) ([]string, error) {
 	}
 	s.OK("logged in", p.User+" on "+p.Host)
 
-	if missing := gh.MissingScopes(acct.Scopes); len(missing) > 0 {
+	if missing := gh.MissingScopes(gh.RequiredScopes, acct.Scopes); len(missing) > 0 {
 		refreshed, err := refresh(ctx, s, p, active, "add the missing scopes "+strings.Join(missing, ", "), "-s", strings.Join(missing, ","))
 		if err != nil {
 			return nil, err
@@ -96,7 +96,7 @@ func Auth(ctx context.Context, s *Session, p config.Profile) ([]string, error) {
 		if acct, _, err = account(ctx, s, p); err != nil {
 			return nil, err
 		}
-		if acct == nil || len(gh.MissingScopes(acct.Scopes)) > 0 {
+		if acct == nil || len(gh.MissingScopes(gh.RequiredScopes, acct.Scopes)) > 0 {
 			return nil, fmt.Errorf("%s on %s still lacks scopes after the refresh; re-run moonlink setup", p.User, p.Host)
 		}
 	}

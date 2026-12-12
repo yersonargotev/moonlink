@@ -195,7 +195,7 @@ func ensureAgent(ctx context.Context, s *Session, r SSHResult) error {
 // skipped, saying so, while missing includes a scope the upload needs.
 func ensureUploaded(ctx context.Context, s *Session, p config.Profile, r SSHResult, missing []string) error {
 	var blocking []string
-	for _, scope := range []string{"admin:public_key", "admin:ssh_signing_key"} {
+	for _, scope := range gh.GitScopes {
 		if slices.Contains(missing, scope) {
 			blocking = append(blocking, scope)
 		}
