@@ -84,6 +84,10 @@ type GitHub interface {
 	// assignableID and returns its assignees afterwards. Assigning someone
 	// already assigned is not an error.
 	AddAssignee(ctx context.Context, auth Auth, assignableID, login string) ([]string, error)
+	// RemoveAssignee unassigns login from the issue or pull request with
+	// node ID assignableID and returns its assignees afterwards.
+	// Unassigning someone not assigned is not an error.
+	RemoveAssignee(ctx context.Context, auth Auth, assignableID, login string) ([]string, error)
 	// AddComment posts body as a comment on the issue or pull request with
 	// node ID subjectID and returns the new comment: its ID, URL, creation
 	// time, and body. Author is left empty; the caller knows whose token

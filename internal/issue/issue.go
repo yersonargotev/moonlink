@@ -1,13 +1,13 @@
 // Package issue is the domain layer for acting on a single issue or pull
 // request: looking it up by "<owner>/<repo>#<number>", reading its
-// conversation, assigning someone, commenting, and attaching a sub-issue to
+// conversation, assigning or unassigning someone, commenting, and attaching a sub-issue to
 // a parent issue. Every call runs as the
 // profile whose owners include the item's repository owner, with that
 // profile's own token; when none does, the calls that take a
 // fallbackProfile run as it: the acting profile (the profile saved with a
 // pinned repository, the profile whose My work found the item, or one the
 // user chose). Never as the active gh account. The CLI
-// (`moonlink issue|pr view|assign|comment`) and the TUI (`enter` on the
+// (`moonlink issue|pr view|assign|unassign|comment`) and the TUI (`enter` on the
 // detail, `a`, `c`) both go through it.
 package issue
 
@@ -147,11 +147,11 @@ func Conversation(ctx context.Context, a *app.App, cfg config.Config, repo strin
 	return c, nil
 }
 
-// Assignment is the outcome of Assign.
+// Assignment is the outcome of Assign and Unassign.
 type Assignment struct {
 	Item    app.Item // it with its assignees afterwards
-	User    string   // who was assigned
-	Changed bool     // false when User was already assigned
+	User    string   // who was assigned (Assign) or unassigned (Unassign)
+	Changed bool     // false when User already was (Assign) or was not (Unassign) assigned
 }
 
 // Assign assigns user to it, or the acting profile's user when user is
@@ -172,6 +172,29 @@ func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, use
 	assignees, err := a.GitHub.AddAssignee(ctx, auth, it.ContentID, user)
 	if err != nil {
 		return Assignment{}, fmt.Errorf("assign %s to %s (profile %s): %w", user, it.Key(), prof.Name, err)
+	}
+	it.Assignees = assignees
+	return Assignment{Item: it, User: user, Changed: true}, nil
+}
+
+// Unassign unassigns user from it, or the acting profile's user when user
+// is empty, as the profile that owns its repository, else as
+// fallbackProfile. Someone not assigned (logins compare case-insensitively)
+// is a no-op that makes no request. User is who was unassigned.
+func Unassign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, user, fallbackProfile string) (Assignment, error) {
+	prof, auth, err := authFor(ctx, a, cfg, it.Repo, fallbackProfile)
+	if err != nil {
+		return Assignment{}, err
+	}
+	if user == "" {
+		user = prof.User
+	}
+	if !it.AssignedTo(user) {
+		return Assignment{Item: it, User: user}, nil
+	}
+	assignees, err := a.GitHub.RemoveAssignee(ctx, auth, it.ContentID, user)
+	if err != nil {
+		return Assignment{}, fmt.Errorf("unassign %s from %s (profile %s): %w", user, it.Key(), prof.Name, err)
 	}
 	it.Assignees = assignees
 	return Assignment{Item: it, User: user, Changed: true}, nil

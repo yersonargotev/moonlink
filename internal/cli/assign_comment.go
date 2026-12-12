@@ -16,12 +16,12 @@ import (
 	"github.com/yersonargotev/moonlink/internal/issue"
 )
 
-// assignedItem is the `<kind> assign --json` schema.
+// assignedItem is the `<kind> assign|unassign --json` schema.
 type assignedItem struct {
 	Key       string   `json:"key"`
 	URL       string   `json:"url"`
-	User      string   `json:"user"`      // who was assigned
-	Changed   bool     `json:"changed"`   // false when user was already assigned
+	User      string   `json:"user"`      // who was assigned or unassigned
+	Changed   bool     `json:"changed"`   // false when user already was (assign) or was not (unassign) assigned
 	Assignees []string `json:"assignees"` // everyone assigned afterwards
 }
 
@@ -36,7 +36,7 @@ type postedComment struct {
 	URL       string    `json:"url"`
 }
 
-// profileFlagHelp describes --profile of assign and comment.
+// profileFlagHelp describes --profile of assign, unassign, and comment.
 const profileFlagHelp = "profile to act as when no profile's owners include the repository owner (default: the profile whose My work has the item)"
 
 // checkKind fails when the item key is of kind got and the command <want>
@@ -102,25 +102,48 @@ func actingProfile(ctx context.Context, a *app.App, cfg config.Config, ref, prof
 	return "", fmt.Errorf("%s: no profile includes %q and none has %s in My work; pass --profile <name> to choose the profile to act as", ref, owner, ref)
 }
 
-// newAssignCmd is `<kind> assign <owner>/<repo>#<n> [--user <login>]
+// assignment is what `<kind> assign` or `<kind> unassign` does: its
+// verb, the write, and the lines it prints.
+type assignment struct {
+	verb, short, userHelp string
+	write                 func(context.Context, *app.App, config.Config, app.Item, string, string) (issue.Assignment, error)
+	done, unchanged       func(key, user string) string
+}
+
+var (
+	assign = assignment{
+		verb: "assign", short: "Assign yourself (or --user) to ", userHelp: "login to assign (default: the profile user)",
+		write:     issue.Assign,
+		done:      func(key, user string) string { return fmt.Sprintf("Assigned %s to %s", user, key) },
+		unchanged: func(key, user string) string { return fmt.Sprintf("%s is already assigned to %s", key, user) },
+	}
+	unassign = assignment{
+		verb: "unassign", short: "Unassign yourself (or --user) from ", userHelp: "login to unassign (default: the profile user)",
+		write:     issue.Unassign,
+		done:      func(key, user string) string { return fmt.Sprintf("Unassigned %s from %s", user, key) },
+		unchanged: func(key, user string) string { return fmt.Sprintf("%s is not assigned to %s", key, user) },
+	}
+)
+
+// newAssignCmd is `<kind> assign|unassign <owner>/<repo>#<n> [--user <login>]
 // [--profile <name>] [--json]`, shared by issues and pull requests.
-func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
+func newAssignCmd(a *app.App, kind app.ItemKind, do assignment) *cobra.Command {
 	var user, profile string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "assign <owner>/<repo>#<number>",
-		Short: "Assign yourself (or --user) to " + kind.Noun(),
+		Use:   do.verb + " <owner>/<repo>#<number>",
+		Short: do.short + kind.Noun(),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(a.System)
 			if err != nil {
 				return err
 			}
-			it, fallbackProfile, err := getItem(cmd.Context(), a, cfg, args[0], kind, "assign", profile)
+			it, fallbackProfile, err := getItem(cmd.Context(), a, cfg, args[0], kind, do.verb, profile)
 			if err != nil {
 				return err
 			}
-			res, err := issue.Assign(cmd.Context(), a, cfg, it, user, fallbackProfile)
+			res, err := do.write(cmd.Context(), a, cfg, it, user, fallbackProfile)
 			if err != nil {
 				return err
 			}
@@ -129,15 +152,15 @@ func newAssignCmd(a *app.App, kind app.ItemKind) *cobra.Command {
 					Key: it.Key(), URL: it.URL, User: res.User, Changed: res.Changed, Assignees: nonNil(res.Item.Assignees),
 				})
 			}
+			line := do.done
 			if !res.Changed {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is already assigned to %s\n", it.Key(), res.User)
-				return err
+				line = do.unchanged
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Assigned %s to %s\n", res.User, it.Key())
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), line(it.Key(), res.User))
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&user, "user", "", "login to assign (default: the profile user)")
+	cmd.Flags().StringVar(&user, "user", "", do.userHelp)
 	cmd.Flags().StringVar(&profile, "profile", "", profileFlagHelp)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the assignment as JSON")
 	return cmd
