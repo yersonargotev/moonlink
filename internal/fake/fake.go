@@ -636,10 +636,20 @@ func (g *GitHub) AddComment(_ context.Context, auth app.Auth, contentID, body st
 }
 
 // updateContent applies f to every item and related pull request with
-// contentID in the boards and the My work scripted for auth and reports
-// whether there was one.
+// contentID in the boards, the My work, and the issues (SetIssue) scripted
+// for auth and reports whether there was one.
 func (g *GitHub) updateContent(auth app.Auth, contentID string, f func(*app.Item)) bool {
 	found := false
+	if items, ok := g.standalone[auth]; ok {
+		items = slices.Clone(items)
+		for i := range items {
+			if items[i].ContentID == contentID {
+				f(&items[i])
+				found = true
+			}
+		}
+		g.standalone[auth] = items
+	}
 	if w, ok := g.myWork[auth]; ok {
 		w.Items = slices.Clone(w.Items)
 		for i := range w.Items {
