@@ -27,6 +27,20 @@ func TestVersionPrintsVersionString(t *testing.T) {
 	}
 }
 
+func TestVersionFlagPrintsWhatVersionPrints(t *testing.T) {
+	code, want, errOut := run(t, "version")
+	if code != 0 {
+		t.Fatalf("moonlink version: exit code %d, stderr: %q", code, errOut)
+	}
+	code, got, errOut := run(t, "--version")
+	if code != 0 {
+		t.Fatalf("moonlink --version: exit code %d, stderr: %q", code, errOut)
+	}
+	if got != want {
+		t.Fatalf("moonlink --version = %q, want %q (what moonlink version prints)", got, want)
+	}
+}
+
 func TestUnknownCommandExitsNonZero(t *testing.T) {
 	code, _, errOut := run(t, "nope")
 	if code == 0 {

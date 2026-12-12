@@ -22,11 +22,13 @@ func TestVersionLdflagsSetTheReportedVersion(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	out, err := exec.Command(bin, "version").Output()
-	if err != nil {
-		t.Fatalf("moonlink version: %v", err)
-	}
-	if got, want := string(out), "moonlink v9.8.7\n"; got != want {
-		t.Fatalf("moonlink version = %q, want %q", got, want)
+	for _, arg := range []string{"version", "--version"} {
+		out, err := exec.Command(bin, arg).Output()
+		if err != nil {
+			t.Fatalf("moonlink %s: %v", arg, err)
+		}
+		if got, want := string(out), "moonlink v9.8.7\n"; got != want {
+			t.Fatalf("moonlink %s = %q, want %q", arg, got, want)
+		}
 	}
 }
