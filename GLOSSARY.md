@@ -9,7 +9,7 @@ A GitHub account on one host, together with the organizations whose projects are
 _Avoid_: Account, identity, login (when meaning the whole binding)
 
 **Acting profile**:
-The profile an action on an item runs as: the profile whose organizations or user include the repository owner; for a repository no profile includes, the profile saved with its pin, else the profile whose My work found the item, else the profile the user names.
+The profile an action on GitHub runs as: the profile whose organizations or user include the owner of the repository it acts on; when no profile includes that owner, or the action names no repository, the profile saved with the repository's pin, else the profile whose My work found the item, else the profile the user names.
 _Avoid_: Active account (that is gh's active login, which MoonLink never acts as), current profile
 
 **Pinned project**:
