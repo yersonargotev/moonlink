@@ -42,6 +42,7 @@ Usage: moonlink-verify <command> [args]
   config org <owner>            add owner to the run profile's organizations (read items outside the sandbox)
   config other <user> [<orgs>]  add a profile "other" for another gh login and its comma-separated
                                 organizations, for the moonlink gh recipes (reads only)
+  config collaborator <owner>   list owner in the "other" profile's collaborator_owners (after config other)
   config noscope <user>         add a profile "noscope" for user, a gh login whose token lacks the project
                                 scope, and pin <user>/1 and <user>/2 (the missing-scope warning; read-only)
   config map <Status> <group>   map the sandbox project's Status name to a Today group (in_progress, up_next,
@@ -592,7 +593,8 @@ cmd_tui() {
 # cmd_config map <Status> <group> writes a status_mapping for the sandbox
 # project (before pinned:, so noscope can still append pins); unmap drops it.
 # cmd_config show <label> copies the run's config, as the binary left it, to
-# evidence/<label>.yaml and prints it.
+# evidence/<label>.yaml and prints it. cmd_config collaborator <owner> gives
+# the other profile collaborator_owners: [<owner>], after its organizations.
 # Only the disposable HOME is touched; the evidence copy is refreshed.
 cmd_config() {
   load_run
@@ -663,7 +665,17 @@ cmd_config() {
       cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
       cat "$V_CONFIG"
       ;;
-    *) die "usage: config clear|show <label>|org <owner>|noscope <user>|other <user> [<orgs>]|map <Status> <group>|unmap|twin" ;;
+    collaborator)
+      local owner="${2:-}"
+      [[ "$owner" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || die "usage: config collaborator <owner>"
+      [[ -f "$V_CONFIG" ]] && grep -q '^  - name: other$' "$V_CONFIG" || die "no other profile in $V_CONFIG; run config other first"
+      grep -q '^    collaborator_owners:' "$V_CONFIG" && die "the config already has collaborator_owners"
+      awk -v o="$owner" '/^  - name: / { other = ($0 == "  - name: other") } { print } other && /^    organizations: \[/ { print "    collaborator_owners: [" o "]" }' \
+        "$V_CONFIG" >"$V_CONFIG.new" && mv "$V_CONFIG.new" "$V_CONFIG"
+      cp "$V_CONFIG" "$V_EVIDENCE/config.yaml"
+      cat "$V_CONFIG"
+      ;;
+    *) die "usage: config clear|show <label>|org <owner>|noscope <user>|other <user> [<orgs>]|collaborator <owner>|map <Status> <group>|unmap|twin" ;;
   esac
 }
 

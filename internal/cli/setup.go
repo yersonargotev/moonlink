@@ -20,8 +20,8 @@ func newSetupCmd(a *app.App) *cobra.Command {
 		Short: "Prepare this machine for each profile, previewing every change",
 		Long: `Prepare this machine for each profile: install gh, log in with the required
 scopes, guide SAML SSO, set up the profile's SSH key and host alias, route the
-profile's organizations through that alias with git URL rewrites, and sign
-commits with the key. Optionally install apm (for moonlink packages install)
+profile's owners (organizations, user, and collaborator_owners) through that
+alias with git URL rewrites, and sign commits with the key. Optionally install apm (for moonlink packages install)
 and add the mlk alias. Every file change is previewed and backed up, and
 re-running changes nothing. Ends with doctor.
 

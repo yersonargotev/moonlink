@@ -5,12 +5,16 @@ A terminal UI and CLI for working GitHub Projects (v2), issues, and pull request
 ## Language
 
 **Profile**:
-A GitHub account on one host, together with the organizations whose projects are reached through that account.
+A GitHub account on one host, together with the organizations whose projects are reached through that account and its collaborator owners.
 _Avoid_: Account, identity, login (when meaning the whole binding)
 
 **Acting profile**:
-The profile an action on GitHub runs as: the profile whose organizations or user include the owner of the repository it acts on; when no profile includes that owner, or the action names no repository, the profile saved with the repository's pin, else the profile whose My work found the item, else the profile the user names.
+The profile an action on GitHub runs as: the profile whose organizations, user, or collaborator owners include the owner of the repository it acts on; when no profile includes that owner, or the action names no repository, the profile saved with the repository's pin, else the profile whose My work found the item, else the profile the user names.
 _Avoid_: Active account (that is gh's active login, which MoonLink never acts as), current profile
+
+**Collaborator owner**:
+An organization or user whose repositories a profile's account reaches as an outside collaborator, not as a member. The profile acts on its repositories as on its organizations', but has no projects or SSO of it.
+_Avoid_: Organization (that is one the account belongs to), guest org
 
 **Pinned project**:
 A project the user chose to show in the TUI sidebar.

@@ -31,16 +31,19 @@ The research behind this is in [`docs/research/agents-multi-account.md`](../rese
   <owner>/<repo>`) take no `-R`, and an environment variable is undocumented and easy to miss. A
   leading `moonlink gh --profile <name>` chooses the profile instead, with the `--profile` rule of
   `assign` and `comment`: it decides when no repository resolves or no profile includes the
-  owner, and is refused when a profile includes it, even when it names that profile. Unlike them,
-  `moonlink gh` without `--profile` does not fall back to the profile saved with a pinned
-  repository or to the one whose My work has an item: an owner in no profile still fails.
+  owner, and is refused when a profile includes it, even when it names that profile. Like them,
+  `moonlink gh` without `--profile` falls back to the profile saved with a pinned repository;
+  unlike them, not to the one whose My work has an item, since a gh command names no item.
 
 ## Consequences
 
 - An organization two profiles list is run as the first one on that host that lists it, as other MoonLink
   commands use the first profile that lists it: a guest account that reaches another organization's project is a supported setup.
-- An organization the account reaches only as a collaborator, not a member, is not found by
-  `moonlink init` and has to be added to the profile by hand.
+- An owner the account reaches only as an outside collaborator, not a member, is not found by
+  `moonlink init`. It goes in the profile's `collaborator_owners` by hand, which routes every
+  repository of that owner to the profile without the per-organization checks (SSO) or project
+  discovery of `organizations`; pinning a repository with `repo pin --profile` routes that one
+  repository instead.
 - The agent guide tells agents to use `moonlink gh` instead of `gh` inside a repository.
 - A leading `--profile <name>` (or `--profile=<name>`) is MoonLink's and is never passed to `gh`; every
   other argument, including a `--profile` in any other position, still passes through untouched.

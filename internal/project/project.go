@@ -67,12 +67,12 @@ func Discover(ctx context.Context, a *app.App, auths *gh.Auths, cfg config.Confi
 	for _, p := range cfg.Profiles {
 		auth, err := auths.Auth(ctx, p)
 		if err != nil {
-			for _, o := range p.Owners() {
+			for _, o := range p.ProjectOwners() {
 				errs = append(errs, &OwnerError{p.Name, o, err})
 			}
 			continue
 		}
-		for _, o := range p.Owners() {
+		for _, o := range p.ProjectOwners() {
 			ps, err := a.GitHub.Projects(ctx, auth, o)
 			if pe, ok := ScopeFailure(p.Name, err); ok {
 				errs = append(errs, pe)
