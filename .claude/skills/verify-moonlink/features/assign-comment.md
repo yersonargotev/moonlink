@@ -47,7 +47,7 @@ Preconditions:
 
 ## Gotchas
 
-- The helper refuses `assign` and `comment` (of `issue` and `pr`) unless the mutation is in `MOONLINK_VERIFY_ALLOW` and the item is exactly `MOONLINK_VERIFY_ITEM` or `MOONLINK_VERIFY_PR`. Do not work around it.
+- The helper refuses `assign` and `comment` (of `issue` and `pr`) unless the mutation is in `MOONLINK_VERIFY_ALLOW` and the item is exactly `MOONLINK_VERIFY_ITEM` or `MOONLINK_VERIFY_PR`. Do not work around it. The one exception is a `comment` whose `--body` is blank: MoonLink refuses it after reading the item and before writing, so it may name any item, to prove which profile reads it (**Acting profile**).
 - None of these mutations can be undone through MoonLink. **Unassign** and **Delete the comment** are part of each recipe, not optional cleanup; `cleanup` does not do them.
 - A comment notifies the item's subscribers even when deleted right after. Use items only the sandbox user watches.
 - Assigning the sandbox user to `MOONLINK_VERIFY_PR` puts it in the user's mine scope (`pr list`, the PRs tab) until it is unassigned, which other recipes running at the same time would see. Unassign right away.
