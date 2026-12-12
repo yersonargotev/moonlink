@@ -26,6 +26,12 @@ The research behind this is in [`docs/research/agents-multi-account.md`](../rese
   and the ones that take only literal values mean pasting tokens into plain-text files.
 - **MoonLink commands for each pull request flow (`pr create`, checks, diff, …).** Rejected: it
   means reimplementing gh's flows, including push and branch handling, that agents already know.
+- **`GH_REPO` as the only way to choose a profile without a repository.** Rejected: commands that
+  name no repository (`gh api`, `gh search`) or name it only positionally (`gh repo view
+  <owner>/<repo>`) take no `-R`, and an environment variable is undocumented and easy to miss. A
+  leading `moonlink gh --profile <name>` chooses the profile instead, by the same Acting profile rule
+  as `assign` and `comment`: it decides when no repository resolves or no profile includes the
+  owner, and is refused when a profile includes it.
 
 ## Consequences
 
@@ -34,3 +40,5 @@ The research behind this is in [`docs/research/agents-multi-account.md`](../rese
 - An organization the account reaches only as a collaborator, not a member, is not found by
   `moonlink init` and has to be added to the profile by hand.
 - The agent guide tells agents to use `moonlink gh` instead of `gh` inside a repository.
+- A leading `--profile <name>` (or `--profile=<name>`) is MoonLink's and is never passed to `gh`; every
+  other argument, including a `--profile` in any other position, still passes through untouched.

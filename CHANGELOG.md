@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The TUI sidebar ends with a Repositories section of the pinned repositories, grouped by owner. Selecting one lists its 100 most recently updated open issues and as many open pull requests in Issues and PRs, whether or not they are in a project, with `m` for `mine` or `all`, and the heading says when a list was cut (`100 of 1.2k`). An item that is also in a pinned project keeps its Status there; the others show `not in project`. Pinned repositories are cached and refreshed like pinned projects, and leave Today unchanged.
 - `issue create` without `--project` creates the issue in `--repo` (as `<owner>/<repo>`) only, assigned to you, as the profile that owns the repository owner or the profile saved with its pin; `--status` needs `--project`, and `--parent` works either way. In the TUI, `n` in a pinned repository creates an issue in that repository.
 - `issue unassign` and `pr unassign` undo `assign`, with its flags (`--user`, `--profile`, `--json`), JSON, and acting profile. Unassigning a login that is not assigned prints `changed: false` and exits 0.
+- `moonlink gh --profile <name> <gh arguments>` (or `--profile=<name>`, first argument only) runs `gh` as that profile when no repository resolves, as for `gh api`, `gh search`, or `gh repo view <owner>/<repo>` outside a clone, or when no profile includes the repository owner. It is refused when a profile includes that owner and never reaches `gh`. The no-origin error now points to it.
 
 ### Changed
 

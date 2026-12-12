@@ -315,6 +315,11 @@ create_repo_ok() {
 # profile, so a write would land outside the sandbox.
 guard_gh() {
   local a
+  # A leading --profile is MoonLink's and never reaches gh.
+  case "${1:-}" in
+    --profile=*) shift ;;
+    --profile) shift; shift || true ;;
+  esac
   case "${1:-}/${2:-}" in
     api/*)
       for a in "$@"; do
@@ -322,8 +327,8 @@ guard_gh() {
           -X* | --method* | -f* | -F* | --field* | --raw-field* | --input*) die "refusing 'moonlink gh api $*': only GET requests without fields" ;;
         esac
       done ;;
-    repo/view | pr/list | pr/view | pr/diff | pr/checks | pr/status | issue/list | issue/view | issue/status) ;;
-    *) die "refusing 'moonlink gh ${1:-} ${2:-}': only reads (api GET, repo view, pr list|view|diff|checks|status, issue list|view|status)" ;;
+    repo/view | pr/list | pr/view | pr/diff | pr/checks | pr/status | issue/list | issue/view | issue/status | search/*) ;;
+    *) die "refusing 'moonlink gh ${1:-} ${2:-}': only reads (api GET, repo view, pr list|view|diff|checks|status, issue list|view|status, search)" ;;
   esac
 }
 
