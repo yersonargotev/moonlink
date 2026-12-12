@@ -759,15 +759,20 @@ func (m Model) viewTabs() string {
 }
 
 // failures are the errors of the pinned projects that failed to load, in
-// pin order, then with repos those of the pinned repositories. Errors with the same text count once: every project of a
+// pin order, then of the My work searches that failed, in profile order,
+// then with repos those of the pinned repositories. Errors with the same
+// text count once: every project of a
 // profile whose token lacks a scope fails with the same
 // project.ProfileError.
 func (m Model) failures(repos bool) []error {
 	var errs []error
 	seen := map[string]bool{}
-	refs := make([]string, 0, len(m.cfg.Pinned)+len(m.cfg.PinnedRepos))
+	refs := make([]string, 0, len(m.cfg.Pinned)+len(m.cfg.Profiles)+len(m.cfg.PinnedRepos))
 	for _, p := range m.cfg.Pinned {
 		refs = append(refs, p.Ref())
+	}
+	for _, p := range m.cfg.Profiles {
+		refs = append(refs, board.MyWorkKey(p))
 	}
 	if repos {
 		for _, r := range m.cfg.PinnedRepos {

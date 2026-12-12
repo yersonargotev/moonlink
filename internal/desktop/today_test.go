@@ -66,8 +66,9 @@ func todayBoards() []app.Board {
 	}}
 }
 
-// todayService is a refreshed service over todayBoards with its clock at now.
-func todayService(t *testing.T, now time.Time) *desktop.Service {
+// todayService is a refreshed service over todayBoards, and alice's My
+// work search finding myWork, with its clock at now.
+func todayService(t *testing.T, now time.Time, myWork ...app.Item) *desktop.Service {
 	t.Helper()
 	sys := fake.NewSystem(t)
 	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", todayConfig)
@@ -79,6 +80,7 @@ func todayService(t *testing.T, now time.Time) *desktop.Service {
 	for _, b := range todayBoards() {
 		gh.SetBoard("github.com", "tok-alice", b)
 	}
+	gh.SetMyWork("github.com", "tok-alice", myWork...)
 	s := desktop.New(fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh), fake.WithClock(fake.NewClock(now))))
 	if _, err := s.Sidebar(context.Background()); err != nil {
 		t.Fatal(err)
@@ -212,5 +214,37 @@ func TestTodayNarrowsOnlyTheCurrentProject(t *testing.T) {
 	}
 	if got.Repo != "" || got.Shown != 5 {
 		t.Errorf("narrowed to a repository the project lacks: repo %q shown %d, want the narrowing dropped", got.Repo, got.Shown)
+	}
+}
+
+// My work reaches Today through the shared data layer: an item in no pinned
+// project is a row without a project, placed by its derived state, and an
+// item of a pinned project that search finds too stays the project's row.
+func TestTodayShowsMyWorkItemsWithoutAProject(t *testing.T) {
+	s := todayService(t, fake.Epoch,
+		app.Item{Kind: app.KindPullRequest, Repo: "oss/tool", Number: 8, Title: "Upstream fix", State: app.StateOpen,
+			Author: "alice", URL: "https://github.com/oss/tool/pull/8"},
+		app.Item{Kind: app.KindIssue, Repo: "acme/web", Number: 18, Title: "Fix login", State: app.StateOpen, Assignees: []string{"alice"}})
+
+	got, err := s.Today(context.Background(), "acme/12", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := [][]string{
+		{"In progress", "acme/web#18", "alice/notes#7", "oss/tool#8"},
+		{"Up next", "acme/api#5"},
+		{"Done since Friday", "acme/api#2", "acme/api#19"},
+	}
+	if !reflect.DeepEqual(shape(got), want) {
+		t.Fatalf("groups = %v, want %v", shape(got), want)
+	}
+	wantRow := desktop.TodayRow{Ref: "oss/tool#8", Kind: "pull_request", Repo: "oss/tool", Number: 8, Title: "Upstream fix",
+		URL: "https://github.com/oss/tool/pull/8", State: "open", Assignees: []string{}}
+	if r := got.Groups[0].Rows[2]; !reflect.DeepEqual(r, wantRow) {
+		t.Errorf("row = %+v\nwant  %+v", r, wantRow)
+	}
+	if got.Shown != 6 || got.Total != 7 {
+		t.Errorf("shown %d/%d, want 6/7", got.Shown, got.Total)
 	}
 }

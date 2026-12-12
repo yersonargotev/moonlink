@@ -415,7 +415,7 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	lines = append(lines, wrap(strings.Join(append(summary, status, plural(it.Comments, "comment")), " · "), width)...)
 	var project []string
 	if b.Repo == nil {
-		project = []string{b.Ref() + " " + b.Project.Title}
+		project = []string{strings.TrimSpace(b.Ref() + " " + b.Project.Title)}
 	}
 	lines = append(lines, field("Project", project)...)
 	lines = append(lines, field("Repo", []string{it.Repo})...)

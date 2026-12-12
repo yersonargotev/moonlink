@@ -104,5 +104,5 @@ func (r *Replay) rebuild() {
 			}
 		}
 	}
-	r.snap = Snapshot{Boards: boards, Repos: repos}
+	r.snap = Snapshot{Boards: boards, Repos: repos, MyWork: r.base.MyWork}
 }

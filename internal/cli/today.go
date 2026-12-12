@@ -16,13 +16,14 @@ import (
 )
 
 // newTodayCmd is `today [--all] [--json]`: the Today summary across pinned
-// projects. A project that fails to load is reported as a warning on
-// stderr and exits 1 after printing the rest, like `project list`.
+// projects and the My work of every profile. A project or a My work search
+// that fails is reported as a warning on stderr and exits 1 after printing
+// the rest, like `project list`.
 func newTodayCmd(a *app.App) *cobra.Command {
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "today",
-		Short: "Show your in-progress, up-next, and recently done items across pinned projects",
+		Short: "Show your in-progress, up-next, and recently done items across pinned projects and My work",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(a.System)
@@ -33,7 +34,7 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			refresh.PinnedRepos = nil // Today leaves pinned repositories out: reading them would only cost requests
 			snap, failed := board.Refresh(cmd.Context(), a, refresh, board.Snapshot{})
 			q := board.Query{All: allScope(cmd, cfg, all)}
-			s := today.Build(cfg, snap.Boards, a.Clock.Now(), func(board.Board) board.Query { return q })
+			s := today.Build(cfg, snap, a.Clock.Now(), func(board.Board) board.Query { return q })
 			if asJSON {
 				err = writeTodayJSON(cmd.OutOrStdout(), s)
 			} else {
@@ -45,6 +46,11 @@ func newTodayCmd(a *app.App) *cobra.Command {
 			var warnings []error
 			for _, p := range cfg.Pinned {
 				if e := failed[p.Ref()]; e != nil {
+					warnings = append(warnings, e)
+				}
+			}
+			for _, p := range cfg.Profiles {
+				if e := failed[board.MyWorkKey(p)]; e != nil {
 					warnings = append(warnings, e)
 				}
 			}
@@ -64,7 +70,7 @@ func writeTodayTable(w io.Writer, s today.Summary) error {
 		fmt.Fprintf(w, "%s (%d)\n", g.Title, len(g.Rows))
 		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 		for _, r := range g.Rows {
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", display.Clean(r.Item.Key()), display.Clean(r.Item.Title), display.Clean(r.Board.Ref()), orDash(display.Clean(r.Marker)))
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", display.Clean(r.Item.Key()), display.Clean(r.Item.Title), orDash(display.Clean(r.Board.Ref())), orDash(display.Clean(r.Marker)))
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -102,7 +108,8 @@ type todayItem struct {
 	Key     string `json:"key"`
 	Kind    string `json:"kind"`
 	Title   string `json:"title"`
-	Project string `json:"project"`
+	Project string `json:"project"` // the pinned project's "<owner>/<number>", or "" for an item in no pinned project
+	Profile string `json:"profile"` // the profile the item was read as
 	State   string `json:"state"`
 	Status  string `json:"status"`
 	Marker  string `json:"marker"` // "merged", "done", "requested", or the Status name
@@ -118,7 +125,7 @@ func writeTodayJSON(w io.Writer, s today.Summary) error {
 		items := make([]todayItem, 0, len(g.Rows))
 		for _, r := range g.Rows {
 			items = append(items, todayItem{
-				Key: r.Item.Key(), Kind: string(r.Item.Kind), Title: r.Item.Title, Project: r.Board.Ref(),
+				Key: r.Item.Key(), Kind: string(r.Item.Kind), Title: r.Item.Title, Project: r.Board.Ref(), Profile: r.Board.Profile.Name,
 				State: r.Item.StateLabel(), Status: r.Item.Status, Marker: r.Marker, URL: r.Item.URL,
 			})
 		}
