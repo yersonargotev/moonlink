@@ -21,8 +21,16 @@ import (
 	"github.com/yersonargotev/moonlink/internal/config"
 )
 
-// RequiredScopes are the OAuth scopes MoonLink needs on every account.
-var RequiredScopes = []string{"repo", "read:org", "project", "admin:public_key", "admin:ssh_signing_key"}
+// APIScopes are the OAuth scopes MoonLink's reads and writes need.
+var APIScopes = []string{"repo", "read:org", "project"}
+
+// GitScopes are the OAuth scopes only setup needs, to upload the SSH
+// authentication and signing keys of git over SSH.
+var GitScopes = []string{"admin:public_key", "admin:ssh_signing_key"}
+
+// RequiredScopes are the OAuth scopes MoonLink asks for on every account:
+// APIScopes, then GitScopes.
+var RequiredScopes = slices.Concat(APIScopes, GitScopes)
 
 // ErrNotInstalled means the gh binary was not found.
 var ErrNotInstalled = errors.New("gh is not installed")
@@ -175,10 +183,10 @@ func TokenVar(host string) string {
 // host taken for github.com.
 func NormalizeHost(host string) string { return ghauth.NormalizeHostname(host) }
 
-// MissingScopes returns the RequiredScopes absent from have.
-func MissingScopes(have []string) []string {
+// MissingScopes returns the scopes of want absent from have.
+func MissingScopes(want, have []string) []string {
 	var missing []string
-	for _, s := range RequiredScopes {
+	for _, s := range want {
 		if !slices.Contains(have, s) {
 			missing = append(missing, s)
 		}
