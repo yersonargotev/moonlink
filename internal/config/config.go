@@ -147,7 +147,8 @@ func (c Config) RepoProfile(owner, saved string) (Profile, bool) {
 	if p, ok := c.ProfileFor(owner); ok {
 		return p, true
 	}
-	return c.profileNamed(saved)
+	p, err := c.ProfileNamed(saved)
+	return p, err == nil
 }
 
 // ProfileForRepo is the profile that reads and writes repository
@@ -161,12 +162,14 @@ func (c Config) ProfileForRepo(owner, name string) (Profile, bool) {
 	return c.RepoProfile(owner, saved)
 }
 
-func (c Config) profileNamed(name string) (Profile, bool) {
+// ProfileNamed is the profile called name; its error says no profile has
+// that name.
+func (c Config) ProfileNamed(name string) (Profile, error) {
 	i := slices.IndexFunc(c.Profiles, func(p Profile) bool { return name != "" && p.Name == name })
 	if i < 0 {
-		return Profile{}, false
+		return Profile{}, fmt.Errorf("no profile named %q", name)
 	}
-	return c.Profiles[i], true
+	return c.Profiles[i], nil
 }
 
 // Profile binds a host and a gh account to the organizations it owns.
@@ -319,9 +322,11 @@ func (c *Config) normalize() error {
 		switch _, covered := c.ProfileFor(r.Owner); {
 		case r.Owner == "" || r.Name == "":
 			return fmt.Errorf("pinned_repos %d: owner and name are required", i+1)
-		case r.Profile != "" && !slices.ContainsFunc(c.Profiles, func(p Profile) bool { return p.Name == r.Profile }):
-			return fmt.Errorf("pinned_repos %s: no profile named %q", r.Repo(), r.Profile)
-		case r.Profile == "" && !covered:
+		case r.Profile != "":
+			if _, err := c.ProfileNamed(r.Profile); err != nil {
+				return fmt.Errorf("pinned_repos %s: %w", r.Repo(), err)
+			}
+		case !covered:
 			return fmt.Errorf("pinned_repos %s: no profile includes %q; set its profile", r.Repo(), r.Owner)
 		}
 	}

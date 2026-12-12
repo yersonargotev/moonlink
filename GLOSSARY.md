@@ -8,6 +8,10 @@ A terminal UI and CLI for working GitHub Projects (v2), issues, and pull request
 A GitHub account on one host, together with the organizations whose projects are reached through that account.
 _Avoid_: Account, identity, login (when meaning the whole binding)
 
+**Acting profile**:
+The profile an action on an item runs as: the profile whose organizations or user include the repository owner; for a repository no profile includes, the profile saved with its pin, else the profile whose My work found the item, else the profile the user names.
+_Avoid_: Active account (that is gh's active login, which MoonLink never acts as), current profile
+
 **Pinned project**:
 A project the user chose to show in the TUI sidebar.
 _Avoid_: Favorite, saved project, bookmark
@@ -78,7 +82,7 @@ _Avoid_: Timeline (GitHub's term, which also holds events), discussion (GitHub D
 
 **Entry**:
 One of a conversation's comments or reviews, after the description, in the order they were written.
-_Avoid_: Event (GitHub's timeline term), item (that is an issue or pull request in a project), post
+_Avoid_: Event (GitHub's timeline term), item (that is an issue or pull request), post
 
 **Message**:
 The authored text of a description, comment, review, or review thread comment: its author, when it was written, its Markdown body, and its reactions. GitHub can hide one.

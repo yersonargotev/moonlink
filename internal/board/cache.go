@@ -236,7 +236,7 @@ func (c cacheBoard) board() Board {
 		b.Related = append(b.Related, ci.item())
 	}
 	if r := c.Repo; r != nil {
-		b.Repo = &Repo{Name: r.Name, Issues: r.Issues, PullRequests: r.PullRequests}
+		b.Repo = &Repo{Name: r.Name, OpenCounts: app.OpenCounts{Issues: r.Issues, PullRequests: r.PullRequests}}
 	}
 	return b
 }

@@ -196,10 +196,10 @@ func TestListWithoutProjectWarnsAboutAFailedMyWorkSearch(t *testing.T) {
 }
 
 // An item of a listed project that the project's scope leaves out, such as
-// one assigned to the user of another profile, is not added from My work:
-// it is in a project, so its project decides whether it is listed, as in
-// today.
-func TestListWithoutProjectLeavesAProjectItemToItsProject(t *testing.T) {
+// one assigned to the user of another profile, is still listed from My
+// work: an item is skipped only when a project row lists it, so no item of
+// My work goes missing.
+func TestListWithoutProjectListsAMyWorkItemItsProjectLeftOut(t *testing.T) {
 	personal := []app.Item{
 		// acme/web#30 is an item of acme/12, read as alice-acme, but assigned to alice.
 		{Kind: app.KindIssue, Repo: "acme/web", Number: 30, Title: "Polish", State: app.StateOpen, Assignees: []string{"alice"}},
@@ -207,7 +207,7 @@ func TestListWithoutProjectLeavesAProjectItemToItsProject(t *testing.T) {
 
 	got := projectKeys(itemsJSON(t, listMyWorkApp(t, personal, nil), "issue", "list"))
 
-	want := []string{"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#18"}
+	want := []string{"alice-labs/1 alice-labs/bot#3", "alice-labs/1 alice-labs/bot#4", "acme/12 acme/web#18", " acme/web#30"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("issue list =\n%v\nwant\n%v", got, want)
 	}

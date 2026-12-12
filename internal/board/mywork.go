@@ -88,6 +88,11 @@ func FoundBy(ctx context.Context, a *app.App, cfg config.Config, ref string) (pr
 	return config.Profile{}, false, err
 }
 
+// ItemKey is the identity of item it read on host, across boards and
+// profiles: the host and the item reference, lower-cased, since GitHub
+// compares owner and repository names case-insensitively.
+func ItemKey(host string, it app.Item) string { return host + " " + strings.ToLower(it.Key()) }
+
 // WorkItem is an item of My work as one list across profiles: found by
 // one or more profiles, it counts the roles of every one of them.
 type WorkItem struct {
@@ -110,7 +115,7 @@ func (s Snapshot) Work(query func(Board) Query) []WorkItem {
 		q := query(w.Board)
 		q.All = false
 		for _, it := range w.Select(q) {
-			k := w.Profile.Host + " " + strings.ToLower(it.Key())
+			k := ItemKey(w.Profile.Host, it)
 			i, ok := at[k]
 			if !ok {
 				at[k] = len(out)

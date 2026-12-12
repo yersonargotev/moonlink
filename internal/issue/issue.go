@@ -3,9 +3,10 @@
 // conversation, assigning someone, commenting, and attaching a sub-issue to
 // a parent issue. Every call runs as the
 // profile whose owners include the item's repository owner, with that
-// profile's own token; when none does, the calls that take an as profile
-// run as it (the profile whose My work found the item, or one the user
-// chose). Never as the active gh account. The CLI
+// profile's own token; when none does, the calls that take a
+// fallbackProfile run as it: the acting profile (the profile saved with a
+// pinned repository, the profile whose My work found the item, or one the
+// user chose). Never as the active gh account. The CLI
 // (`moonlink issue|pr view|assign|comment`) and the TUI (`enter` on the
 // detail, `a`, `c`) both go through it.
 package issue
@@ -21,9 +22,9 @@ import (
 )
 
 // Get fetches the issue or pull request ref as the profile that owns its
-// repository, else as profile as (see authFor); its Kind says which it is.
-func Get(ctx context.Context, a *app.App, cfg config.Config, ref, as string) (app.Item, error) {
-	f, err := lookup(ctx, a, cfg, ref, as)
+// repository, else as fallbackProfile (see authFor); its Kind says which it is.
+func Get(ctx context.Context, a *app.App, cfg config.Config, ref, fallbackProfile string) (app.Item, error) {
+	f, err := lookup(ctx, a, cfg, ref, fallbackProfile)
 	return f.item, err
 }
 
@@ -36,14 +37,14 @@ type found struct {
 }
 
 // lookup fetches the issue or pull request ref as the profile that owns its
-// repository, else as profile as. Its errors name ref, and the profile once
+// repository, else as fallbackProfile. Its errors name ref, and the profile once
 // one is picked.
-func lookup(ctx context.Context, a *app.App, cfg config.Config, ref, as string) (found, error) {
+func lookup(ctx context.Context, a *app.App, cfg config.Config, ref, fallbackProfile string) (found, error) {
 	repo, number, err := app.ParseItemRef(ref)
 	if err != nil {
 		return found{}, err
 	}
-	prof, auth, err := authFor(ctx, a, cfg, repo, as)
+	prof, auth, err := authFor(ctx, a, cfg, repo, fallbackProfile)
 	if err != nil {
 		return found{}, fmt.Errorf("%s: %w", ref, err)
 	}
@@ -133,9 +134,9 @@ func SetParent(ctx context.Context, a *app.App, cfg config.Config, ref, parentRe
 }
 
 // Conversation fetches the conversation of issue or pull request
-// repo#number as the profile that owns its repository, else as profile as.
-func Conversation(ctx context.Context, a *app.App, cfg config.Config, repo string, number int, as string) (app.Conversation, error) {
-	prof, auth, err := authFor(ctx, a, cfg, repo, as)
+// repo#number as the profile that owns its repository, else as fallbackProfile.
+func Conversation(ctx context.Context, a *app.App, cfg config.Config, repo string, number int, fallbackProfile string) (app.Conversation, error) {
+	prof, auth, err := authFor(ctx, a, cfg, repo, fallbackProfile)
 	if err != nil {
 		return app.Conversation{}, err
 	}
@@ -154,11 +155,11 @@ type Assignment struct {
 }
 
 // Assign assigns user to it, or the acting profile's user when user is
-// empty, as the profile that owns its repository, else as profile as.
+// empty, as the profile that owns its repository, else as fallbackProfile.
 // Someone already assigned (logins compare case-insensitively) is a
 // no-op that makes no request.
-func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, user, as string) (Assignment, error) {
-	prof, auth, err := authFor(ctx, a, cfg, it.Repo, as)
+func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, user, fallbackProfile string) (Assignment, error) {
+	prof, auth, err := authFor(ctx, a, cfg, it.Repo, fallbackProfile)
 	if err != nil {
 		return Assignment{}, err
 	}
@@ -178,13 +179,13 @@ func Assign(ctx context.Context, a *app.App, cfg config.Config, it app.Item, use
 
 // Comment posts body on it and returns it with its comment count
 // afterwards, plus the new comment, authored by the acting profile's user:
-// the profile that owns its repository, else profile as. A blank body is
+// the profile that owns its repository, else fallbackProfile. A blank body is
 // refused.
-func Comment(ctx context.Context, a *app.App, cfg config.Config, it app.Item, body, as string) (app.Item, app.Message, error) {
+func Comment(ctx context.Context, a *app.App, cfg config.Config, it app.Item, body, fallbackProfile string) (app.Item, app.Message, error) {
 	if strings.TrimSpace(body) == "" {
 		return app.Item{}, app.Message{}, fmt.Errorf("comment is empty")
 	}
-	prof, auth, err := authFor(ctx, a, cfg, it.Repo, as)
+	prof, auth, err := authFor(ctx, a, cfg, it.Repo, fallbackProfile)
 	if err != nil {
 		return app.Item{}, app.Message{}, err
 	}
@@ -198,11 +199,11 @@ func Comment(ctx context.Context, a *app.App, cfg config.Config, it app.Item, bo
 }
 
 // authFor picks the profile whose owners include repo's owner, else the
-// profile named as ("" for none), and its token. With neither, its error
+// profile named fallbackProfile ("" for none), and its token. With neither, its error
 // names the owner no profile includes.
-func authFor(ctx context.Context, a *app.App, cfg config.Config, repo, as string) (config.Profile, app.Auth, error) {
+func authFor(ctx context.Context, a *app.App, cfg config.Config, repo, fallbackProfile string) (config.Profile, app.Auth, error) {
 	owner, _, _ := strings.Cut(repo, "/")
-	if prof, ok := cfg.RepoProfile(owner, as); ok {
+	if prof, ok := cfg.RepoProfile(owner, fallbackProfile); ok {
 		auth, err := gh.Auth(ctx, a.System, prof)
 		return prof, auth, err
 	}

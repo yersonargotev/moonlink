@@ -393,20 +393,26 @@ func (k ItemKind) Command() string {
 }
 
 // RepoItems are a repository's open issues and pull requests as GitHub.RepoItems
-// reads them: Items holds at most its limit of each kind, out of Issues
-// and PullRequests.
+// reads them: Items holds at most its limit of each kind, out of the
+// OpenCounts.
 type RepoItems struct {
-	Items        []Item // issues, then pull requests, each most recently updated first
-	Issues       int    // open issues in the repository
-	PullRequests int    // open pull requests in the repository
+	Items []Item // issues, then pull requests, each most recently updated first
+	OpenCounts
+}
+
+// OpenCounts are how many issues and pull requests are open in a
+// repository.
+type OpenCounts struct {
+	Issues       int
+	PullRequests int
 }
 
 // Total is how many items of kind k are open in the repository.
-func (r RepoItems) Total(k ItemKind) int {
+func (c OpenCounts) Total(k ItemKind) int {
 	if k == KindPullRequest {
-		return r.PullRequests
+		return c.PullRequests
 	}
-	return r.Issues
+	return c.Issues
 }
 
 // ItemState is an item's lifecycle state on GitHub (not its project Status).

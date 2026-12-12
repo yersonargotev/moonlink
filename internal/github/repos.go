@@ -76,24 +76,14 @@ const repoItemsQuery = `query($owner: String!, $name: String!, $first: Int!) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
       totalCount
-      nodes {
-        __typename id number title url state closedAt updatedAt
-        repository { nameWithOwner }
-        author { login }
-        assignees(first: 20) { nodes { login } }
-        comments { totalCount }
-        linkedBranches(first: 5) { nodes { ref { name } } }
-        closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-        parent { number repository { nameWithOwner } }
-        subIssuesSummary { total completed }
-      }
+      nodes { ...issue }
     }
     pullRequests(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
       totalCount
       nodes { ...pull }
     }
   }
-}` + pullFragment
+}` + issueFragment + pullFragment
 
 // RepoItems reads the repository's most recently updated open issues and
 // pull requests in one request, with the same fields as a board item.
@@ -122,7 +112,7 @@ func (c *Client) RepoItems(ctx context.Context, auth app.Auth, repo string, limi
 		return app.RepoItems{}, err
 	}
 	r := resp.Repository
-	out := app.RepoItems{Issues: r.Issues.TotalCount, PullRequests: r.PullRequests.TotalCount}
+	out := app.RepoItems{OpenCounts: app.OpenCounts{Issues: r.Issues.TotalCount, PullRequests: r.PullRequests.TotalCount}}
 	for _, p := range []page{r.Issues, r.PullRequests} {
 		for i := range p.Nodes {
 			if it, ok := toItem(&p.Nodes[i]); ok {

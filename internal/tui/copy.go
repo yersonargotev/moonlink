@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,13 +52,9 @@ func (m Model) copyProject() (Model, tea.Cmd) {
 	n := m.cursorNode()
 	switch {
 	case n.kind == nodeRepo:
-		owner, _, _ := strings.Cut(n.repo, "/")
-		saved := ""
-		if i := slices.IndexFunc(m.repos, func(r config.PinnedRepo) bool { return sameRepo(r.Repo(), n.repo) }); i >= 0 {
-			saved = m.repos[i].Profile
-		}
+		owner, name, _ := strings.Cut(n.repo, "/")
 		host := config.DefaultHost
-		if p, ok := m.cfg.RepoProfile(owner, saved); ok {
+		if p, ok := m.cfg.ProfileForRepo(owner, name); ok {
 			host = p.Host
 		}
 		return m, m.copy("https://" + host + "/" + n.repo)

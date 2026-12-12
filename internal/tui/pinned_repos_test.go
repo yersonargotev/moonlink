@@ -130,6 +130,27 @@ func TestPinnedRepositoryHeadingSaysWhenTheListWasCut(t *testing.T) {
 	}
 }
 
+// An issue created in a cut repository shows in the list, but the heading
+// still counts what GitHub returned, out of the repository's open issues.
+func TestCreatingAnIssueInACutRepositoryKeepsTheHeadingsCount(t *testing.T) {
+	gh := reposGitHub()
+	items := apiItems()
+	for i := range 1234 {
+		items = append(items, app.Item{ContentID: fmt.Sprintf("I_%d", 1000+i), Kind: app.KindIssue, Repo: "acme/api", Number: 1000 + i,
+			Title: fmt.Sprintf("Issue %d", 1000+i), State: app.StateOpen, UpdatedAt: fake.Epoch.Add(-time.Duration(i) * time.Minute)})
+	}
+	gh.SetRepoItems("github.com", "tok-alice", "acme/api", items...)
+	tm := startRepos(t, gh)
+	press(tm, selectAPI+"m")
+	waitText(t, tm, "Issues · acme/api · 100 of 1.2k")
+	press(tm, "n\tRotate keys")
+	ctrlS(tm)
+	waitText(t, tm, "Created acme/api#")
+	if view := finalView(t, tm); !strings.Contains(view, "Issues · acme/api · 100 of 1.2k") {
+		t.Errorf("the heading should count what GitHub returned:\n%s", view)
+	}
+}
+
 // On the next launch the pinned repository's items are on screen while
 // GitHub has not answered yet.
 func TestStartsWithTheCachedPinnedRepositoriesWhileRefreshing(t *testing.T) {

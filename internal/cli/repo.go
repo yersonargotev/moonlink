@@ -50,6 +50,11 @@ func newRepoPinCmd(a *app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if profile != "" {
+				if _, err := cfg.ProfileNamed(profile); err != nil {
+					return err
+				}
+			}
 			pin := config.PinnedRepo{Owner: owner, Name: name}
 			if covering, ok := cfg.ProfileFor(owner); ok {
 				if profile != "" && profile != covering.Name {
@@ -60,9 +65,6 @@ func newRepoPinCmd(a *app.App) *cobra.Command {
 			}
 			prof, ok := cfg.RepoProfile(owner, pin.Profile)
 			if !ok {
-				if profile != "" {
-					return fmt.Errorf("no profile named %q", profile)
-				}
 				return fmt.Errorf("no profile includes %q; pin with --profile <name> to choose the profile that reads %s", owner, pin.Repo())
 			}
 			pin, changed, err := config.AddRepo(a.System, pin)

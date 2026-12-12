@@ -35,21 +35,16 @@ type Board struct {
 }
 
 // Repo is a pinned repository whose board holds at most RepoLimit open
-// issues and as many open pull requests, the most recently updated.
+// issues and as many open pull requests, the most recently updated, out of
+// its OpenCounts.
 type Repo struct {
-	Name         string // "<owner>/<name>"
-	Issues       int    // open issues in the repository
-	PullRequests int    // open pull requests in the repository
+	Name string // "<owner>/<name>"
+	app.OpenCounts
 }
 
 // RepoLimit is how many open items of each kind a pinned repository's
 // board holds.
 const RepoLimit = 100
-
-// Total is how many items of kind k are open in the repository.
-func (r Repo) Total(k app.ItemKind) int {
-	return app.RepoItems{Issues: r.Issues, PullRequests: r.PullRequests}.Total(k)
-}
 
 // Ref is the project's "<owner>/<number>", a pinned repository's
 // "<owner>/<name>", or "" for a board of neither (MyWork).
@@ -130,7 +125,7 @@ func (l Loader) LoadRepo(ctx context.Context, cfg config.Config, r config.Pinned
 			return Board{
 				Board:   app.Board{Items: items.Items},
 				Profile: prof,
-				Repo:    &Repo{Name: r.Repo(), Issues: items.Issues, PullRequests: items.PullRequests},
+				Repo:    &Repo{Name: r.Repo(), OpenCounts: items.OpenCounts},
 			}, nil
 		}
 	}

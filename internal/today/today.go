@@ -4,7 +4,8 @@
 // build it here from a board.Snapshot (board.Refresh): the boards in pin
 // order, then My work (board.Snapshot.Work) in profile order. An item is
 // shown once: one in a pinned project is placed by its project Status, as
-// the project's item, and only one in no pinned project by its derived
+// the project's item, even when My work found it and the project's scope
+// left it out; only one in no pinned project is placed by its derived
 // state. Projects that are not pinned are never read.
 //
 // By project Status, an open item goes to the group its Status maps to
@@ -117,9 +118,10 @@ func GroupOf(cfg config.Config, ref, status string) app.StatusGroup {
 }
 
 // Build groups, as of now, the items of each of snap's boards selected by
-// query(board), in board order and then project order, then the items of
-// My work that no pinned project has, selected by query of the My work
-// board of each profile (always the mine scope). Kind is ignored.
+// query(board), in board order and then project order, each board followed
+// by the items of My work its query left out, then the items of My work
+// that no pinned project has, selected by query of the My work board of
+// each profile (always the mine scope). Kind is ignored.
 func Build(cfg config.Config, snap board.Snapshot, now time.Time, query func(board.Board) board.Query) Summary {
 	s := Summary{Since: Since(now)}
 	byID := map[app.StatusGroup]*Group{}
@@ -133,15 +135,39 @@ func Build(cfg config.Config, snap board.Snapshot, now time.Time, query func(boa
 	for i := range s.Groups {
 		byID[s.Groups[i].ID] = &s.Groups[i]
 	}
-	pinned := map[string]bool{} // host and lower-cased item reference of every pinned project's item
-	for _, b := range snap.Boards {
-		for _, it := range b.Items {
-			pinned[b.Profile.Host+" "+strings.ToLower(it.Key())] = true
-		}
+	scoped := func(b board.Board) board.Query {
 		q := query(b)
 		q.Kind = ""
+		return q
+	}
+	shown := map[string]bool{} // board.ItemKey of every item shown, or left to a pinned project
+	for _, b := range snap.Boards {
+		for _, it := range b.Select(scoped(b)) {
+			shown[board.ItemKey(b.Profile.Host, it)] = true
+		}
+	}
+	// My work's items in a pinned project that its query left out (read as
+	// another profile, say) are placed there too, so none is shown zero
+	// times; the rest are placed by derived state.
+	adopted := map[string][]app.Item{} // by board Ref
+	var derived []board.WorkItem
+	for _, w := range snap.Work(scoped) {
+		k := board.ItemKey(w.Board.Profile.Host, w.Item)
+		if shown[k] {
+			continue
+		}
+		shown[k] = true
+		if b, it, ok := snap.InProject(w.Board.Profile.Host, w.Item); ok {
+			if q := scoped(b); b.Selects(board.Query{Kind: q.Kind, All: true, Text: q.Text, Repo: q.Repo, State: q.State}, it) {
+				adopted[b.Ref()] = append(adopted[b.Ref()], it)
+			}
+			continue
+		}
+		derived = append(derived, w)
+	}
+	for _, b := range snap.Boards {
 		hidden := map[string]int{}
-		for _, it := range b.Select(q) {
+		for _, it := range append(b.Select(scoped(b)), adopted[b.Ref()]...) {
 			g, marker, unmapped := place(cfg, b, it, s.Since)
 			switch {
 			case unmapped:
@@ -154,15 +180,7 @@ func Build(cfg config.Config, snap board.Snapshot, now time.Time, query func(boa
 			s.Unmapped = append(s.Unmapped, Unmapped{Board: b, Status: status, Count: hidden[status]})
 		}
 	}
-	work := snap.Work(func(b board.Board) board.Query {
-		q := query(b)
-		q.Kind = ""
-		return q
-	})
-	for _, w := range work {
-		if pinned[w.Board.Profile.Host+" "+strings.ToLower(w.Item.Key())] {
-			continue
-		}
+	for _, w := range derived {
 		if g, marker := derive(w, s.Since); g != "" {
 			byID[g].Rows = append(byID[g].Rows, Row{Board: w.Board, Item: w.Item, Marker: marker})
 		}

@@ -47,17 +47,17 @@ func newComposer() textarea.Model {
 // domain layer: the profile that owns its repository, else the profile its
 // board is read as (for a My work item, the profile whose search found it).
 func (m Model) assign(r today.Row) tea.Cmd {
-	a, cfg, ref, it, as := m.app, m.cfg, r.Board.Ref(), r.Item, r.Board.Profile.Name
+	a, cfg, ref, it, fallbackProfile := m.app, m.cfg, r.Board.Ref(), r.Item, r.Board.Profile.Name
 	return func() tea.Msg {
-		res, err := issue.Assign(context.Background(), a, cfg, it, "", as)
+		res, err := issue.Assign(context.Background(), a, cfg, it, "", fallbackProfile)
 		return assignedMsg{ref: ref, key: it.Key(), res: res, err: err}
 	}
 }
 
 func (m Model) comment(r today.Row, body string) tea.Cmd {
-	a, cfg, ref, it, as := m.app, m.cfg, r.Board.Ref(), r.Item, r.Board.Profile.Name
+	a, cfg, ref, it, fallbackProfile := m.app, m.cfg, r.Board.Ref(), r.Item, r.Board.Profile.Name
 	return func() tea.Msg {
-		updated, c, err := issue.Comment(context.Background(), a, cfg, it, body, as)
+		updated, c, err := issue.Comment(context.Background(), a, cfg, it, body, fallbackProfile)
 		return commentedMsg{ref: ref, item: updated, url: c.URL, err: err}
 	}
 }

@@ -26,7 +26,8 @@ var myWorkSearches = map[app.StateFilter][]string{
 	},
 }
 
-// issueFragment is the issue fields an Item carries.
+// issueFragment is the issue fields an Item carries, as My work and a
+// pinned repository read them.
 const issueFragment = `
 fragment issue on Issue {
   __typename id number title url state closedAt updatedAt
