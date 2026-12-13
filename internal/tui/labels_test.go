@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/yersonargotev/moonlink/internal/app"
@@ -33,18 +34,39 @@ func lineWith(view, s string) string {
 	return ""
 }
 
-// The Issues and PRs lists show each item's Labels after its title,
-// related pull requests included.
-func TestTheListsShowLabelsAfterTheTitle(t *testing.T) {
+// requireRow requires the row of view that contains start to show labels
+// after it.
+func requireRow(t *testing.T, view, start, labels string) {
+	t.Helper()
+	row := lineWith(view, start)
+	if i := strings.Index(row, start); i < 0 || !strings.Contains(row[i+len(start):], labels) {
+		t.Errorf("row %q lacks %q after it:\n%s", start, labels, view)
+	}
+}
+
+// The Issues and PRs lists show each item's Labels in a column of their
+// own after the title, lined up from row to row, related pull requests
+// included.
+func TestTheListsShowLabelsInTheirOwnColumn(t *testing.T) {
 	t.Run("Issues", func(t *testing.T) {
 		tm := startLabels(t, pinnedSystem(t, pinnedConfig))
-		requireLines(t, finalView(t, tm), "#18  Fix login ● bug ● good first issue", "#2   Login audit log    ")
+		view := finalView(t, tm)
+		requireRow(t, view, "#18  Fix login", "  ● bug ● good first issue")
+		if row := lineWith(view, "#2   Login audit log"); strings.Contains(row, "●") {
+			t.Errorf("#2 has no Labels but shows %q", row)
+		}
 	})
 	t.Run("PRs", func(t *testing.T) {
 		tm := startLabels(t, pinnedSystem(t, pinnedConfig))
 		tm.Send(tea.WindowSizeMsg{Width: 140, Height: 24})
 		press(tm, "\r2m")
-		requireLines(t, finalView(t, tm), "#21  Fix login redirect ● bug", "#40  Fix login cookie ● security")
+		view := finalView(t, tm)
+		requireRow(t, view, "#21  Fix login redirect", "  ● bug")
+		requireRow(t, view, "#40  Fix login cookie", "  ● security")
+		at := func(row string) int { return ansi.StringWidth(row[:strings.Index(row, "●")]) }
+		if a, b := at(lineWith(view, "#21 ")), at(lineWith(view, "#40 ")); a != b {
+			t.Errorf("the Labels start at column %d on #21 and %d on #40:\n%s", a, b, view)
+		}
 	})
 }
 
@@ -71,7 +93,7 @@ func TestTheFilterMatchesLabelNames(t *testing.T) {
 	tm := startLabels(t, pinnedSystem(t, pinnedConfig))
 	press(tm, "l/FIRST\r")
 	view := finalView(t, tm)
-	requireLines(t, view, "#18  Fix login ● bug ● good first issue")
+	requireRow(t, view, "#18  Fix login", "● bug ● good first issue")
 	requireAbsent(t, view, "Rate limit search")
 }
 
@@ -96,7 +118,7 @@ func TestMyWorkAndPinnedRepositoryItemsShowLabels(t *testing.T) {
 			Labels: docs, UpdatedAt: fake.Epoch.Add(-time.Hour)})
 		tm := newModel(t, fake.NewApp(t, fake.WithSystem(myWorkSystem(t, myWorkProfiles)), fake.WithGitHub(gh)))
 		waitText(t, tm, "Updated 09:00")
-		requireLines(t, finalView(t, tm), "#8   Write a guide ● docs")
+		requireRow(t, finalView(t, tm), "#8   Write a guide", "● docs")
 	})
 	t.Run("PinnedRepository", func(t *testing.T) {
 		gh := reposGitHub()
@@ -106,7 +128,7 @@ func TestMyWorkAndPinnedRepositoryItemsShowLabels(t *testing.T) {
 		tm := startRepos(t, gh)
 		press(tm, selectAPI)
 		waitText(t, tm, "Retry webhooks")
-		requireLines(t, finalView(t, tm), "#40  Retry webhooks ● docs")
+		requireRow(t, finalView(t, tm), "#40  Retry webhooks", "● docs")
 	})
 }
 
@@ -145,5 +167,5 @@ func TestTheCachedSnapshotKeepsLabels(t *testing.T) {
 	t.Cleanup(gh.HoldBoards())
 	tm := newModel(t, fake.NewApp(t, fake.WithSystem(sys), fake.WithGitHub(gh)))
 	waitText(t, tm, "Fix login")
-	requireLines(t, finalView(t, tm), "#18  Fix login ● bug ● good first issue")
+	requireRow(t, finalView(t, tm), "#18  Fix login", "● bug ● good first issue")
 }

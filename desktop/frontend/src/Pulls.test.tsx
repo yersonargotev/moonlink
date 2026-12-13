@@ -92,7 +92,7 @@ describe("PRs tab", () => {
     expect(api.SaveUIState).toHaveBeenLastCalledWith({ source: { kind: "", ref: "" }, tab: "prs", panes: {} });
   });
 
-  it("shows each Label as a pill after the title, related pull requests included", async () => {
+  it("shows each Label in the Labels column as a dot in its color, related pull requests included", async () => {
     const labelled = (source: Source, repo: string, all: boolean) => {
       const list = mine(source, repo, all);
       list.rows![2] = { ...list.rows![2], labels: [{ name: "security", color: "ee0701" }] };
@@ -101,7 +101,7 @@ describe("PRs tab", () => {
     await openPRs(fakeApi([sidebar], undefined, undefined, undefined, labelled));
 
     const row = await screen.findByRole("option", { name: "#53 Trim cookie size, labels: security" });
-    expect(within(row).getByText("security")).toHaveStyle({ background: "#ee0701", color: "#ffffff" });
+    expect(within(row).getByText("security").closest(".lab")!.querySelector(".dot")).toHaveStyle({ background: "#ee0701" });
   });
 
   it("shows each pull request's checks cell in its color, empty when it has none", async () => {

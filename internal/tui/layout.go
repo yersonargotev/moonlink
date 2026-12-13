@@ -68,9 +68,10 @@ const minTitleWidth = 20
 
 // column is an optional list column right of the title.
 type column struct {
-	w    int // natural width: the widest value, up to the column's cap
-	min  int // width it may shrink to (truncated with …); w when it cannot shrink
-	drop int // order in which it is hidden when the row does not fit: 1 first, 0 never
+	w    int  // natural width: the widest value, up to the column's cap
+	min  int  // width it may shrink to (truncated with …); w when it cannot shrink
+	drop int  // order in which it is hidden when the row does not fit: 1 first, 0 never
+	last bool // shrinks only once no column is left to hide
 }
 
 // fitColumns lays cols out right of the title in avail cells (what the
@@ -78,7 +79,8 @@ type column struct {
 // returns each column's width, -1 for a hidden one, and the title's width.
 // A column of width 0 is hidden. Columns are hidden in drop order until a
 // title of minTitleWidth fits; before each drop, shrinkable columns give
-// up to w-min cells. If nothing fits, the title gets what is left.
+// up to w-min cells, and the last ones do once nothing is left to hide.
+// If nothing fits, the title gets what is left.
 func fitColumns(avail int, cols []column) (widths []int, title int) {
 	hidden := make([]bool, len(cols))
 	for i, c := range cols {
@@ -95,18 +97,24 @@ func fitColumns(avail int, cols []column) (widths []int, title int) {
 			}
 		}
 		deficit := minTitleWidth - (avail - used)
-		for i, c := range cols {
-			if cut := min(deficit, widths[i]-c.min); !hidden[i] && cut > 0 {
-				widths[i] -= cut
-				deficit -= cut
-				used -= cut
+		shrink := func(last bool) {
+			for i, c := range cols {
+				if cut := min(deficit, widths[i]-c.min); !hidden[i] && c.last == last && cut > 0 {
+					widths[i] -= cut
+					deficit -= cut
+					used -= cut
+				}
 			}
 		}
+		shrink(false)
 		next := -1 // the shown column hidden next
 		for i, c := range cols {
 			if !hidden[i] && c.drop > 0 && (next < 0 || c.drop < cols[next].drop) {
 				next = i
 			}
+		}
+		if next < 0 {
+			shrink(true)
 		}
 		if deficit <= 0 || next < 0 {
 			return widths, max(avail-used, 1) // under minTitleWidth only when nothing is left to hide

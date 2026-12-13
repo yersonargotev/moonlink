@@ -1,5 +1,6 @@
+import { useRef, type CSSProperties } from "react";
 import type { IssueList as IssueListData, IssueRow } from "./api";
-import { Labels, rowName } from "./labels";
+import { Assignees, LabelsCell, rowName, useLabelFit } from "./labels";
 import type { SearchedIssue } from "./search";
 
 interface Props {
@@ -23,10 +24,13 @@ interface Props {
  * The Issues tab's list: the project's issues as a tree, each sub-issue
  * under its parent issue, which folds over it and shows its sub-issue
  * progress, as in the TUI (internal/tui/tree.go). A root whose parent is
- * not in the list names it ("↳ #<n>"). My work's flat list adds the
- * profile each row is read as.
+ * not in the list names it ("↳ #<n>"). Labels have a column of their own
+ * after the title. My work's flat list adds the profile each row is read
+ * as.
  */
 export default function IssueList({ list, searching, collapsed, onFold, onShowAll, now, selected, onSelect }: Props) {
+  const ref = useRef<HTMLUListElement>(null);
+  useLabelFit(ref);
   const rows = list.rows ?? [];
   if (rows.length === 0) {
     if (!list.all && !searching && list.total > 0) {
@@ -46,7 +50,7 @@ export default function IssueList({ list, searching, collapsed, onFold, onShowAl
   const shown = visible(rows, collapsed);
   const focusable = shown.some(({ row }) => row.ref === selected) ? selected : shown[0]?.row.ref;
   return (
-    <ul role="tree" aria-label="Issues" className="issues">
+    <ul ref={ref} role="tree" aria-label="Issues" className="issues">
       {shown.map(({ row, index }) => {
         const open = row.children && !collapsed.has(row.ref);
         const parent = row.up < 0 && row.parent ? row.parent : "";
@@ -82,19 +86,19 @@ export default function IssueList({ list, searching, collapsed, onFold, onShowAl
               <span className="fold" />
             )}
             <span className="number">#{row.number}</span>
-            <span className={row.children ? "title parent" : "title"} style={{ paddingLeft: `${row.depth * 18}px` }}>
+            <span className={row.children ? "title parent" : "title"} style={{ "--depth": row.depth } as CSSProperties}>
               {parent && <span className="hint">↳ #{parent.split("#")[1]}</span>}
               <span className="title-text">{row.title}</span>
-              <Labels labels={row.labels} />
               {progress && (
                 <span className={progress.completed === progress.total ? "progress complete" : "progress"}>
                   {progress.completed}/{progress.total}
                 </span>
               )}
             </span>
+            <LabelsCell labels={row.labels} />
             {severalRepos && <span className="repo-col">{row.repo}</span>}
             {profiles && <span className="profile-col muted">{row.profile}</span>}
-            <span className="assignees">{(row.assignees ?? []).join(", ")}</span>
+            <Assignees logins={row.assignees} />
             <span className={row.statusGroup ? `status status-${row.statusGroup.replace("_", "-")}` : "status"}>
               {row.status}
             </span>

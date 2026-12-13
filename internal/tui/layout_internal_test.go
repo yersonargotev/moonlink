@@ -70,10 +70,10 @@ func TestItemRowsHideChecksAfterRepoAndBeforeReview(t *testing.T) {
 	}
 }
 
-// Labels follow the title inside its column and are cut with it: the
-// other columns keep the widths and drop at the widths they would without
-// Labels.
-func TestItemRowsCutLabelsWithTheTitle(t *testing.T) {
+// Labels have a column after the title, as wide as the widest row's
+// Labels. It gives up its room last: the other columns drop first, then
+// it keeps whole Labels and a "+N", then only their dots.
+func TestItemRowsGiveLabelsTheirOwnColumn(t *testing.T) {
 	rows := []app.Item{
 		{Kind: app.KindPullRequest, Number: 101, Title: "Rate limit", Repo: "acme/payments-gateway",
 			State: app.StateOpen, ReviewDecision: "APPROVED", Status: "Waiting on design",
@@ -84,11 +84,14 @@ func TestItemRowsCutLabelsWithTheTitle(t *testing.T) {
 		width int
 		want  string
 	}{
-		{120, "  #101  Rate limit ● bug ● good first issue                       acme/payments-gatew…  open    approved  Waiting on de…"},
-		{84, "  #101  Rate limit ● bug ● …  acme/payments-gatew…  open    approved  Waiting on de…"},
-		{77, "  #101  Rate limit ● bug ● good first issue  open    approved  Waiting on de…"},
-		{55, "  #101  Rate limit ● bug ● goo…  open    Waiting on de…"},
-		{30, "  #101  Rate limit …  Waiting…"},
+		{120, "  #101  Rate limit                      ● bug ● good first issue  acme/payments-gatew…  open    approved  Waiting on de…"},
+		{100, "  #101  Rate limit                        ● bug ● good first issue  open    approved  Waiting on de…"},
+		{84, "  #101  Rate limit            ● bug ● good first issue  open    approved  Waiting o…"},
+		{77, "  #101  Rate limit            ● bug ● good first issue  open    Waiting on d…"},
+		{64, "  #101  Rate limit            ● bug ● good first issue  Waiting…"},
+		{55, "  #101  Rate limit            ● bug +1         Waiting…"},
+		{45, "  #101  Rate limit            ●●     Waiting…"},
+		{30, "  #101  Rate li…  ●●  Waiting…"},
 	} {
 		if got := ansi.Strip(itemRows(rows, nil, -1, tc.width, time.Time{}, board.Board{}.ReviewLabel, nil, nil)[0]); got != tc.want {
 			t.Errorf("width %d:\n got %q\nwant %q", tc.width, got, tc.want)
@@ -120,16 +123,23 @@ func TestItemRowsColorLabelDotsAndMuteTheirNames(t *testing.T) {
 	}
 }
 
-// In a tree, Labels follow the title and come before the sub-issue
-// progress, which is kept whole while the title and Labels are cut.
-func TestDecorateCutsLabelsWithTheTitle(t *testing.T) {
-	d := titleDeco{prefix: "▾ ", progress: "1/3"}
-	labels := []app.Label{{Name: "bug", Color: "d73a4a"}}
-	if got, want := ansi.Strip(decorate("Login", labels, d, 20, true)), "▾ Login ● bug 1/3   "; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-	if got, want := ansi.Strip(decorate("Login revamp", labels, d, 16, true)), "▾ Login rev… 1/3"; got != want {
-		t.Errorf("got %q, want %q", got, want)
+// A Labels cell keeps whole Labels: those that do not fit are counted in
+// a "+N", and when not even the first name fits each Label is a dot.
+func TestLabelsCellKeepsWholeLabels(t *testing.T) {
+	labels := []app.Label{{Name: "bug", Color: "d73a4a"}, {Name: "good first issue", Color: "7057ff"}, {Name: "docs", Color: "0075ca"}}
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{32, "● bug ● good first issue ● docs "},
+		{30, "● bug ● good first issue +1   "},
+		{12, "● bug +2    "},
+		{6, "●●●   "},
+		{3, "●●●"},
+	} {
+		if got := ansi.Strip(labelsCell(labels, tc.width, true)); got != tc.want {
+			t.Errorf("width %d: got %q, want %q", tc.width, got, tc.want)
+		}
 	}
 }
 
@@ -285,15 +295,15 @@ func TestItemRowsColorStateReviewAndStatus(t *testing.T) {
 // A parent's title is bold, its progress green when complete, and the tree
 // guides muted; the highlighted row leaves them plain.
 func TestDecorateStylesParentsAndGuides(t *testing.T) {
-	parent := decorate("Login", nil, titleDeco{prefix: "▾ ", parent: true, progress: "2/2", complete: true}, 20, true)
+	parent := decorate("Login", titleDeco{prefix: "▾ ", parent: true, progress: "2/2", complete: true}, 20, true)
 	if !strings.Contains(parent, heading.Render("Login")) || !strings.Contains(parent, theme.State("open").Render("2/2")) {
 		t.Errorf("parent %q lacks a bold title or green progress", parent)
 	}
-	child := decorate("Fix", nil, titleDeco{prefix: "├── "}, 20, true)
+	child := decorate("Fix", titleDeco{prefix: "├── "}, 20, true)
 	if !strings.HasPrefix(child, muted.Render("├──")+" Fix") {
 		t.Errorf("child %q lacks muted guides", child)
 	}
-	if got := decorate("Fix", nil, titleDeco{prefix: "├── "}, 20, false); got != ansi.Strip(got) {
+	if got := decorate("Fix", titleDeco{prefix: "├── "}, 20, false); got != ansi.Strip(got) {
 		t.Errorf("highlighted child is styled: %q", got)
 	}
 }

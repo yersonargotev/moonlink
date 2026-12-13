@@ -87,34 +87,11 @@ pre {
   overflow-y: auto;
 }
 
-/* The list shares the window with the detail Pane: like the TUI's
-   responsive layout, it drops its repository column, then its assignees,
-   rather than squeezing the titles. */
+/* The list shares the window with the detail Pane: its columns drop as it
+   narrows (see the Issues and PRs rows below). */
 .list {
   min-width: 300px;
   container-type: inline-size;
-}
-
-@container (max-width: 760px) {
-  .issue .repo-col {
-    display: none;
-  }
-
-  .issue,
-  .issue:not(:has(.repo-col)) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
-  }
-}
-
-@container (max-width: 600px) {
-  .issue .assignees {
-    display: none;
-  }
-
-  .issue,
-  .issue:not(:has(.repo-col)) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 96px 2.5em;
-  }
 }
 
 .list h1 {
@@ -269,19 +246,31 @@ pre {
   font-weight: 600;
 }
 
+/* The Issues and PRs lists are each one grid, every row a subgrid of it:
+   a column is as wide as its widest cell (each capped), lines up from row
+   to row, and takes no room when no row fills it, as the TUI's columns do.
+   The title takes what the others leave. */
 .issues {
+  display: grid;
+  grid-template-columns:
+    [fold] 14px [number] auto [title] minmax(0, 1fr) [labels] auto [repo] auto
+    [profile] auto [assignees] auto [status] auto [age] auto;
   list-style: none;
   margin: 0;
   padding: 0 0 16px;
 }
 
+.issues.pulls {
+  grid-template-columns:
+    [fold] 14px [number] auto [title] minmax(0, 1fr) [labels] auto [repo] auto
+    [profile] auto [review] auto [checks] auto [status] auto [age] auto;
+}
+
 .issue {
   display: grid;
-  /* fold, number, title, repository, assignees, Status, age: fixed widths
-     so the columns line up from row to row */
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 120px 96px 2.5em;
-  align-items: baseline;
-  gap: 0 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
   padding: 4px 8px;
   border-radius: 6px;
 }
@@ -290,21 +279,37 @@ pre {
   background: color-mix(in srgb, var(--ml-surface) 60%, transparent);
 }
 
-.issue:not(:has(.repo-col)) {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 120px 96px 2.5em;
+.issue > * {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Each filled cell keeps its gap; an empty one costs nothing. */
+.issue > :not(.fold, .pr-state, :empty) {
+  padding-left: 10px;
+}
+
+.issue .fold,
+.issue .pr-state {
+  grid-column: fold;
+}
+
+.issue .number {
+  grid-column: number;
 }
 
 /* The title truncates; the parent hint and sub-issue progress around it
-   stay whole, as in the TUI. */
+   stay whole, as in the TUI. A sub-issue is indented by its depth. */
 .issue .title {
+  grid-column: title;
   display: flex;
+  align-items: center;
   gap: 6px;
-  min-width: 0;
+  padding-left: calc(10px + var(--depth, 0) * 18px);
 }
 
 .issue .title-text {
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
   unicode-bidi: isolate;
 }
@@ -314,24 +319,67 @@ pre {
   flex: none;
 }
 
-/* Labels follow the title. On a narrow row the title gives up its room
-   first, while the labels keep up to half of the cell and clip there, so
-   both stay in sight and no other column moves; each pill keeps its
-   GitHub color in both themes. */
-.issue .title-text {
-  flex: 0 1000 auto;
+.issue .title.parent .title-text {
+  font-weight: 600;
 }
 
-.issue .labels {
+.issue .progress.complete {
+  color: var(--ml-state-open);
+}
+
+/* The Labels column: each Label a dot in its GitHub color and its name,
+   muted. Labels that do not fit are hidden whole and counted in a "+N"
+   (see useLabelFit), with every name in the tooltip. */
+.issue .labels-col {
+  grid-column: labels;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 32cqi;
+}
+
+.labels-fit {
   display: flex;
   flex: 0 1 auto;
-  gap: 4px;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  height: 18px;
   min-width: 0;
-  max-width: 50%;
   overflow: hidden;
 }
 
-.issue .label,
+.lab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ml-muted);
+}
+
+.lab .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ml-muted);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+}
+
+.labels-more {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ml-muted);
+  box-shadow: inset 0 0 0 1px var(--ml-border);
+}
+
+.labels-more[hidden] {
+  display: none;
+}
+
 .detail-header .label {
   flex: none;
   padding: 0 7px;
@@ -344,37 +392,80 @@ pre {
 }
 
 .issue .repo-col {
+  grid-column: repo;
+  max-width: 170px;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .issue .number,
 .issue .age,
 .issue .hint,
-.issue .assignees,
 .issue .repo-col,
 .issue .progress {
   color: var(--ml-muted);
 }
 
-.issue .assignees,
+/* Assignees as initials, their logins in the tooltip and to screen readers. */
+.issue .assignees {
+  grid-column: assignees;
+  display: flex;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 600;
+  background: var(--ml-selected);
+  color: var(--ml-text);
+  box-shadow: 0 0 0 2px var(--ml-background);
+}
+
+.avatar + .avatar {
+  margin-left: -5px;
+}
+
+.avatars-more {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--ml-muted);
+}
+
+/* Status: a dot in its group's color, then its name. */
 .issue .status {
+  grid-column: status;
+  max-width: 140px;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.issue .title.parent .title-text {
-  font-weight: 600;
-}
-
-.issue .progress.complete {
-  color: var(--ml-state-open);
+.issue .status:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
 }
 
 .issue .age {
+  grid-column: age;
   text-align: right;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .today-group h2 {
@@ -402,6 +493,42 @@ pre {
 
 .today-row.one-project {
   grid-template-columns: 15em minmax(0, 1fr) 5.5em 8em;
+}
+
+/* Narrower, Today drops columns in the TUI's order (the project, then the
+   checks, then the marker), and its key column narrows, so the titles stay
+   readable. */
+@container (max-width: 760px) {
+  .today-row .project-col {
+    display: none;
+  }
+
+  .today-row,
+  .today-row.one-project {
+    grid-template-columns: 12em minmax(0, 1fr) 5.5em 8em;
+  }
+}
+
+@container (max-width: 600px) {
+  .today-row .checks {
+    display: none;
+  }
+
+  .today-row,
+  .today-row.one-project {
+    grid-template-columns: 11em minmax(0, 1fr) 8em;
+  }
+}
+
+@container (max-width: 440px) {
+  .today-row .marker {
+    display: none;
+  }
+
+  .today-row,
+  .today-row.one-project {
+    grid-template-columns: 10em minmax(0, 1fr);
+  }
 }
 
 .today-row:hover {
@@ -902,56 +1029,64 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* The PRs tab's rows: fold gutter, number, title, repository, state,
-   review, checks, Status, age. The repository drops first in a narrow
-   list, as in the TUI. */
-.issue.pull {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 5.5em 96px 2.5em;
+/* The PRs tab's rows: the state as a glyph in the fold gutter, then the
+   number, title, Labels, repository, review, checks (a glyph), Status, and
+   age. The state and checks words stay in the row for screen readers and
+   in the tooltip. */
+.issue .pr-state {
+  margin: 0;
+  font-size: 0;
+  text-align: center;
 }
 
-.issue.pull:not(:has(.repo-col)) {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 5.5em 96px 2.5em;
+.issue .pr-state::before {
+  font-size: 11px;
 }
 
-/* Narrower, the PRs tab drops columns in the TUI's order (Updated, then
-   Repo, then Checks, then Review) so the titles stay readable. */
-@container (max-width: 760px) {
-  .issue.pull .age,
-  .issue.pull .repo-col {
-    display: none;
-  }
-
-  .issue.pull,
-  .issue.pull:not(:has(.repo-col)) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 5.5em 96px;
-  }
+.issue .pr-state.open::before {
+  content: "●";
 }
 
-@container (max-width: 680px) {
-  .issue.pull .checks {
-    display: none;
-  }
-
-  .issue.pull,
-  .issue.pull:not(:has(.repo-col)) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px;
-  }
+.issue .pr-state.draft::before {
+  content: "○";
 }
 
-@container (max-width: 600px) {
-  .issue.pull .review {
-    display: none;
-  }
-
-  .issue.pull,
-  .issue.pull:not(:has(.repo-col)) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 96px;
-  }
+.issue .pr-state.merged::before {
+  content: "◆";
 }
 
-.issue.pull .pr-state {
-  margin-left: 0;
-  font-size: inherit;
+.issue .pr-state.closed::before {
+  content: "✕";
+}
+
+.issue .review {
+  grid-column: review;
+}
+
+.issue .checks {
+  grid-column: checks;
+  font-size: 0;
+  text-align: center;
+}
+
+.issue .checks::before {
+  font-size: 12px;
+}
+
+.issue .checks-passing::before {
+  content: "✓";
+}
+
+.issue .checks-failing::before {
+  content: "✕";
+}
+
+.issue .checks-pending::before {
+  content: "●";
+}
+
+.issue .checks-conflict::before {
+  content: "⇄";
 }
 
 .review-approved {
@@ -1236,9 +1371,9 @@ textarea:focus-visible {
    as the TUI's Profile column. It drops before the repository does, so a
    list too narrow for the repository shows neither. */
 .issue .profile-col {
+  grid-column: profile;
   display: none;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 12px;
 }
@@ -1247,20 +1382,38 @@ textarea:focus-visible {
   .issue .profile-col {
     display: block;
   }
+}
 
-  .issue:has(.profile-col) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 88px 120px 96px 2.5em;
+/* Narrower, the list drops columns in the TUI's order rather than squeeze
+   the titles: the repository (and the PRs tab's age), then the checks,
+   then the assignees and the review; at its narrowest the Labels keep only
+   their dots. */
+@container (max-width: 760px) {
+  .issue .repo-col,
+  .issue.pull .age {
+    display: none;
+  }
+}
+
+@container (max-width: 680px) {
+  .issue.pull .checks {
+    display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  .issue .assignees,
+  .issue.pull .review {
+    display: none;
+  }
+}
+
+@container (max-width: 460px) {
+  .lab .name {
+    display: none;
   }
 
-  .issue:not(:has(.repo-col)):has(.profile-col) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 88px 120px 96px 2.5em;
-  }
-
-  .issue.pull:has(.profile-col) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 88px 4.5em 6em 5.5em 96px 2.5em;
-  }
-
-  .issue.pull:not(:has(.repo-col)):has(.profile-col) {
-    grid-template-columns: 14px 3.5em minmax(0, 1fr) 88px 4.5em 6em 5.5em 96px 2.5em;
+  .labels-fit {
+    column-gap: 4px;
   }
 }
