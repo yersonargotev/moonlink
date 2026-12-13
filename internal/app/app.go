@@ -452,9 +452,25 @@ type Item struct {
 	PullRequests   []PullRef        // pull requests that close the issue
 	Parent         *IssueRef        // issues: the parent issue, possibly in another repository; nil when none
 	SubIssues      SubIssueProgress // issues: sub-issue progress as GitHub reports it; zero when none
+	Labels         []Label          // in GitHub's order; nil when none
 	ClosedAt       time.Time        // zero when open
 	MergedAt       time.Time        // zero unless merged
 	UpdatedAt      time.Time
+}
+
+// Label is a GitHub label on an issue or pull request.
+type Label struct {
+	Name  string
+	Color string // GitHub's 6-digit hex color, without '#', e.g. "d73a4a"
+}
+
+// LabelNames is the names of i's Labels, in GitHub's order; nil when none.
+func (i Item) LabelNames() []string {
+	var names []string
+	for _, l := range i.Labels {
+		names = append(names, l.Name)
+	}
+	return names
 }
 
 // InProject reports whether i is an item of a project, not one of its

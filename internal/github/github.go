@@ -273,17 +273,7 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
             }
             content {
               __typename
-              ... on Issue {
-                id number title url state closedAt updatedAt
-                repository { nameWithOwner }
-                author { login }
-                assignees(first: 20) { nodes { login } }
-                comments { totalCount }
-                linkedBranches(first: 5) { nodes { ref { name } } }
-                closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-                parent { number repository { nameWithOwner } }
-                subIssuesSummary { total completed }
-              }
+              ...issue
               ...pull
             }
           }
@@ -291,7 +281,23 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
       }
     }
   }
-}` + pullFragment
+}` + issueFragment + pullFragment
+
+// issueFragment is the issue fields an Item carries, from every source:
+// boards, Item, My work, and pinned repositories.
+const issueFragment = `
+fragment issue on Issue {
+  __typename id number title url state closedAt updatedAt
+  repository { nameWithOwner }
+  author { login }
+  assignees(first: 20) { nodes { login } }
+  labels(first: 20) { nodes { name color } }
+  comments { totalCount }
+  linkedBranches(first: 5) { nodes { ref { name } } }
+  closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
+  parent { number repository { nameWithOwner } }
+  subIssuesSummary { total completed }
+}`
 
 // pullFragment is the pull request fields an Item carries. Of its review
 // requests only those made to a user have a login; a team's has none.
@@ -301,6 +307,7 @@ fragment pull on PullRequest {
   repository { nameWithOwner }
   author { login }
   assignees(first: 20) { nodes { login } }
+  labels(first: 20) { nodes { name color } }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   comments { totalCount }
 }`
@@ -354,6 +361,7 @@ type boardContent struct {
 	Repository     struct{ NameWithOwner string }
 	Author         *struct{ Login string }
 	Assignees      struct{ Nodes []struct{ Login string } }
+	Labels         struct{ Nodes []app.Label }
 	ReviewRequests struct {
 		Nodes []struct{ RequestedReviewer *struct{ Login string } }
 	}
@@ -557,27 +565,20 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	for _, a := range ct.Assignees.Nodes {
 		it.Assignees = append(it.Assignees, a.Login)
 	}
+	if len(ct.Labels.Nodes) > 0 {
+		it.Labels = ct.Labels.Nodes
+	}
 	return it, true
 }
 
 const itemQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
-      ... on Issue {
-        __typename id number title url state closedAt updatedAt
-        repository { nameWithOwner }
-        author { login }
-        assignees(first: 20) { nodes { login } }
-        comments { totalCount }
-        linkedBranches(first: 5) { nodes { ref { name } } }
-        closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-        parent { number repository { nameWithOwner } }
-        subIssuesSummary { total completed }
-      }
+      ...issue
       ...pull
     }
   }
-}` + pullFragment
+}` + issueFragment + pullFragment
 
 // Item reads one issue or pull request with the fields a Board item
 // carries.

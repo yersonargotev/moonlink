@@ -26,21 +26,6 @@ var myWorkSearches = map[app.StateFilter][]string{
 	},
 }
 
-// issueFragment is the issue fields an Item carries, as My work and a
-// pinned repository read them.
-const issueFragment = `
-fragment issue on Issue {
-  __typename id number title url state closedAt updatedAt
-  repository { nameWithOwner }
-  author { login }
-  assignees(first: 20) { nodes { login } }
-  comments { totalCount }
-  linkedBranches(first: 5) { nodes { ref { name } } }
-  closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-  parent { number repository { nameWithOwner } }
-  subIssuesSummary { total completed }
-}`
-
 // myWorkQuery is one My work search.
 const myWorkQuery = `query($q: String!) {
   search(query: $q, type: ISSUE, first: 100) { issueCount nodes { ...issue ...pull } }
