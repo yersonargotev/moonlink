@@ -127,7 +127,6 @@ type Conversation struct {
 	URL         string
 	Labels      []Label // in GitHub's order; nil when none
 	State       ItemState
-	Draft       bool    // pull requests only
 	Checks      Checks  // open pull requests only; "" when none
 	Conflict    bool    // open pull requests only
 	Description Message // the item's own body, author, and times

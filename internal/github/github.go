@@ -364,7 +364,7 @@ type boardContent struct {
 	Repository     struct{ NameWithOwner string }
 	Author         *struct{ Login string }
 	Assignees      struct{ Nodes []struct{ Login string } }
-	Labels         struct{ Nodes []app.Label }
+	Labels         gqlLabels
 	ReviewRequests struct {
 		Nodes []struct{ RequestedReviewer *struct{ Login string } }
 	}
@@ -524,6 +524,20 @@ func (c *Client) openPulls(ctx context.Context, gql *graphQLClient, items []app.
 	return out, nil
 }
 
+// gqlLabels is the first page of an issue's or pull request's labels.
+type gqlLabels struct {
+	Nodes []struct{ Name, Color string }
+}
+
+// labels is the Labels, in GitHub's order; nil when none.
+func (l gqlLabels) labels() []app.Label {
+	var out []app.Label
+	for _, n := range l.Nodes {
+		out = append(out, app.Label{Name: n.Name, Color: n.Color})
+	}
+	return out
+}
+
 // pullChecks is a pull request's mergeability and status check rollup.
 type pullChecks struct {
 	Mergeable         string
@@ -589,9 +603,7 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	for _, a := range ct.Assignees.Nodes {
 		it.Assignees = append(it.Assignees, a.Login)
 	}
-	if len(ct.Labels.Nodes) > 0 {
-		it.Labels = ct.Labels.Nodes
-	}
+	it.Labels = ct.Labels.labels()
 	return it, true
 }
 

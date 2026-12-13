@@ -121,7 +121,7 @@ func TestViewCarriesChecksAndConflictOfAnOpenPullRequest(t *testing.T) {
 	}{
 		{"Open", "pr", app.Conversation{Kind: app.KindPullRequest, State: app.StateOpen, Checks: app.ChecksFailing},
 			checksOf{"failing", false}, "Checks: failing\nConflict: no\n"},
-		{"DraftWithAConflict", "pr", app.Conversation{Kind: app.KindPullRequest, State: app.StateOpen, Draft: true, Conflict: true},
+		{"OpenWithAConflict", "pr", app.Conversation{Kind: app.KindPullRequest, State: app.StateOpen, Conflict: true},
 			checksOf{"", true}, "Checks: —\nConflict: yes\n"},
 		{"Merged", "pr", app.Conversation{Kind: app.KindPullRequest, State: app.StateMerged}, checksOf{"", false}, "\n"},
 		{"Issue", "issue", app.Conversation{Kind: app.KindIssue, State: app.StateOpen}, checksOf{"", false}, "\n"},

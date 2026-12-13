@@ -24,7 +24,7 @@ const conversationQuery = `query($owner: String!, $name: String!, $number: Int!)
       __typename
       ... on Issue { id title url state labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } }
       ... on PullRequest {
-        id title url state isDraft mergeable statusCheckRollup { state } labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
+        id title url state mergeable statusCheckRollup { state } labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
         reviewThreads(first: 100) { ...reviewThreads }
       }
     }
@@ -199,8 +199,7 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 				Typename string `json:"__typename"`
 				Title    string
 				State    string
-				IsDraft  bool
-				Labels   struct{ Nodes []app.Label }
+				Labels   gqlLabels
 				pullChecks
 				gqlMessage
 				Comments      gqlPage[gqlMessage]
@@ -221,13 +220,9 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 	}
 	it := resp.Repository.IssueOrPullRequest
 	conv := app.Conversation{Kind: app.KindIssue, Title: it.Title, URL: it.URL, State: app.ItemState(strings.ToLower(it.State)),
-		Description: it.toMessage()}
-	if len(it.Labels.Nodes) > 0 {
-		conv.Labels = it.Labels.Nodes
-	}
+		Labels: it.Labels.labels(), Description: it.toMessage()}
 	if it.Typename == "PullRequest" {
 		conv.Kind = app.KindPullRequest
-		conv.Draft = it.IsDraft
 		conv.Checks, conv.Conflict = it.pullChecks.read(it.State)
 	}
 	comments, err := restOf(ctx, gql, conversationCommentsQuery, it.ID, "comments", it.Comments)

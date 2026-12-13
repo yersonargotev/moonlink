@@ -138,16 +138,15 @@ func TestConversationReadsStateChecksAndConflict(t *testing.T) {
 	for _, tc := range []struct {
 		name, typename, fields string
 		state                  app.ItemState
-		draft                  bool
 		want                   checks
 	}{
-		{"OpenPull", "PullRequest", `"state":"OPEN","isDraft":false,"statusCheckRollup":{"state":"ERROR"},"mergeable":"CONFLICTING"`,
-			app.StateOpen, false, checks{app.ChecksFailing, true}},
-		{"DraftPull", "PullRequest", `"state":"OPEN","isDraft":true,"statusCheckRollup":{"state":"SUCCESS"},"mergeable":"UNKNOWN"`,
-			app.StateOpen, true, checks{app.ChecksPassing, false}},
-		{"MergedPull", "PullRequest", `"state":"MERGED","isDraft":false,"statusCheckRollup":{"state":"FAILURE"},"mergeable":"UNKNOWN"`,
-			app.StateMerged, false, checks{}},
-		{"Issue", "Issue", `"state":"CLOSED"`, app.StateClosed, false, checks{}},
+		{"OpenPull", "PullRequest", `"state":"OPEN","statusCheckRollup":{"state":"ERROR"},"mergeable":"CONFLICTING"`,
+			app.StateOpen, checks{app.ChecksFailing, true}},
+		{"OpenPullWithoutConflict", "PullRequest", `"state":"OPEN","statusCheckRollup":{"state":"SUCCESS"},"mergeable":"UNKNOWN"`,
+			app.StateOpen, checks{app.ChecksPassing, false}},
+		{"MergedPull", "PullRequest", `"state":"MERGED","statusCheckRollup":{"state":"FAILURE"},"mergeable":"UNKNOWN"`,
+			app.StateMerged, checks{}},
+		{"Issue", "Issue", `"state":"CLOSED"`, app.StateClosed, checks{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := &pages{bodies: []string{`{"data":{"repository":{"issueOrPullRequest":{"__typename":"` + tc.typename + `","id":"X_1",
@@ -160,9 +159,9 @@ func TestConversationReadsStateChecksAndConflict(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.State != tc.state || got.Draft != tc.draft || (checks{got.Checks, got.Conflict}) != tc.want {
-				t.Errorf("State, Draft, Checks, Conflict = %q, %v, %q, %v, want %q, %v, %q, %v",
-					got.State, got.Draft, got.Checks, got.Conflict, tc.state, tc.draft, tc.want.Checks, tc.want.Conflict)
+			if got.State != tc.state || (checks{got.Checks, got.Conflict}) != tc.want {
+				t.Errorf("State, Checks, Conflict = %q, %q, %v, want %q, %q, %v",
+					got.State, got.Checks, got.Conflict, tc.state, tc.want.Checks, tc.want.Conflict)
 			}
 		})
 	}
