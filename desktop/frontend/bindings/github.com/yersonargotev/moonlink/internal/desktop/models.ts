@@ -176,6 +176,80 @@ export interface IssueRow {
 }
 
 /**
+ * ItemDetail is the detail Pane's header for an item: the facts the TUI's
+ * detail shows (internal/tui viewDetail), so the frontend only renders
+ * them. Slices are never nil.
+ */
+export interface ItemDetail {
+    /**
+     * "<owner>/<repo>#<number>"
+     */
+    "ref": string;
+
+    /**
+     * "issue" or "pull_request"
+     */
+    "kind": string;
+    "title": string;
+    "url": string;
+
+    /**
+     * "open", "closed", or a pull request's "draft" or "merged"
+     */
+    "state": string;
+
+    /**
+     * Review is the review label as shown to the profile's user (see
+     * PullRow.Review), "" on an issue or without one.
+     */
+    "review": string;
+
+    /**
+     * Status is the project Status, "" when unset; StatusGroup is the
+     * Today group that colors it, or "". InProject is false on a related
+     * pull request, which shows "not in project" in place of a Status.
+     */
+    "status": string;
+    "statusGroup": string;
+    "inProject": boolean;
+    "comments": number;
+
+    /**
+     * Project is the pinned project's "<owner>/<number>", and ProjectTitle
+     * its title.
+     */
+    "project": string;
+    "projectTitle": string;
+    "repo": string;
+
+    /**
+     * Parent is the parent issue's reference, "" when none; ParentTitle
+     * its title when it is an item of the project, else "".
+     */
+    "parent": string;
+    "parentTitle": string;
+
+    /**
+     * nil when it has no sub-issues
+     */
+    "subIssues": SubIssueProgress | null;
+    "assignees": string[] | null;
+
+    /**
+     * in GitHub's order
+     */
+    "labels": Label[] | null;
+    "branches": string[] | null;
+
+    /**
+     * PullRequests are an issue's linked pull requests' references; a pull
+     * request has none and shows its Author instead ("" on an issue).
+     */
+    "pullRequests": string[] | null;
+    "author": string;
+}
+
+/**
  * Label is a GitHub label on an issue or pull request.
  */
 export interface Label {

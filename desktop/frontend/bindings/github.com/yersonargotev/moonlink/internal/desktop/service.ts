@@ -78,6 +78,16 @@ export function CreateIssue(project: string, n: $models.NewIssue): $CancellableP
 }
 
 /**
+ * Detail is the detail header of item ref ("<owner>/<repo>#<number>") of
+ * pinned project project: an item of the project or one of its related
+ * pull requests. It reads the last refreshed snapshot with the local edits
+ * on it (see Sidebar) and makes no GitHub call.
+ */
+export function Detail(project: string, ref: string): $CancellablePromise<$models.ItemDetail> {
+    return $Call.ByID(2014737347, project, ref);
+}
+
+/**
  * Issues is the Issues tab of pinned project project ("<owner>/<number>")
  * in the scope (all, or only the profile user's issues), narrowed to
  * project repository repo unless it is "". It reads the last refreshed
