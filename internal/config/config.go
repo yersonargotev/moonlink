@@ -152,14 +152,24 @@ func (c Config) RepoProfile(owner, saved string) (Profile, bool) {
 }
 
 // ProfileForRepo is the profile that reads and writes repository
-// owner/name: RepoProfile with the profile saved with its pin, if it is
-// pinned.
+// owner/name: the profile whose owners include owner, else PinProfile.
 func (c Config) ProfileForRepo(owner, name string) (Profile, bool) {
-	saved := ""
-	if i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(owner, name) }); i >= 0 {
-		saved = c.PinnedRepos[i].Profile
+	if p, ok := c.ProfileFor(owner); ok {
+		return p, true
 	}
-	return c.RepoProfile(owner, saved)
+	return c.PinProfile(owner, name)
+}
+
+// PinProfile is the profile saved with the pin of repository owner/name
+// (repo pin saves one only for an owner no profile includes). It reports
+// false when the repository is not pinned with one.
+func (c Config) PinProfile(owner, name string) (Profile, bool) {
+	i := slices.IndexFunc(c.PinnedRepos, func(r PinnedRepo) bool { return r.Is(owner, name) })
+	if i < 0 {
+		return Profile{}, false
+	}
+	p, err := c.ProfileNamed(c.PinnedRepos[i].Profile)
+	return p, err == nil
 }
 
 // ProfileNamed is the profile called name; its error says no profile has
@@ -183,13 +193,30 @@ type Profile struct {
 	Host          string   `yaml:"host"`
 	User          string   `yaml:"user"`
 	Organizations []string `yaml:"organizations"`
+	// CollaboratorOwners are the owners whose repositories the account
+	// reaches only as an outside collaborator, not as a member: they route
+	// to the profile like its organizations, but are not checked for SSO
+	// and have no projects to discover.
+	CollaboratorOwners []string `yaml:"collaborator_owners,omitempty"`
 }
 
-// Owners are the logins whose Projects the profile reaches: its
-// organizations, then its own user account, without duplicates.
+// Owners are the logins whose repositories the profile acts on: its
+// organizations, its own user account, then its collaborator owners,
+// without duplicates.
 func (p Profile) Owners() []string {
+	return dedupe(append(p.ProjectOwners(), p.CollaboratorOwners...))
+}
+
+// ProjectOwners are the logins whose Projects the profile reaches: its
+// organizations, then its own user account, without duplicates.
+func (p Profile) ProjectOwners() []string {
+	return dedupe(append(slices.Clone(p.Organizations), p.User))
+}
+
+// dedupe drops the logins that repeat an earlier one (case-insensitively).
+func dedupe(logins []string) []string {
 	var owners []string
-	for _, o := range append(slices.Clone(p.Organizations), p.User) {
+	for _, o := range logins {
 		if !slices.ContainsFunc(owners, func(s string) bool { return strings.EqualFold(s, o) }) {
 			owners = append(owners, o)
 		}
@@ -259,6 +286,12 @@ type NotFoundError struct{ Path string }
 
 func (e *NotFoundError) Error() string {
 	return fmt.Sprintf("no config file at %s\n\nRun `moonlink init` to create it from your gh accounts, or write it by hand, for example:\n\n%s", e.Path, Example)
+}
+
+// AddOwnerHint tells how to make a profile include an owner, for the
+// errors that find no profile including it.
+func AddOwnerHint(sys app.System) string {
+	return fmt.Sprintf("add it to a profile's organizations, or to its collaborator_owners when the account is only a collaborator there, in %s", Path(sys))
 }
 
 // Path is where the config file lives for sys.

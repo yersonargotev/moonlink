@@ -415,3 +415,91 @@ func TestAgentGuideDescribesGHProfile(t *testing.T) {
 		t.Error("the guide still advises -R for gh repo view <owner>/<repo>")
 	}
 }
+
+// collaboratorConfig is twoProfilesConfig with work also reaching the
+// repositories of vtex-sites, an owner alice-acme is only a collaborator of.
+const collaboratorConfig = `profiles:
+  - name: personal
+    user: alice
+    organizations: [alice-labs]
+  - name: work
+    host: github.com
+    user: alice-acme
+    organizations: [acme, acme-oss]
+    collaborator_owners: [vtex-sites]
+`
+
+// A collaborator owner routes moonlink gh to its profile like an
+// organization does, and a --profile for it is refused the same way.
+func TestGHRunsACollaboratorOwnerAsItsProfile(t *testing.T) {
+	sys, a := ghNoClone(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", collaboratorConfig)
+	sys.Respond("gh pr list -R vtex-sites/exito.store", fake.Response{})
+
+	if code, _, errOut := runApp(t, a, "gh", "pr", "list", "-R", "vtex-sites/exito.store"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if c := ghRun(t, sys); !slices.Equal(c.Env, workEnv) {
+		t.Errorf("env = %v, want GH_TOKEN of the work profile", c.Env)
+	}
+
+	sys, a = ghNoClone(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", collaboratorConfig)
+	code, _, errOut := runApp(t, a, "gh", "--profile", "personal", "pr", "list", "-R", "vtex-sites/exito.store")
+	if code == 0 || !strings.Contains(errOut, `"vtex-sites" is in profile work`) {
+		t.Fatalf("exit %d, stderr %q; want --profile refused naming profile work", code, errOut)
+	}
+	ghDidNotRun(t, sys)
+}
+
+// pinnedOSSConfig is twoProfilesConfig with oss/tool, an owner no profile
+// includes, pinned as the personal profile.
+const pinnedOSSConfig = twoProfilesConfig + `pinned_repos:
+  - owner: oss
+    name: tool
+    profile: personal
+`
+
+// For a repository no profile includes, moonlink gh runs as the profile
+// saved with its pin, whether -R or origin names it; a leading --profile
+// still chooses, and another repository of that owner still fails.
+func TestGHRunsAPinnedRepositoryAsItsSavedProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin string
+		args         []string
+		want         []string
+	}{
+		{"repo flag", "", []string{"pr", "list", "-R", "oss/tool"}, personalEnv},
+		{"origin", "git@github.com:oss/tool.git", []string{"pr", "list"}, personalEnv},
+		{"origin, case differs", "https://github.com/OSS/Tool.git", []string{"pr", "list"}, personalEnv},
+		{"--profile wins", "", []string{"--profile", "work", "pr", "list", "-R", "oss/tool"}, workEnv},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sys, a := ghNoClone(t)
+			if tc.origin != "" {
+				sys, a = ghMachine(t, tc.origin)
+			}
+			sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedOSSConfig)
+			ghArgs := tc.args
+			if ghArgs[0] == "--profile" {
+				ghArgs = ghArgs[2:]
+			}
+			sys.Respond("gh "+strings.Join(ghArgs, " "), fake.Response{})
+
+			if code, _, errOut := runApp(t, a, append([]string{"gh"}, tc.args...)...); code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			if c := ghRun(t, sys); !slices.Equal(c.Env, tc.want) {
+				t.Errorf("env = %v, want %v", c.Env, tc.want)
+			}
+		})
+	}
+
+	sys, a := ghNoClone(t)
+	sys.Seed(t, sys.ConfigDir()+"/moonlink/config.yaml", pinnedOSSConfig)
+	code, _, errOut := runApp(t, a, "gh", "pr", "list", "-R", "oss/other")
+	if code == 0 || !strings.Contains(errOut, `no profile includes "oss" on github.com`) {
+		t.Fatalf("exit %d, stderr %q; want the no-profile error for an unpinned repository", code, errOut)
+	}
+	ghDidNotRun(t, sys)
+}

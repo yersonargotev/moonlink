@@ -123,7 +123,7 @@ func CreateInRepo(ctx context.Context, a *app.App, cfg config.Config, n IssueDra
 	owner, name, _ := strings.Cut(repo, "/")
 	prof, ok := cfg.ProfileForRepo(owner, name)
 	if !ok {
-		return app.Item{}, config.Profile{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s, or pin %s with --profile <name>", owner, config.Path(a.System), repo)
+		return app.Item{}, config.Profile{}, fmt.Errorf("no profile includes %q; %s, or pin %s with --profile <name>", owner, config.AddOwnerHint(a.System), repo)
 	}
 	auth, err := gh.Auth(ctx, a.System, prof)
 	if err != nil {

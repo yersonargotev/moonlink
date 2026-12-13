@@ -113,6 +113,9 @@ type (
 		Host          string   `json:"host"`
 		User          string   `json:"user"`
 		Organizations []string `json:"organizations"`
+		// CollaboratorOwners is omitted when empty, so caches written
+		// before it read the same.
+		CollaboratorOwners []string `json:"collaboratorOwners,omitempty"`
 	}
 )
 
@@ -193,11 +196,11 @@ func toCache(b Board) cacheBoard {
 }
 
 func toCacheProfile(p config.Profile) cacheProfile {
-	return cacheProfile{Name: p.Name, Host: p.Host, User: p.User, Organizations: p.Organizations}
+	return cacheProfile{Name: p.Name, Host: p.Host, User: p.User, Organizations: p.Organizations, CollaboratorOwners: p.CollaboratorOwners}
 }
 
 func (c cacheProfile) profile() config.Profile {
-	return config.Profile{Name: c.Name, Host: c.Host, User: c.User, Organizations: c.Organizations}
+	return config.Profile{Name: c.Name, Host: c.Host, User: c.User, Organizations: c.Organizations, CollaboratorOwners: c.CollaboratorOwners}
 }
 
 func toCacheItem(it app.Item) cacheItem {

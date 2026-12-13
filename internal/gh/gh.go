@@ -157,7 +157,7 @@ func (s *Auths) Auth(ctx context.Context, p config.Profile) (app.Auth, error) {
 func (s *Auths) AuthFor(ctx context.Context, cfg config.Config, owner string) (config.Profile, app.Auth, error) {
 	prof, ok := cfg.ProfileFor(owner)
 	if !ok {
-		return config.Profile{}, app.Auth{}, fmt.Errorf("no profile includes %q; add it to a profile's organizations in %s", owner, config.Path(s.sys))
+		return config.Profile{}, app.Auth{}, fmt.Errorf("no profile includes %q; %s", owner, config.AddOwnerHint(s.sys))
 	}
 	auth, err := s.Auth(ctx, prof)
 	return prof, auth, err

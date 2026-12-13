@@ -214,11 +214,11 @@ moonlink gh <gh arguments>
 #      moonlink gh --profile work api user
 ```
 
-This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations` (or user) include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. An owner in no profile is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token.
+This runs `gh` with `GH_TOKEN` (`GH_ENTERPRISE_TOKEN` on GitHub Enterprise Server) and `GH_HOST` set, for that one `gh` process, to the profile that owns the repository: the one whose `organizations`, user, or `collaborator_owners` include the owner of `-R`/`--repo` or `GH_REPO` when given, or else of the `origin` remote of the current directory, on that remote's host. A repository whose owner no profile includes runs as the profile saved with its pin (`moonlink repo pin <owner>/<repo> --profile <name>`). An SSH host alias such as `git@github.com-work:…` is resolved to its `HostName` with `ssh -G`. The active gh account never changes, so agents in repositories of different accounts can work at the same time. Any other owner is an error, never a fallback to the active account, and so is a directory with no `origin` when no repository is given. A `GH_TOKEN` you exported is replaced, with a warning when it held another token.
 
-For a `gh` command that names no repository (`gh api`, `gh search`) or names it only as an argument (`gh repo view <owner>/<repo>`), put `--profile <name>` first: `moonlink gh --profile work repo view your-org/your-repo` runs as the profile `work` from any directory. MoonLink reads `--profile` only as the first argument and never passes it to `gh`. It chooses the profile when no repository resolves or no profile includes the repository owner; when a profile includes that owner, that profile acts and `--profile` is refused. Every other argument goes to `gh` unchanged, and the exit status is `gh`'s.
+For a `gh` command that names no repository (`gh api`, `gh search`) or names it only as an argument (`gh repo view <owner>/<repo>`), put `--profile <name>` first: `moonlink gh --profile work repo view your-org/your-repo` runs as the profile `work` from any directory. MoonLink reads `--profile` only as the first argument and never passes it to `gh`. It chooses the profile when no repository resolves or no profile includes the repository owner, ahead of the profile saved with a pin; when a profile includes that owner, that profile acts and `--profile` is refused. Every other argument goes to `gh` unchanged, and the exit status is `gh`'s.
 
-An organization your account reaches only as a collaborator, not as a member, is not found by `moonlink init`: add it to the profile's `organizations` by hand, then run `moonlink setup` to route its SSH remotes through the profile's alias. The design is in [ADR 0002](docs/adr/0002-pass-gh-through-with-the-profile-token.md).
+An owner whose repositories your account reaches only as an outside collaborator, not as a member, is not found by `moonlink init`: add it to the profile's `collaborator_owners` by hand, then run `moonlink setup` to route its SSH remotes through the profile's alias. `moonlink gh`, `issue`, and `pr` then act on every repository of that owner as the profile, and `doctor` runs no SSO check on it. To route only some repositories, pin each one with `moonlink repo pin <owner>/<repo> --profile <name>` instead. The design is in [ADR 0002](docs/adr/0002-pass-gh-through-with-the-profile-token.md).
 
 ## Config
 
@@ -235,6 +235,7 @@ profiles:                  # required: one per gh account
     host: github.com       # default github.com; set it for GitHub Enterprise Server
     user: your-login       # the gh account
     organizations: [your-org]  # organizations reached with this account
+    collaborator_owners: [their-org]  # optional: owners whose repositories this account reaches only as a collaborator
 pinned:                    # projects shown in the sidebar
   - owner: your-org
     number: 12
@@ -248,4 +249,4 @@ status_mapping:            # optional: map custom Status names to Today groups
 
 Today maps these Status names without configuration, ignoring case: `In progress`, `In review`, and `Doing` to `in_progress`; `Todo`, `Ready`, `Up next`, and `Backlog-ready` to `up_next`; `Done` and `Closed` to `done`. `status_mapping` overrides them per project and accepts only those three groups. Today counts the open items whose Status still maps to none in its `Status not mapped` notice.
 
-A profile always reaches its own user's projects, so `organizations` lists only organizations. If two profiles list the same organization, the first one is used.
+A profile always reaches its own user's projects, so `organizations` lists only organizations. `collaborator_owners` lists owners (organizations or users) the account is not a member of but collaborates on some of their repositories: MoonLink acts on their repositories as this profile, but lists no projects of theirs and checks no SSO for them. If two profiles list the same owner, the first one is used.
