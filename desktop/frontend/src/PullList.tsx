@@ -1,5 +1,6 @@
 import type { PullList as PullListData } from "./api";
 import { age } from "./IssueList";
+import { Labels, rowName } from "./labels";
 
 interface Props {
   list: PullListData;
@@ -46,7 +47,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
         <li
           key={row.ref}
           role="option"
-          aria-label={`#${row.number} ${row.title}`}
+          aria-label={rowName(row)}
           aria-selected={row.ref === selected}
           data-row={row.ref}
           tabIndex={row.ref === focusable ? 0 : -1}
@@ -57,6 +58,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
           <span className="number">#{row.number}</span>
           <span className="title">
             <span className="title-text">{row.title}</span>
+            <Labels labels={row.labels} />
           </span>
           {severalRepos && <span className="repo-col">{row.repo}</span>}
           <span className={`pr-state ${row.state}`}>{row.state}</span>

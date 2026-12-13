@@ -284,6 +284,27 @@ pre {
   flex: none;
 }
 
+/* Labels follow the title and are cut before it when the row is narrow,
+   as in the TUI; each pill keeps its GitHub color in both themes. */
+.issue .labels {
+  display: flex;
+  flex: 0 1000 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.issue .label {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.85em;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--ml-surface);
+  color: var(--ml-text);
+}
+
 .issue .repo-col {
   overflow: hidden;
   white-space: nowrap;

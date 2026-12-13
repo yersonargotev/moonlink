@@ -139,6 +139,11 @@ export interface IssueRow {
     "assignees": string[] | null;
 
     /**
+     * in GitHub's order
+     */
+    "labels": Label[] | null;
+
+    /**
      * Parent is the parent issue's reference, "" when none. A root with a
      * parent has its parent outside the list.
      */
@@ -168,6 +173,18 @@ export interface IssueRow {
      * RFC 3339, "" when unknown
      */
     "updatedAt": string;
+}
+
+/**
+ * Label is a GitHub label on an issue or pull request.
+ */
+export interface Label {
+    "name": string;
+
+    /**
+     * GitHub's 6-digit hex color, without '#'
+     */
+    "color": string;
 }
 
 /**
@@ -413,9 +430,14 @@ export interface PullRow {
     "inProject": boolean;
 
     /**
-     * what the list search matches, with the reference, title, and Status
+     * what the list search matches, with the reference, title, Status, and Labels
      */
     "assignees": string[] | null;
+
+    /**
+     * in GitHub's order
+     */
+    "labels": Label[] | null;
 
     /**
      * RFC 3339, "" when unknown

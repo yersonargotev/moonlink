@@ -12,7 +12,7 @@ const roadmap: PinnedProject = {
 const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap] };
 const fixLogin: IssueRow = {
   ref: "acme/web#18", repo: "acme/web", number: 18, title: "Fix login", url: "https://github.com/acme/web/issues/18",
-  state: "open", status: "", statusGroup: "", assignees: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
+  state: "open", status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
   updatedAt: "",
 };
 const issues = (project: string, repo: string, all: boolean): IssueList => ({

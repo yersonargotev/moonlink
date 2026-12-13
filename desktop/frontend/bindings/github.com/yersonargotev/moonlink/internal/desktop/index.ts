@@ -16,6 +16,7 @@ export type {
     Created,
     IssueList,
     IssueRow,
+    Label,
     LinkRepo,
     Message,
     NewIssue,

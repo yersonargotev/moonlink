@@ -15,7 +15,7 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    status: "", statusGroup: "", inProject: true, assignees: [], updatedAt: "", ...fields,
+    status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
   };
 }
 
@@ -90,6 +90,18 @@ describe("PRs tab", () => {
     expect(screen.getByText("mine 3/10")).toBeInTheDocument();
     expect(api.PullRequests).toHaveBeenLastCalledWith("acme/12", "", false);
     expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "", tab: "prs", panes: {} });
+  });
+
+  it("shows each Label as a pill after the title, related pull requests included", async () => {
+    const labelled = (project: string, repo: string, all: boolean) => {
+      const list = mine(project, repo, all);
+      list.rows![2] = { ...list.rows![2], labels: [{ name: "security", color: "ee0701" }] };
+      return list;
+    };
+    await openPRs(fakeApi([sidebar], undefined, undefined, undefined, labelled));
+
+    const row = await screen.findByRole("option", { name: "#53 Trim cookie size, labels: security" });
+    expect(within(row).getByText("security")).toHaveStyle({ background: "#ee0701", color: "#ffffff" });
   });
 
   it("follows the scope and the narrowing", async () => {

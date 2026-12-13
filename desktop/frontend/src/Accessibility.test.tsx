@@ -16,7 +16,7 @@ const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap, plat
 function issue(ref: string, title: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
-    ref, repo, number: Number(number), title, url: "", state: "open", status: "", statusGroup: "", assignees: [], parent: "",
+    ref, repo, number: Number(number), title, url: "", state: "open", status: "", statusGroup: "", assignees: [], labels: [], parent: "",
     subIssues: null, depth: 0, up: -1, children: false, updatedAt: "", ...fields,
   };
 }

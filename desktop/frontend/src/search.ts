@@ -1,14 +1,20 @@
-import type { IssueList, IssueRow, PullList, PullRow, TodayGroup, TodayList } from "./api";
+import type { IssueList, IssueRow, Label, PullList, PullRow, TodayGroup, TodayList } from "./api";
 
 /**
  * The list search (⌘F), as the TUI's filter (internal/board's matches): a
- * row matches when its reference, title, Status, or an assignee contains
- * the text, ignoring case and the spaces around it.
+ * row matches when its reference, title, Status, an assignee, or a Label
+ * name contains the text, ignoring case and the spaces around it. Today
+ * rows carry no Labels.
  */
-export function matches(row: { ref: string; title: string; status: string; assignees: string[] | null }, text: string) {
+export function matches(
+  row: { ref: string; title: string; status: string; assignees: string[] | null; labels?: Label[] | null },
+  text: string,
+) {
   const t = text.trim().toLowerCase();
   if (!t) return true;
-  return [row.ref, row.title, row.status, ...(row.assignees ?? [])].some((f) => f.toLowerCase().includes(t));
+  return [row.ref, row.title, row.status, ...(row.assignees ?? []), ...(row.labels ?? []).map((l) => l.name)].some((f) =>
+    f.toLowerCase().includes(t),
+  );
 }
 
 /** An Issues tree row the search kept; context when it does not match itself but a row under it does. */

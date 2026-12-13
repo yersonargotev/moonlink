@@ -73,7 +73,7 @@ func TestIssuesListsAProjectsIssuesWithStatusAndAssignees(t *testing.T) {
 	}
 	want := desktop.IssueRow{Ref: "acme/web#18", Repo: "acme/web", Number: 18, Title: "Fix login",
 		URL: "https://github.com/acme/web/issues/18", State: "open", Status: "In Progress", StatusGroup: "in_progress",
-		Assignees: []string{"Alice-acme", "carol"}, Up: -1}
+		Assignees: []string{"Alice-acme", "carol"}, Labels: []desktop.Label{}, Up: -1}
 	if !reflect.DeepEqual(got.Rows[0], want) {
 		t.Errorf("row = %+v\nwant  %+v", got.Rows[0], want)
 	}

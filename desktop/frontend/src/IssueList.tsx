@@ -1,4 +1,5 @@
 import type { IssueList as IssueListData, IssueRow } from "./api";
+import { Labels, rowName } from "./labels";
 import type { SearchedIssue } from "./search";
 
 interface Props {
@@ -52,7 +53,7 @@ export default function IssueList({ list, searching, collapsed, onFold, onShowAl
           <li
             key={row.ref}
             role="treeitem"
-            aria-label={`#${row.number} ${row.title}`}
+            aria-label={rowName(row)}
             aria-level={row.depth + 1}
             aria-expanded={row.children ? open : undefined}
             aria-selected={row.ref === selected}
@@ -82,6 +83,7 @@ export default function IssueList({ list, searching, collapsed, onFold, onShowAl
             <span className={row.children ? "title parent" : "title"} style={{ paddingLeft: `${row.depth * 18}px` }}>
               {parent && <span className="hint">↳ #{parent.split("#")[1]}</span>}
               <span className="title-text">{row.title}</span>
+              <Labels labels={row.labels} />
               {progress && (
                 <span className={progress.completed === progress.total ? "progress complete" : "progress"}>
                   {progress.completed}/{progress.total}
