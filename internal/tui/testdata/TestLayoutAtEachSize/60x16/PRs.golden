@@ -10,7 +10,7 @@
 ╭──────────────────────────────────────────────────────────╮
 │ Fix login redirect loop on Safari                        │
 │ acme/storefront-checkout-web#21 · open · changes ·       │
-│ ↓ 7 more                                                 │
+│ ↓ 9 more                                                 │
 ╰──────────────────────────────────────────────────────────╯
 Updated 09:00                                               
 → detail • ← sidebar • s status • a assig… • ? more • q quit

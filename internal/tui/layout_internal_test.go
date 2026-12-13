@@ -44,6 +44,32 @@ func TestItemRowsDropColumnsByPriority(t *testing.T) {
 	}
 }
 
+// The checks column is hidden after Repo and before Review; a merged pull
+// request's Conflict shows no cell.
+func TestItemRowsHideChecksAfterRepoAndBeforeReview(t *testing.T) {
+	rows := []app.Item{
+		{Kind: app.KindPullRequest, Number: 101, Title: "Rate limit the search endpoint", Repo: "acme/payments-gateway",
+			State: app.StateOpen, ReviewDecision: "APPROVED", Status: "Waiting on design", Checks: app.ChecksFailing},
+		{Kind: app.KindPullRequest, Number: 7, Title: "Bump deps", Repo: "acme/api", State: app.StateMerged, Status: "Done", Conflict: true},
+	}
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{87, "  #101  Rate limit the sear…  acme/payments-gatew…  open    approved  failing  Waiting…"},
+		{86, "  #101  Rate limit the search endpoint       open    approved  failing  Waiting on de…"},
+		{65, "  #101  Rate limit the sear…  open    approved  failing  Waiting…"},
+		{64, "  #101  Rate limit the search…  open    approved  Waiting on de…"},
+		{56, "  #101  Rate limit the sear…  open    approved  Waiting…"},
+		{55, "  #101  Rate limit the search …  open    Waiting on de…"},
+		{45, "  #101  Rate limit the searc…  Waiting on de…"},
+	} {
+		if got := ansi.Strip(itemRows(rows, nil, -1, tc.width, time.Time{}, board.Board{}.ReviewLabel, nil, nil)[0]); got != tc.want {
+			t.Errorf("width %d:\n got %q\nwant %q", tc.width, got, tc.want)
+		}
+	}
+}
+
 // Labels follow the title inside its column and are cut with it: the
 // other columns keep the widths and drop at the widths they would without
 // Labels.
@@ -135,6 +161,26 @@ func TestTodayRowsDropColumnsByPriority(t *testing.T) {
 		{59, "  acme/web#18    Rate limit the sear…  acme/12  In Progress"},
 		{58, "  acme/web#18    Rate limit the search endpo…  In Progress"},
 		{50, "  acme/web#18    Rate limit the sear…  In Progress"},
+		{49, "  acme/web#18    Rate limit the search endpoint"},
+	} {
+		if got := ansi.Strip(todayRows(rows, make([]app.StatusGroup, len(rows)), -1, tc.width)[0]); got != tc.want {
+			t.Errorf("width %d:\n got %q\nwant %q", tc.width, got, tc.want)
+		}
+	}
+}
+
+// Today hides the project, then the checks cell, then the marker.
+func TestTodayRowsHideChecksAfterTheProjectAndBeforeTheMarker(t *testing.T) {
+	pr := todayRow("acme", 12, "acme/web", 18, "Rate limit the search endpoint", "In Progress")
+	pr.Item.Kind, pr.Item.State, pr.Item.Checks = app.KindPullRequest, app.StateOpen, app.ChecksPending
+	rows := []today.Row{pr, todayRow("alice", 4, "alice/notes", 7, "Read DDIA", "Cooking")}
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{68, "  acme/web#18    Rate limit the sear…  acme/12  pending  In Progress"},
+		{67, "  acme/web#18    Rate limit the search endpo…  pending  In Progress"},
+		{58, "  acme/web#18    Rate limit the search endpo…  In Progress"},
 		{49, "  acme/web#18    Rate limit the search endpoint"},
 	} {
 		if got := ansi.Strip(todayRows(rows, make([]app.StatusGroup, len(rows)), -1, tc.width)[0]); got != tc.want {

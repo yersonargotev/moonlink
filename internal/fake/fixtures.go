@@ -78,6 +78,20 @@ func LabelsBoard(user string) app.Board {
 	return b
 }
 
+// ChecksBoard is RelatedPullsBoard with Checks and Conflicts on its open
+// pull requests: acme/web#21 (user's, now In Progress) is failing, the
+// draft acme/web#22 is passing with a Conflict, bob's acme/web#23 is
+// passing, and the related acme/web#40 is pending. The merged and closed
+// pull requests have neither, as GitHub reads them.
+func ChecksBoard(user string) app.Board {
+	b := RelatedPullsBoard(user)
+	b.Items[2].Checks, b.Items[2].Status, b.Items[2].StatusOptionID = app.ChecksFailing, "In Progress", "o2"
+	b.Items[5].Checks, b.Items[5].Conflict = app.ChecksPassing, true
+	b.Items[8].Checks = app.ChecksPassing
+	b.Related[0].Checks = app.ChecksPending
+	return b
+}
+
 // ReviewRequestsBoard is RoadmapBoard with pull requests other people
 // wrote that carry review requests: in the project, acme/web#50 (for user,
 // with the login cased differently, and carol; In Progress), acme/web#51
