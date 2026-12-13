@@ -246,11 +246,12 @@ func (m Model) listSide(right bool) (sideMove, bool) {
 	return sideMove{}, false
 }
 
-// decorate is title with d around it, exactly w cells wide; the hint and
-// progress are muted when styled. The decorations are kept while the title
-// is truncated; when not even one cell of title would fit, the title and
-// its prefix are truncated alone.
-func decorate(title string, d titleDeco, w int, styled bool) string {
+// decorate is title and its labels (see withLabels) with d around them,
+// exactly w cells wide; the hint and progress are muted when styled. The
+// decorations are kept while the title and labels are truncated; when not
+// even one cell of them would fit, the title and its prefix are truncated
+// alone.
+func decorate(title string, labels []app.Label, d titleDeco, w int, styled bool) string {
 	hint, progress := d.hint, d.progress
 	if hint != "" {
 		hint += " "
@@ -262,18 +263,18 @@ func decorate(title string, d titleDeco, w int, styled bool) string {
 	if room < 1 {
 		return pad(d.prefix+title, w)
 	}
-	title = ansi.Truncate(title, room, "…")
-	fill := strings.Repeat(" ", room-ansi.StringWidth(title))
 	prefix := d.prefix
+	if styled && d.parent {
+		title = heading.Render(title)
+	}
+	title = ansi.Truncate(withLabels(title, labels, styled), room, "…")
+	fill := strings.Repeat(" ", room-ansi.StringWidth(title))
 	if styled {
 		if g := strings.TrimRight(prefix, "▸▾ "); g != "" {
 			prefix = muted.Render(g) + prefix[len(g):]
 		}
 		if d.hint != "" {
 			hint = muted.Render(d.hint) + " "
-		}
-		if d.parent {
-			title = heading.Render(title)
 		}
 		if d.progress != "" {
 			style := muted

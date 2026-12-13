@@ -53,6 +53,7 @@ type IssueRow struct {
 	Status      string   `json:"status"`
 	StatusGroup string   `json:"statusGroup"`
 	Assignees   []string `json:"assignees"`
+	Labels      []Label  `json:"labels"` // in GitHub's order
 	// Parent is the parent issue's reference, "" when none. A root with a
 	// parent has its parent outside the list.
 	Parent    string            `json:"parent"`
@@ -61,6 +62,21 @@ type IssueRow struct {
 	Up        int               `json:"up"`        // index in Rows of its parent, or -1 for a root
 	Children  bool              `json:"children"`  // it has children in Rows, so it folds
 	UpdatedAt string            `json:"updatedAt"` // RFC 3339, "" when unknown
+}
+
+// Label is a GitHub label on an issue or pull request.
+type Label struct {
+	Name  string `json:"name"`
+	Color string `json:"color"` // GitHub's 6-digit hex color, without '#'
+}
+
+// labels is it's Labels as rows carry them: never nil.
+func labels(it app.Item) []Label {
+	out := []Label{}
+	for _, l := range it.Labels {
+		out = append(out, Label{Name: l.Name, Color: l.Color})
+	}
+	return out
 }
 
 // SubIssueProgress is how many of an issue's sub-issues are closed out of
@@ -124,7 +140,7 @@ func isProjectRepo(b board.Board, repo string) bool {
 func issueRow(cfg config.Config, b board.Board, r board.TreeRow) IssueRow {
 	it := r.Item
 	row := IssueRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: string(it.State),
-		Status: it.Status, Assignees: append([]string{}, it.Assignees...),
+		Status: it.Status, Assignees: append([]string{}, it.Assignees...), Labels: labels(it),
 		Depth: r.Depth, Up: r.Up, Children: r.Children}
 	if it.Status != "" {
 		row.StatusGroup = string(today.GroupOf(cfg, b.Ref(), it.Status))

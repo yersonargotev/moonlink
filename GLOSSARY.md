@@ -104,6 +104,18 @@ _Avoid_: Approval (that is one kind of review)
 The comments anchored to one place in a pull request's diff: the first one and its replies, which can be resolved or outdated.
 _Avoid_: Inline comment, code comment, thread (alone)
 
+**Label**:
+A named, colored tag that GitHub puts on an issue or pull request.
+_Avoid_: Tag, category
+
+**Checks**:
+The combined result of the CI checks and commit statuses on an open pull request's latest commit: passing, failing, or pending. A pull request with none has no Checks.
+_Avoid_: CI, build, pipeline
+
+**Conflict**:
+An open pull request whose branch GitHub cannot merge automatically into its base.
+_Avoid_: Merge error, blocked (GitHub's "blocked" means something else)
+
 **Agent guide**:
 The text MoonLink gives a coding agent to teach it the CLI, written for the installed version.
 _Avoid_: Skill (that is the wrapper an agent installs to reach the guide), prompt, manual

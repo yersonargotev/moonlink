@@ -27,6 +27,10 @@ func TestTheTUIDrawsWithTheMochaTokens(t *testing.T) {
 		{"state-merged", theme.State("merged")},
 		{"state-closed", theme.State("closed")},
 		{"review-requested", theme.Review(app.ReviewRequested)},
+		{"checks-passing", theme.Checks(app.ChecksCellPassing)},
+		{"checks-pending", theme.Checks(app.ChecksCellPending)},
+		{"checks-failing", theme.Checks(app.ChecksCellFailing)},
+		{"checks-conflict", theme.Checks(app.ChecksCellConflict)},
 		{"status-in-progress", theme.Status(app.GroupInProgress)},
 		{"status-done", theme.Status(app.GroupDone)},
 		{"muted", theme.Muted},
@@ -57,5 +61,49 @@ func TestLatteHasEveryTokenInCatppuccinLatte(t *testing.T) {
 	l := tokens(theme.Latte)
 	if l["state-open"] != "#40a02b" || l["background"] != "#eff1f5" || l["accent"] != "#1e66f5" || l["text"] != "#4c4f69" {
 		t.Errorf("Latte tokens = %v", l)
+	}
+}
+
+// passing, pending, failing, and conflict read apart at a glance in the
+// TUI and in both of the desktop app's appearances.
+func TestTheChecksCellsHaveDistinctColors(t *testing.T) {
+	for _, p := range []struct {
+		name    string
+		palette theme.Palette
+	}{{"Mocha", theme.Mocha}, {"Latte", theme.Latte}} {
+		m := tokens(p.palette)
+		seen := map[string]string{}
+		for _, token := range []string{"checks-passing", "checks-pending", "checks-failing", "checks-conflict"} {
+			c := m[token]
+			if c == "" {
+				t.Errorf("%s: no %s token", p.name, token)
+				continue
+			}
+			if other, ok := seen[c]; ok {
+				t.Errorf("%s: %s and %s are both %s", p.name, token, other, c)
+			}
+			seen[c] = token
+		}
+	}
+}
+
+// The checks cell sits next to the review cell, so a pending or
+// conflicting pull request does not borrow a review color: pending is not
+// "review required", and a Conflict is not a review request. passing and
+// failing share approved's and changes requested's colors on purpose: good
+// and bad mean the same in both.
+func TestPendingAndConflictDoNotReuseAReviewColor(t *testing.T) {
+	for _, p := range []struct {
+		name    string
+		palette theme.Palette
+	}{{"Mocha", theme.Mocha}, {"Latte", theme.Latte}} {
+		m := tokens(p.palette)
+		for _, checks := range []string{"checks-pending", "checks-conflict"} {
+			for _, review := range []string{"review-approved", "review-changes", "review-required", "review-requested"} {
+				if m[checks] == m[review] {
+					t.Errorf("%s: %s and %s are both %s", p.name, checks, review, m[checks])
+				}
+			}
+		}
 	}
 }

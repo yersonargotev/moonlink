@@ -9,6 +9,7 @@ import type {
   CopyTarget,
   Created,
   IssueList,
+  ItemDetail,
   LinkRepo,
   NewIssue,
   PullList,
@@ -27,6 +28,8 @@ export type {
   Created,
   IssueList,
   IssueRow,
+  ItemDetail,
+  Label,
   LinkRepo,
   Message,
   NewIssue,
@@ -53,6 +56,8 @@ export interface Api {
   PullRequests(project: string, repo: string, all: boolean): Promise<PullList>;
   /** The conversation of item ref of a pinned project, read from GitHub. */
   Conversation(project: string, ref: string): Promise<Conversation>;
+  /** The detail header of item ref of a pinned project: the TUI detail's facts, from the last refreshed snapshot. */
+  Detail(project: string, ref: string): Promise<ItemDetail>;
   /** Opens url in the default browser, outside the app. */
   OpenURL(url: string): Promise<void>;
   /** The Today tab across pinned projects, the current project narrowed to repo unless "", in the scope. */

@@ -139,6 +139,11 @@ export interface IssueRow {
     "assignees": string[] | null;
 
     /**
+     * in GitHub's order
+     */
+    "labels": Label[] | null;
+
+    /**
      * Parent is the parent issue's reference, "" when none. A root with a
      * parent has its parent outside the list.
      */
@@ -168,6 +173,98 @@ export interface IssueRow {
      * RFC 3339, "" when unknown
      */
     "updatedAt": string;
+}
+
+/**
+ * ItemDetail is the detail Pane's header for an item: the facts the TUI's
+ * detail shows (internal/tui viewDetail), so the frontend only renders
+ * them. Slices are never nil.
+ */
+export interface ItemDetail {
+    /**
+     * "<owner>/<repo>#<number>"
+     */
+    "ref": string;
+
+    /**
+     * "issue" or "pull_request"
+     */
+    "kind": string;
+    "title": string;
+    "url": string;
+
+    /**
+     * "open", "closed", or a pull request's "draft" or "merged"
+     */
+    "state": string;
+
+    /**
+     * Review is the review label as shown to the profile's user (see
+     * PullRow.Review), "" on an issue or without one.
+     */
+    "review": string;
+
+    /**
+     * Checks is an open pull request's Checks and Conflict, a draft's
+     * included; nil on an issue and a merged or closed pull request.
+     */
+    "checks": PullChecks | null;
+
+    /**
+     * Status is the project Status, "" when unset; StatusGroup is the
+     * Today group that colors it, or "". InProject is false on a related
+     * pull request, which shows "not in project" in place of a Status.
+     */
+    "status": string;
+    "statusGroup": string;
+    "inProject": boolean;
+    "comments": number;
+
+    /**
+     * Project is the pinned project's "<owner>/<number>", and ProjectTitle
+     * its title.
+     */
+    "project": string;
+    "projectTitle": string;
+    "repo": string;
+
+    /**
+     * Parent is the parent issue's reference, "" when none; ParentTitle
+     * its title when it is an item of the project, else "".
+     */
+    "parent": string;
+    "parentTitle": string;
+
+    /**
+     * nil when it has no sub-issues
+     */
+    "subIssues": SubIssueProgress | null;
+    "assignees": string[] | null;
+
+    /**
+     * in GitHub's order
+     */
+    "labels": Label[] | null;
+    "branches": string[] | null;
+
+    /**
+     * PullRequests are an issue's linked pull requests' references; a pull
+     * request has none and shows its Author instead ("" on an issue).
+     */
+    "pullRequests": string[] | null;
+    "author": string;
+}
+
+/**
+ * Label is a GitHub label on an issue or pull request.
+ */
+export interface Label {
+    "name": string;
+
+    /**
+     * GitHub's 6-digit hex color, without '#'
+     */
+    "color": string;
 }
 
 /**
@@ -331,6 +428,15 @@ export interface ProjectRepo {
 }
 
 /**
+ * PullChecks is an open pull request's Checks, "passing", "failing",
+ * "pending", or "" when it has none, and whether it has a Conflict.
+ */
+export interface PullChecks {
+    "checks": string;
+    "conflict": boolean;
+}
+
+/**
  * PullList is what the PRs tab shows for a pinned project: its pull
  * requests in the scope, narrowed to a project repository or not, then its
  * related pull requests, as in the TUI. In the mine scope that includes the
@@ -400,6 +506,13 @@ export interface PullRow {
     "review": string;
 
     /**
+     * Checks is the checks cell: an open pull request's worst signal,
+     * "conflict", "failing", "pending", or "passing", or "" when it has
+     * none or is merged or closed.
+     */
+    "checks": string;
+
+    /**
      * Status is the project Status, "" when unset (always on a related
      * pull request); StatusGroup is the Today group it maps to, or "".
      */
@@ -413,9 +526,14 @@ export interface PullRow {
     "inProject": boolean;
 
     /**
-     * what the list search matches, with the reference, title, and Status
+     * what the list search matches, with the reference, title, Status, and Labels
      */
     "assignees": string[] | null;
+
+    /**
+     * in GitHub's order
+     */
+    "labels": Label[] | null;
 
     /**
      * RFC 3339, "" when unknown
@@ -632,6 +750,11 @@ export interface TodayRow {
      * the parent issue's reference, "" when none
      */
     "parent": string;
+
+    /**
+     * a pull request's checks cell (see PullRow.Checks); "" on an issue
+     */
+    "checks": string;
 
     /**
      * Status and Assignees are what the list search matches, with the

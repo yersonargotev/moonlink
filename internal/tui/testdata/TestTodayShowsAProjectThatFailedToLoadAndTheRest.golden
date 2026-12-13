@@ -17,8 +17,8 @@
 ┃                          ┃│ Project    acme/12 Roadmap                                           │
 ┃                          ┃│ Repo       acme/web                                                  │
 ┃                          ┃│ Assignees  alice                                                     │
-┃                          ┃│ Branch     —                                                         │
-┃                          ┃│ PRs        —                                                         │
+┃                          ┃│ Labels     —                                                         │
+┃                          ┃│ ↓ 2 more                                                             │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 ✗ Refresh failed: load alice/4 (profile work): fake: project alice/4 not found on github.com for th…
 enter select project • → list • ← collapse • y copy project link • L link repos •… • ? more • q quit

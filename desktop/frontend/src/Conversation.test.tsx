@@ -15,10 +15,10 @@ const issues = (project: string, repo: string, all: boolean): IssueList => ({
   project, repo, all, shown: 2, total: 2, statuses: [], statusGroups: {}, repositories: [],
   rows: [
     { ref: "acme/web#18", repo: "acme/web", number: 18, title: "Fix login", url: "https://github.com/acme/web/issues/18",
-      state: "open", status: "", statusGroup: "", assignees: [], parent: "", subIssues: null, depth: 0, up: -1,
+      state: "open", status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1,
       children: false, updatedAt: "" },
     { ref: "acme/web#30", repo: "acme/web", number: 30, title: "Dark mode", url: "https://github.com/acme/web/issues/30",
-      state: "open", status: "", statusGroup: "", assignees: [], parent: "", subIssues: null, depth: 0, up: -1,
+      state: "open", status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1,
       children: false, updatedAt: "" },
   ],
 });

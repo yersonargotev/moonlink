@@ -254,7 +254,10 @@ func (c *Client) Projects(ctx context.Context, auth app.Auth, owner string) ([]a
 	}
 }
 
-const boardQuery = `query($login: String!, $number: Int!, $after: String) {
+// boardQuery is the query of a page of a project's items; closing is the
+// selection on each pull request that closes an issue (see issueFragment).
+func boardQuery(closing string) string {
+	return `query($login: String!, $number: Int!, $after: String) {
   repositoryOwner(login: $login) {
     login
     ... on ProjectV2Owner {
@@ -273,17 +276,7 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
             }
             content {
               __typename
-              ... on Issue {
-                id number title url state closedAt updatedAt
-                repository { nameWithOwner }
-                author { login }
-                assignees(first: 20) { nodes { login } }
-                comments { totalCount }
-                linkedBranches(first: 5) { nodes { ref { name } } }
-                closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-                parent { number repository { nameWithOwner } }
-                subIssuesSummary { total completed }
-              }
+              ...issue
               ...pull
             }
           }
@@ -291,7 +284,36 @@ const boardQuery = `query($login: String!, $number: Int!, $after: String) {
       }
     }
   }
-}` + pullFragment
+}` + issueFragment(closing) + pullFragment
+}
+
+// issueFragment is the issue fields an Item carries, from every source:
+// boards, Item, My work, and pinned repositories. closing is the selection
+// on each pull request that closes the issue: pullRefFields where only the
+// reference is shown (app.Item.PullRequests), or "...pull" where they are
+// related pull requests too (Board with app.WithRelated), whose Labels,
+// Checks, and Conflict are shown. Issues and pull requests read their
+// first 100 Labels, GitHub's page limit and in practice every Label: the
+// rate-limit cost counts a connection's parents, not its size, so 100 costs
+// no more than 20.
+func issueFragment(closing string) string {
+	return `
+fragment issue on Issue {
+  __typename id number title url state closedAt updatedAt
+  repository { nameWithOwner }
+  author { login }
+  assignees(first: 20) { nodes { login } }
+  labels(first: 100) { nodes { name color } }
+  comments { totalCount }
+  linkedBranches(first: 5) { nodes { ref { name } } }
+  closedByPullRequestsReferences(first: 5) { nodes { ` + closing + ` } }
+  parent { number repository { nameWithOwner } }
+  subIssuesSummary { total completed }
+}`
+}
+
+// pullRefFields are the fields of an app.PullRef.
+const pullRefFields = "number url state repository { nameWithOwner }"
 
 // pullFragment is the pull request fields an Item carries. Of its review
 // requests only those made to a user have a login; a team's has none.
@@ -301,8 +323,11 @@ fragment pull on PullRequest {
   repository { nameWithOwner }
   author { login }
   assignees(first: 20) { nodes { login } }
+  labels(first: 100) { nodes { name color } }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   comments { totalCount }
+  mergeable
+  statusCheckRollup { state }
 }`
 
 type boardResponse struct {
@@ -351,9 +376,11 @@ type boardContent struct {
 	UpdatedAt      time.Time
 	HeadRefName    string
 	ReviewDecision string
+	pullChecks
 	Repository     struct{ NameWithOwner string }
 	Author         *struct{ Login string }
 	Assignees      struct{ Nodes []struct{ Login string } }
+	Labels         gqlLabels
 	ReviewRequests struct {
 		Nodes []struct{ RequestedReviewer *struct{ Login string } }
 	}
@@ -377,12 +404,16 @@ func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number 
 	if err != nil {
 		return app.Board{}, err
 	}
+	query := boardQuery(pullRefFields)
+	if related {
+		query = boardQuery("...pull")
+	}
 	var b app.Board
 	var closing []app.Item // pull requests that close the project's issues
 	vars := map[string]any{"login": owner, "number": number, "after": nil}
 	for page := 0; ; page++ {
 		var resp boardResponse
-		if err := gql.DoWithContext(ctx, boardQuery, vars, &resp); err != nil {
+		if err := gql.DoWithContext(ctx, query, vars, &resp); err != nil {
 			return app.Board{}, err
 		}
 		o := resp.RepositoryOwner
@@ -413,6 +444,9 @@ func (c *Client) Board(ctx context.Context, auth app.Auth, owner string, number 
 				it.Status, it.StatusOptionID = n.Status.Name, n.Status.OptionID
 			}
 			b.Items = append(b.Items, it)
+			if !related {
+				continue
+			}
 			for i := range n.Content.ClosedByPullRequestsReferences.Nodes {
 				if pr, ok := toItem(&n.Content.ClosedByPullRequestsReferences.Nodes[i]); ok {
 					closing = append(closing, pr)
@@ -513,6 +547,40 @@ func (c *Client) openPulls(ctx context.Context, gql *graphQLClient, items []app.
 	return out, nil
 }
 
+// gqlLabels is the first page of an issue's or pull request's labels.
+type gqlLabels struct {
+	Nodes []struct{ Name, Color string }
+}
+
+// labels is the Labels, in GitHub's order; nil when none.
+func (l gqlLabels) labels() app.Labels {
+	var out app.Labels
+	for _, n := range l.Nodes {
+		out = append(out, app.Label{Name: n.Name, Color: n.Color})
+	}
+	return out
+}
+
+// pullChecks is a pull request's mergeability and status check rollup.
+type pullChecks struct {
+	Mergeable         string
+	StatusCheckRollup *struct{ State string }
+}
+
+// read is the Checks and Conflict of a pull request in state (GitHub's
+// OPEN, MERGED, CLOSED): none unless it is open. UNKNOWN mergeability, not
+// computed yet, is no Conflict.
+func (p pullChecks) read(state string) (app.Checks, bool) {
+	if state != "OPEN" {
+		return "", false
+	}
+	var checks app.Checks
+	if r := p.StatusCheckRollup; r != nil {
+		checks = app.ChecksFromRollup(r.State)
+	}
+	return checks, p.Mergeable == "CONFLICTING"
+}
+
 // toItem converts issue or pull request content; anything else (draft
 // issues, redacted items) reports false.
 func toItem(ct *boardContent) (app.Item, bool) {
@@ -540,6 +608,7 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	case "PullRequest":
 		it.Kind = app.KindPullRequest
 		it.Draft, it.MergedAt, it.ReviewDecision = ct.IsDraft, ct.MergedAt, ct.ReviewDecision
+		it.Checks, it.Conflict = ct.pullChecks.read(ct.State)
 		if ct.HeadRefName != "" {
 			it.Branches = []string{ct.HeadRefName}
 		}
@@ -557,27 +626,18 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	for _, a := range ct.Assignees.Nodes {
 		it.Assignees = append(it.Assignees, a.Login)
 	}
+	it.Labels = ct.Labels.labels()
 	return it, true
 }
 
-const itemQuery = `query($owner: String!, $name: String!, $number: Int!) {
+var itemQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
-      ... on Issue {
-        __typename id number title url state closedAt updatedAt
-        repository { nameWithOwner }
-        author { login }
-        assignees(first: 20) { nodes { login } }
-        comments { totalCount }
-        linkedBranches(first: 5) { nodes { ref { name } } }
-        closedByPullRequestsReferences(first: 5) { nodes { ...pull } }
-        parent { number repository { nameWithOwner } }
-        subIssuesSummary { total completed }
-      }
+      ...issue
       ...pull
     }
   }
-}` + pullFragment
+}` + issueFragment(pullRefFields) + pullFragment
 
 // Item reads one issue or pull request with the fields a Board item
 // carries.

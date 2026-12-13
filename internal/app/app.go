@@ -125,6 +125,10 @@ type Conversation struct {
 	Kind        ItemKind
 	Title       string
 	URL         string
+	Labels      Labels // in GitHub's order; nil when none
+	State       ItemState
+	Checks      Checks  // open pull requests only; "" when none
+	Conflict    bool    // open pull requests only
 	Description Message // the item's own body, author, and times
 	Entries     []Entry
 }
@@ -452,9 +456,96 @@ type Item struct {
 	PullRequests   []PullRef        // pull requests that close the issue
 	Parent         *IssueRef        // issues: the parent issue, possibly in another repository; nil when none
 	SubIssues      SubIssueProgress // issues: sub-issue progress as GitHub reports it; zero when none
+	Labels         Labels           // in GitHub's order; nil when none
+	Checks         Checks           // open pull requests: their Checks; "" when none
+	Conflict       bool             // open pull requests: GitHub reports a Conflict with the base branch
 	ClosedAt       time.Time        // zero when open
 	MergedAt       time.Time        // zero unless merged
 	UpdatedAt      time.Time
+}
+
+// Checks is the outcome of the status checks on an open pull request's
+// latest commit: ChecksPassing, ChecksFailing, ChecksPending, or "" when it
+// has none. Merged and closed pull requests, and issues, have none.
+type Checks string
+
+const (
+	ChecksPassing Checks = "passing"
+	ChecksFailing Checks = "failing"
+	ChecksPending Checks = "pending"
+)
+
+// ChecksFromRollup maps GitHub's status check rollup state to Checks:
+// SUCCESS is passing, FAILURE and ERROR are failing, PENDING and EXPECTED
+// are pending, and no rollup ("") is none.
+func ChecksFromRollup(state string) Checks {
+	switch state {
+	case "SUCCESS":
+		return ChecksPassing
+	case "FAILURE", "ERROR":
+		return ChecksFailing
+	case "PENDING", "EXPECTED":
+		return ChecksPending
+	}
+	return ""
+}
+
+// ChecksCell is the value of a pull request's checks cell: its worst
+// signal, a Conflict before its Checks, or "" when it has neither.
+type ChecksCell string
+
+// The checks cells. ChecksCellConflict is the widest.
+const (
+	ChecksCellPassing  = ChecksCell(ChecksPassing)
+	ChecksCellPending  = ChecksCell(ChecksPending)
+	ChecksCellFailing  = ChecksCell(ChecksFailing)
+	ChecksCellConflict = ChecksCell("conflict")
+)
+
+// ChecksCell is the checks cell of an open pull request, drafts included:
+// ChecksCellConflict when it has a Conflict, else its Checks. Issues and
+// merged or closed pull requests have "".
+func (i Item) ChecksCell() ChecksCell {
+	if !i.OpenPullRequest() {
+		return ""
+	}
+	if i.Conflict {
+		return ChecksCellConflict
+	}
+	return ChecksCell(i.Checks)
+}
+
+// openPullRequest reports whether an item of kind in state is an open pull
+// request, a draft included: the only kind of item with Checks and a
+// Conflict.
+func openPullRequest(kind ItemKind, state ItemState) bool {
+	return kind == KindPullRequest && state == StateOpen
+}
+
+// OpenPullRequest reports whether i is an open pull request, a draft
+// included.
+func (i Item) OpenPullRequest() bool { return openPullRequest(i.Kind, i.State) }
+
+// OpenPullRequest reports whether c is an open pull request's, a draft's
+// included.
+func (c Conversation) OpenPullRequest() bool { return openPullRequest(c.Kind, c.State) }
+
+// Label is a GitHub label on an issue or pull request.
+type Label struct {
+	Name  string
+	Color string // GitHub's 6-digit hex color, without '#', e.g. "d73a4a"
+}
+
+// Labels are an issue's or pull request's Labels, in GitHub's order.
+type Labels []Label
+
+// Names is the Labels' names, in order; nil when none.
+func (ls Labels) Names() []string {
+	var names []string
+	for _, l := range ls {
+		names = append(names, l.Name)
+	}
+	return names
 }
 
 // InProject reports whether i is an item of a project, not one of its

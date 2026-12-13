@@ -190,7 +190,12 @@ func printConversation(w io.Writer, key string, c app.Conversation, f conversati
 // hunks.
 var plainFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
-		return key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n"
+		var b strings.Builder
+		b.WriteString(key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n")
+		for _, l := range factLines(c) {
+			b.WriteString(l + "\n")
+		}
+		return b.String()
 	},
 	header:             func(e app.Entry) string { return strings.Join(headerParts(e), " · ") },
 	body:               func(m app.Message, _ int) (string, error) { return plainBody(m.Body), nil },
@@ -198,6 +203,30 @@ var plainFormat = conversationFormat{
 	reactions:          func(r string) string { return r },
 	reviewThreadHeader: reviewThreadHeader,
 	diff:               plainBody,
+}
+
+// factLines are the header lines under the URL: c's Labels when it has
+// any, then an open pull request's Checks ("—" when it has none) and
+// Conflict ("yes" or "no").
+func factLines(c app.Conversation) []string {
+	var lines []string
+	if names := c.Labels.Names(); len(names) > 0 {
+		for i, n := range names {
+			names[i] = display.Clean(n)
+		}
+		lines = append(lines, "Labels: "+strings.Join(names, ", "))
+	}
+	if c.OpenPullRequest() {
+		checks, conflict := string(c.Checks), "no"
+		if checks == "" {
+			checks = "—"
+		}
+		if c.Conflict {
+			conflict = "yes"
+		}
+		lines = append(lines, "Checks: "+checks, "Conflict: "+conflict)
+	}
+	return lines
 }
 
 // reactionIndent lines a rendered message's reactions up with its
@@ -208,7 +237,11 @@ const reactionIndent = "  "
 // rendered as Markdown, reactions muted, and diff hunks colored.
 var renderedFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
-		return lipgloss.NewStyle().Bold(true).Render(key+" "+display.Clean(c.Title)) + "\n" + theme.Muted.Render(c.URL) + "\n"
+		header := lipgloss.NewStyle().Bold(true).Render(key+" "+display.Clean(c.Title)) + "\n" + theme.Muted.Render(c.URL) + "\n"
+		for _, l := range factLines(c) {
+			header += theme.Muted.Render(l) + "\n"
+		}
+		return header
 	},
 	header: renderedHeader,
 	body: func(m app.Message, width int) (string, error) {
@@ -253,6 +286,9 @@ type viewedConversation struct {
 	Kind        string          `json:"kind"`
 	Title       string          `json:"title"`
 	URL         string          `json:"url"`
+	Labels      []string        `json:"labels"`   // Label names, in GitHub's order
+	Checks      string          `json:"checks"`   // open pull requests: passing, failing, pending, or "" (none)
+	Conflict    bool            `json:"conflict"` // open pull requests: GitHub reports a Conflict
 	Description viewedMessage   `json:"description"`
 	Entries     []viewedMessage `json:"entries"`
 }
@@ -318,7 +354,8 @@ func toViewedMessage(kind string, m app.Message) viewedMessage {
 }
 
 func toViewed(key string, c app.Conversation) viewedConversation {
-	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL,
+	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL, Labels: nonNil(c.Labels.Names()),
+		Checks: string(c.Checks), Conflict: c.Conflict,
 		Description: toViewedMessage("", c.Description), Entries: []viewedMessage{}}
 	for _, e := range c.Entries {
 		if e.Review == nil {

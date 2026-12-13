@@ -19,7 +19,7 @@ function row(ref: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title: "", url: `https://github.com/${repo}/issues/${number}`, state: "open",
-    status: "", statusGroup: "", assignees: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
+    status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
     updatedAt: "", ...fields,
   };
 }
@@ -55,6 +55,37 @@ describe("Issues tab", () => {
     expect(api.Issues).toHaveBeenLastCalledWith("acme/12", "", true);
     expect(screen.getByRole("tab", { name: "Issues", selected: true })).toBeInTheDocument();
     expect(screen.getByText("all 5/5")).toBeInTheDocument();
+  });
+
+  it("shows each Label as a pill after the title, in its color, and names them to screen readers", async () => {
+    const labelled = (project: string, repo: string, all: boolean) => {
+      const list = roadmapIssues(project, repo, all);
+      list.rows![0] = { ...list.rows![0], labels: [{ name: "bug", color: "d73a4a" }, { name: "enhancement", color: "a2eeef" }] };
+      return list;
+    };
+    render(<App api={fakeApi([sidebar(true)], labelled)} />);
+
+    const login = await screen.findByRole("treeitem", { name: "#18 Login revamp, labels: bug, enhancement" });
+    expect(within(login).getByText("bug")).toHaveStyle({ background: "#d73a4a", color: "#ffffff" });
+    expect(within(login).getByText("enhancement")).toHaveStyle({ background: "#a2eeef", color: "#000000" });
+    expect(screen.getByRole("treeitem", { name: "#5 Rate limit search" })).toBeInTheDocument();
+  });
+
+  it("keeps the issues with a Label whose name the search contains, ignoring case", async () => {
+    const user = userEvent.setup();
+    const labelled = (project: string, repo: string, all: boolean) => {
+      const list = roadmapIssues(project, repo, all);
+      list.rows![3] = { ...list.rows![3], labels: [{ name: "Performance", color: "fbca04" }] };
+      return list;
+    };
+    render(<App api={fakeApi([sidebar(true)], labelled)} />);
+    const list = await screen.findByRole("tree", { name: "Issues" });
+
+    await user.keyboard("{Meta>}f{/Meta}");
+    await user.keyboard("perf");
+
+    expect(within(list).getAllByRole("treeitem").map((r) => r.getAttribute("aria-label")))
+      .toEqual(["#5 Rate limit search, labels: Performance"]);
   });
 
   it("nests sub-issues under their parent with its sub-issue progress, and folds the parent", async () => {

@@ -12,10 +12,10 @@
 │                          ││                                                                      │
 │                          │╰──────────────────────────────────────────────────────────────────────╯
 │                          │┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│                          │┃ Project    acme/12 Roadmap                                           ┃
 │                          │┃ Repo       acme/search                                               ┃
 │                          │┃ Assignees  alice, bartholomew-longname, cassandra-longname, dimitri- ┃
 │                          │┃            longname, evangeline-longname, fitzgerald-longname        ┃
+│                          │┃ Labels     —                                                         ┃
 │                          │┃ Branch     40-migrate-the-search-indexer-to-the-new-event-pipeline,  ┃
 │                          │┃            40-drain-backlog                                          ┃
 │                          │┃ PRs        acme/search#41, acme/search#42                            ┃

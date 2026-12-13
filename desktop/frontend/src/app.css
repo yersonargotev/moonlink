@@ -126,7 +126,6 @@ pre {
 .muted {
   color: var(--ml-muted);
 }
-
 .tree,
 .tree ul {
   list-style: none;
@@ -284,6 +283,35 @@ pre {
   flex: none;
 }
 
+/* Labels follow the title. On a narrow row the title gives up its room
+   first, while the labels keep up to half of the cell and clip there, so
+   both stay in sight and no other column moves; each pill keeps its
+   GitHub color in both themes. */
+.issue .title-text {
+  flex: 0 1000 auto;
+}
+
+.issue .labels {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+}
+
+.issue .label,
+.detail-header .label {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.85em;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--ml-surface);
+  color: var(--ml-text);
+}
+
 .issue .repo-col {
   overflow: hidden;
   white-space: nowrap;
@@ -332,9 +360,9 @@ pre {
 
 .today-row {
   display: grid;
-  /* key, title, project, marker: fixed widths so the columns line up
-     across groups, as in the TUI */
-  grid-template-columns: 15em minmax(0, 1fr) 9em 8em;
+  /* key, title, project, checks, marker: fixed widths so the columns
+     line up across groups, as in the TUI */
+  grid-template-columns: 15em minmax(0, 1fr) 9em 5.5em 8em;
   align-items: baseline;
   gap: 0 8px;
   padding: 4px 8px;
@@ -342,7 +370,7 @@ pre {
 }
 
 .today-row.one-project {
-  grid-template-columns: 15em minmax(0, 1fr) 8em;
+  grid-template-columns: 15em minmax(0, 1fr) 5.5em 8em;
 }
 
 .today-row:hover {
@@ -358,6 +386,7 @@ pre {
 .today-row .title-text,
 .today-row .key,
 .today-row .project-col,
+.today-row .checks,
 .today-row .marker {
   overflow: hidden;
   white-space: nowrap;
@@ -543,22 +572,79 @@ button:focus-visible,
   cursor: auto;
 }
 
-.conversation h2 {
+/* The detail header: the TUI detail's facts, kept in sight above the item
+   actions and the conversation while they scroll. */
+.detail-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -24px 8px;
+  padding: 0 24px 8px;
+  background: var(--ml-background);
+  border-bottom: 1px solid var(--ml-border);
+  user-select: text;
+  cursor: auto;
+}
+
+.detail-header h2 {
   margin: 0 0 2px;
   font-size: 18px;
   font-weight: 600;
 }
 
-.conversation header p {
-  margin: 0 0 12px;
+.detail-header p {
+  margin: 0;
 }
 
+.detail-header .value {
+  min-width: 0;
+}
+
+.detail-header .summary {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 6px;
+}
+
+.detail-header .summary-field + .summary-field::before {
+  content: "·" / "";
+  margin: 0 6px;
+  color: var(--ml-muted);
+}
+
+.detail-header .summary-field {
+  display: inline;
+}
+
+.detail-header .summary .pr-state {
+  margin-left: 0;
+  font-size: inherit;
+}
+
+.detail-header .field {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.detail-header .field .value {
+  overflow-wrap: anywhere;
+}
+
+.detail-header .field .label {
+  display: inline-block;
+  margin: 0 4px 2px 0;
+}
+
+.detail-header a,
 .conversation a {
   color: var(--ml-accent);
   text-decoration: none;
   cursor: pointer;
 }
 
+.detail-header a:hover,
 .conversation a:hover {
   text-decoration: underline;
 }
@@ -786,21 +872,32 @@ textarea:focus-visible {
 }
 
 /* The PRs tab's rows: fold gutter, number, title, repository, state,
-   review, Status, age. The repository drops first in a narrow list, as in
-   the TUI. */
+   review, checks, Status, age. The repository drops first in a narrow
+   list, as in the TUI. */
 .issue.pull {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 96px 2.5em;
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 5.5em 96px 2.5em;
 }
 
 .issue.pull:not(:has(.repo-col)) {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px 2.5em;
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 5.5em 96px 2.5em;
 }
 
 /* Narrower, the PRs tab drops columns in the TUI's order (Updated, then
-   Repo, then Review) so the titles stay readable. */
+   Repo, then Checks, then Review) so the titles stay readable. */
 @container (max-width: 760px) {
   .issue.pull .age,
   .issue.pull .repo-col {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 5.5em 96px;
+  }
+}
+
+@container (max-width: 680px) {
+  .issue.pull .checks {
     display: none;
   }
 
@@ -840,6 +937,23 @@ textarea:focus-visible {
 
 .review-requested {
   color: var(--ml-review-requested);
+}
+
+/* The checks cell: an open pull request's worst signal. */
+.checks-passing {
+  color: var(--ml-checks-passing);
+}
+
+.checks-pending {
+  color: var(--ml-checks-pending);
+}
+
+.checks-failing {
+  color: var(--ml-checks-failing);
+}
+
+.checks-conflict {
+  color: var(--ml-checks-conflict);
 }
 
 .verdict-approved {

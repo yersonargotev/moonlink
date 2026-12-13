@@ -15,7 +15,7 @@ function row(ref: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title: "", url: `https://github.com/${repo}/issues/${number}`, state: "open",
-    status: "", statusGroup: "", assignees: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
+    status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
     updatedAt: "", ...fields,
   };
 }

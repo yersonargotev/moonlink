@@ -141,6 +141,7 @@ func TestIssueViewOffATerminalPrintsPlainText(t *testing.T) {
 	}
 	want := "acme/web#18 Fix login\n" +
 		"https://github.com/acme/web/issues/18\n" +
+		"Labels: bug, good first issue\n" +
 		"\n" +
 		"bob · member · 2025-12-28 09:00 UTC\n" +
 		"## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.\n" +
@@ -273,6 +274,7 @@ func TestPRViewOffATerminalPrintsTheReviewsAndTheirReviewThreadsInFull(t *testin
 	}
 	want := "acme/web#21 Fix login redirect\n" +
 		"https://github.com/acme/web/pull/21\n" +
+		"Labels: bug\n" +
 		"\n" +
 		"alice · member · 2026-01-01 09:00 UTC\n" +
 		"Sets the session cookie on `/` so the redirect after sign-in keeps it.\n\nFixes acme/web#18.\n" +

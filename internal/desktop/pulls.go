@@ -44,6 +44,10 @@ type PullRow struct {
 	// "requested" for a review request for them, else "approved",
 	// "changes", "review", or "".
 	Review string `json:"review"`
+	// Checks is the checks cell: an open pull request's worst signal,
+	// "conflict", "failing", "pending", or "passing", or "" when it has
+	// none or is merged or closed.
+	Checks string `json:"checks"`
 	// Status is the project Status, "" when unset (always on a related
 	// pull request); StatusGroup is the Today group it maps to, or "".
 	Status      string `json:"status"`
@@ -51,7 +55,8 @@ type PullRow struct {
 	// InProject is false on a related pull request: one that is not an item
 	// of the project, so it has no project Status.
 	InProject bool     `json:"inProject"`
-	Assignees []string `json:"assignees"` // what the list search matches, with the reference, title, and Status
+	Assignees []string `json:"assignees"` // what the list search matches, with the reference, title, Status, and Labels
+	Labels    []Label  `json:"labels"`    // in GitHub's order
 	UpdatedAt string   `json:"updatedAt"` // RFC 3339, "" when unknown
 }
 
@@ -72,7 +77,8 @@ func (s *Service) PullRequests(ctx context.Context, project, repo string, all bo
 		Statuses: statuses(b), StatusGroups: statusGroups(cfg, b)}
 	for _, it := range items {
 		row := PullRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: it.StateLabel(),
-			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...)}
+			Review: b.ReviewLabel(it), Checks: string(it.ChecksCell()), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...),
+			Labels: labels(it)}
 		if it.Status != "" {
 			row.StatusGroup = string(today.GroupOf(cfg, b.Ref(), it.Status))
 		}

@@ -19,7 +19,7 @@ function issue(ref: string, title: string, fields: Partial<IssueRow> = {}): Issu
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/issues/${number}`, state: "open",
-    status: "", statusGroup: "", assignees: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
+    status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
     updatedAt: "", ...fields,
   };
 }
@@ -28,7 +28,7 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    status: "", statusGroup: "", inProject: true, assignees: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
   };
 }
 

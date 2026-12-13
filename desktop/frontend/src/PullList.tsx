@@ -1,5 +1,7 @@
 import type { PullList as PullListData } from "./api";
 import { age } from "./IssueList";
+import { checksClass } from "./checks";
+import { Labels, rowName } from "./labels";
 
 interface Props {
   list: PullListData;
@@ -17,8 +19,9 @@ interface Props {
 /**
  * The PRs tab's list: the project's pull requests, then its related pull
  * requests, each with its state, its review as shown to the user
- * ("requested" for a review request for them), Status, and age, as in the
- * TUI (internal/tui/items.go). The repository column is left out when every
+ * ("requested" for a review request for them), its checks cell (the worst
+ * of conflict, failing, pending, passing), Status, and age, as in the TUI
+ * (internal/tui/items.go). The repository column is left out when every
  * row shares it.
  */
 export default function PullList({ list, searching, onShowAll, now, selected, onSelect }: Props) {
@@ -46,7 +49,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
         <li
           key={row.ref}
           role="option"
-          aria-label={`#${row.number} ${row.title}`}
+          aria-label={rowName(row)}
           aria-selected={row.ref === selected}
           data-row={row.ref}
           tabIndex={row.ref === focusable ? 0 : -1}
@@ -57,10 +60,12 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
           <span className="number">#{row.number}</span>
           <span className="title">
             <span className="title-text">{row.title}</span>
+            <Labels labels={row.labels} />
           </span>
           {severalRepos && <span className="repo-col">{row.repo}</span>}
           <span className={`pr-state ${row.state}`}>{row.state}</span>
           <span className={row.review ? `review review-${row.review}` : "review"}>{row.review}</span>
+          <span className={checksClass(row.checks)}>{row.checks}</span>
           <span className={row.statusGroup ? `status status-${row.statusGroup.replace("_", "-")}` : "status"}>
             {row.status}
           </span>

@@ -91,6 +91,16 @@ type (
 		// Added later still: a cache without it decodes with no review
 		// requests.
 		ReviewRequests []string `json:"reviewRequests,omitempty"`
+		// Added later still: a cache without it decodes with no Labels.
+		Labels []cacheLabel `json:"labels,omitempty"`
+		// Added later still: a cache without them decodes with no Checks
+		// and no Conflict.
+		Checks   string `json:"checks,omitempty"`
+		Conflict bool   `json:"conflict,omitempty"`
+	}
+	cacheLabel struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
 	}
 	cacheIssueRef struct {
 		Repo   string `json:"repo"`
@@ -210,12 +220,16 @@ func toCacheItem(it app.Item) cacheItem {
 		Status: it.Status, StatusOptionID: it.StatusOptionID, Author: it.Author, Assignees: it.Assignees, ReviewRequests: it.ReviewRequests,
 		Comments: it.Comments, Branches: it.Branches, ClosedAt: it.ClosedAt, MergedAt: it.MergedAt, UpdatedAt: it.UpdatedAt,
 		SubIssues: cacheProgress{Completed: it.SubIssues.Completed, Total: it.SubIssues.Total},
+		Checks:    string(it.Checks), Conflict: it.Conflict,
 	}
 	if p := it.Parent; p != nil {
 		ci.Parent = &cacheIssueRef{Repo: p.Repo, Number: p.Number}
 	}
 	for _, pr := range it.PullRequests {
 		ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, State: string(pr.State)})
+	}
+	for _, l := range it.Labels {
+		ci.Labels = append(ci.Labels, cacheLabel{Name: l.Name, Color: l.Color})
 	}
 	return ci
 }
@@ -251,12 +265,16 @@ func (ci cacheItem) item() app.Item {
 		Status: ci.Status, StatusOptionID: ci.StatusOptionID, Author: ci.Author, Assignees: ci.Assignees, ReviewRequests: ci.ReviewRequests,
 		Comments: ci.Comments, Branches: ci.Branches, ClosedAt: ci.ClosedAt, MergedAt: ci.MergedAt, UpdatedAt: ci.UpdatedAt,
 		SubIssues: app.SubIssueProgress{Completed: ci.SubIssues.Completed, Total: ci.SubIssues.Total},
+		Checks:    app.Checks(ci.Checks), Conflict: ci.Conflict,
 	}
 	if p := ci.Parent; p != nil {
 		it.Parent = &app.IssueRef{Repo: p.Repo, Number: p.Number}
 	}
 	for _, pr := range ci.PullRequests {
 		it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, State: app.ItemState(pr.State)})
+	}
+	for _, l := range ci.Labels {
+		it.Labels = append(it.Labels, app.Label{Name: l.Name, Color: l.Color})
 	}
 	return it
 }

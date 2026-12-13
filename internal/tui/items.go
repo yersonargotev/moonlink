@@ -289,14 +289,18 @@ func styleState(cell, value string) string { return paint(theme.State(value), ce
 // styleReview styles a review cell in its theme.Review color.
 func styleReview(cell, value string) string { return paint(theme.Review(value), cell) }
 
+// styleChecks styles a checks cell in its theme.Checks color.
+func styleChecks(cell, value string) string { return paint(theme.Checks(app.ChecksCell(value)), cell) }
+
 // itemRows lays rows out in columns: number, title, repo, profile (when
 // profile is not nil: the profile each row is read as), then (pull
-// requests only) state and review, then status, then updated (each row's
-// age at now, right-aligned and muted). The title takes the space the
-// other columns leave; fitColumns hides Updated, then Profile, then Repo,
-// then Review, then State to keep it usable, and Status shrinks to 8 cells
-// but is never hidden. Repo is hidden too when every row shares it. State, Review, and
-// Status are colored (Status by group, its project Status group; nil
+// requests only) state, review, and checks (app.Item.ChecksCell), then
+// status, then updated (each row's age at now, right-aligned and muted).
+// The title takes the space the other columns leave; fitColumns hides
+// Updated, then Profile, then Repo, then Checks, then Review, then State to
+// keep it usable, and Status shrinks to 8 cells but is never hidden. Repo
+// is hidden too when every row shares it, and Checks when no row has one.
+// State, Review, Checks, and Status are colored (Status by group, its project Status group; nil
 // leaves it plain); the highlighted row leaves cell colors to viewList.
 // Review is each row's review label, as review returns it (the board's
 // ReviewLabel). decos, when not nil, decorate each row's title (see
@@ -322,8 +326,9 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 		cols = append(cols, itemColumn{column: column{drop: 2}, cap: 12, value: profile, style: func(cell, _ string) string { return paint(muted, cell) }})
 	}
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
-		cols = append(cols, itemColumn{column: column{drop: 5}, cap: 6, value: app.Item.StateLabel, style: styleState},
-			itemColumn{column: column{drop: 4}, cap: len(app.ReviewRequested), value: review, style: styleReview})
+		cols = append(cols, itemColumn{column: column{drop: 6}, cap: 6, value: app.Item.StateLabel, style: styleState},
+			itemColumn{column: column{drop: 5}, cap: len(app.ReviewRequested), value: review, style: styleReview},
+			itemColumn{column: column{drop: 4}, cap: len(app.ChecksCellConflict), value: func(it app.Item) string { return string(it.ChecksCell()) }, style: styleChecks})
 	}
 	var styleStatus func(cell, value string) string
 	if group != nil {
@@ -361,9 +366,9 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 		if i == sel {
 			mark = "› "
 		}
-		title := pad(it.Title, titleW)
+		title := pad(withLabels(it.Title, it.Labels, i != sel), titleW)
 		if decos != nil {
-			title = decorate(it.Title, decos[i], titleW, i != sel)
+			title = decorate(it.Title, it.Labels, decos[i], titleW, i != sel)
 		}
 		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + title
 		for c, col := range cols {
@@ -390,6 +395,28 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 	return out
 }
 
+// withLabels is title followed by each of labels as "● name": when
+// styled, the dot in the Label's color (see labelDot) and the name muted.
+func withLabels(title string, labels []app.Label, styled bool) string {
+	for _, l := range labels {
+		dot, name := "●", l.Name
+		if styled {
+			dot, name = labelDot(l.Color).Render(dot), muted.Render(name)
+		}
+		title += " " + dot + " " + name
+	}
+	return title
+}
+
+// labelDot is the style of a Label's dot: its GitHub color, or muted when
+// color is not a 6-digit hex.
+func labelDot(color string) lipgloss.Style {
+	if len(color) != 6 || strings.Trim(strings.ToLower(color), "0123456789abcdef") != "" {
+		return muted
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("#" + color))
+}
+
 // clipLines keeps s's first n lines, so a pane's content cannot grow the
 // pane past its height.
 func clipLines(s string, n int) string {
@@ -413,7 +440,8 @@ func plural(n int, noun string) string {
 
 // viewDetail describes it: title, key, state, review, status and comment
 // count, project, repo, parent issue and sub-issue progress (when it has
-// them), assignees, and linked branches and pull requests. A pull request
+// them), assignees, Labels, an open pull request's Checks and Conflict, and
+// linked branches and pull requests. A pull request
 // shows its author in place of linked pull requests. Every
 // line is wrapped to width, a field's value under its value column. The
 // smallest layout (see minWidth) leaves the value column at least 17 cells.
@@ -443,6 +471,9 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	summary := []string{it.Key(), theme.State(it.StateLabel()).Render(it.StateLabel())}
 	if r := b.ReviewLabel(it); r != "" {
 		summary = append(summary, theme.Review(r).Render(r))
+	}
+	if c := it.ChecksCell(); c != "" {
+		summary = append(summary, theme.Checks(c).Render(string(c)))
 	}
 	var lines []string
 	for _, l := range wrap(it.Title, width) {
@@ -476,6 +507,23 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		lines = append(lines, field("Sub-issues", []string{it.SubIssues.String()})...)
 	}
 	lines = append(lines, field("Assignees", it.Assignees)...)
+	labels := make([]string, len(it.Labels))
+	for i, l := range it.Labels {
+		labels[i] = labelDot(l.Color).Render("●") + " " + l.Name
+	}
+	lines = append(lines, field("Labels", labels)...)
+	if it.OpenPullRequest() {
+		checks := ""
+		if it.Checks != "" {
+			checks = theme.Checks(app.ChecksCell(it.Checks)).Render(string(it.Checks))
+		}
+		conflict := "no"
+		if it.Conflict {
+			conflict = theme.Checks(app.ChecksCellConflict).Render("yes")
+		}
+		lines = append(lines, field("Checks", []string{checks})...)
+		lines = append(lines, field("Conflict", []string{conflict})...)
+	}
 	lines = append(lines, field("Branch", it.Branches)...)
 	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs
 		return append(lines, field("Author", []string{it.Author})...)

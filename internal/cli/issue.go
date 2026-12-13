@@ -387,6 +387,9 @@ type listedItem struct {
 	Draft          bool     `json:"draft"`          // pull requests only
 	ReviewDecision string   `json:"reviewDecision"` // pull requests: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
 	ReviewRequests []string `json:"reviewRequests"` // pull requests: logins of the users whose review is requested
+	Labels         []string `json:"labels"`         // Label names, in GitHub's order
+	Checks         string   `json:"checks"`         // open pull requests: passing, failing, pending, or "" (none)
+	Conflict       bool     `json:"conflict"`       // open pull requests: GitHub reports a Conflict
 	URL            string   `json:"url"`
 	// Parent is the parent issue's item reference, possibly in another
 	// repository or outside the project; null when there is none.
@@ -431,7 +434,8 @@ func listedByReference(profile string, it app.Item) listedItem {
 		State: string(it.State), Status: it.Status, Profile: profile, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
-		ReviewRequests: nonNil(it.ReviewRequests),
+		ReviewRequests: nonNil(it.ReviewRequests), Labels: nonNil(it.Labels.Names()),
+		Checks: string(it.Checks), Conflict: it.Conflict,
 	}
 	if it.Parent != nil {
 		key := it.Parent.Key()

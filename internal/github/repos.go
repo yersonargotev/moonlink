@@ -72,7 +72,7 @@ func sortRepos(repos []string) {
 	slices.SortFunc(repos, func(x, y string) int { return cmp.Compare(strings.ToLower(x), strings.ToLower(y)) })
 }
 
-const repoItemsQuery = `query($owner: String!, $name: String!, $first: Int!) {
+var repoItemsQuery = `query($owner: String!, $name: String!, $first: Int!) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
       totalCount
@@ -83,7 +83,7 @@ const repoItemsQuery = `query($owner: String!, $name: String!, $first: Int!) {
       nodes { ...pull }
     }
   }
-}` + issueFragment + pullFragment
+}` + issueFragment(pullRefFields) + pullFragment
 
 // RepoItems reads the repository's most recently updated open issues and
 // pull requests in one request, with the same fields as a board item.

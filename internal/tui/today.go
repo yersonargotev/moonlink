@@ -76,25 +76,28 @@ func (m Model) todayContent(inner int) listContent {
 	return c
 }
 
-// todayRows lays rows out in columns: key, title, project, and marker
-// (colored by the row's group in groups, as theme.Status), a sub-issue's title after its
-// "↳ #<n>" parent hint. sel is the highlighted row's index.
-// The key and title are always shown; fitColumns hides the project, then
-// the marker, to keep the title usable. The project is hidden too when
-// every row shares it.
+// todayRows lays rows out in columns: key, title, project, checks (a
+// pull request's app.Item.ChecksCell, in its theme.Checks color), and
+// marker (colored by the row's group in groups, as theme.Status), a
+// sub-issue's title after its "↳ #<n>" parent hint. sel is the highlighted
+// row's index. The key and title are always shown; fitColumns hides the
+// project, then the checks, then the marker, to keep the title usable. The
+// project is hidden too when every row shares it, and the checks when no
+// row has one.
 func todayRows(rows []today.Row, groups []app.StatusGroup, sel, width int) []string {
-	keyW, projW, markW := 0, 0, 0
+	keyW, projW, checksW, markW := 0, 0, 0, 0
 	projects := make([]string, len(rows))
 	for i, r := range rows {
 		keyW = max(keyW, min(ansi.StringWidth(r.Item.Key()), 24))
 		projW = max(projW, min(ansi.StringWidth(r.Board.Ref()), 16))
+		checksW = max(checksW, len(r.Item.ChecksCell()))
 		markW = max(markW, min(ansi.StringWidth(r.Marker), 14))
 		projects[i] = r.Board.Ref()
 	}
 	if allSame(projects) {
 		projW = 0
 	}
-	widths, titleW := fitColumns(width-2-keyW-2, []column{{w: projW, min: projW, drop: 1}, {w: markW, min: markW, drop: 2}})
+	widths, titleW := fitColumns(width-2-keyW-2, []column{{w: projW, min: projW, drop: 1}, {w: checksW, min: checksW, drop: 2}, {w: markW, min: markW, drop: 3}})
 	out := make([]string, 0, len(rows))
 	for i, r := range rows {
 		mark := "  "
@@ -103,14 +106,22 @@ func todayRows(rows []today.Row, groups []app.StatusGroup, sel, width int) []str
 		}
 		title := pad(r.Item.Title, titleW)
 		if p := r.Item.Parent; p != nil {
-			title = decorate(r.Item.Title, titleDeco{hint: parentHint(*p)}, titleW, i != sel)
+			title = decorate(r.Item.Title, nil, titleDeco{hint: parentHint(*p)}, titleW, i != sel)
 		}
 		line := mark + pad(r.Item.Key(), keyW) + "  " + title
 		if widths[0] >= 0 {
 			line += "  " + pad(r.Board.Ref(), widths[0])
 		}
 		if widths[1] >= 0 {
-			marker := pad(r.Marker, widths[1])
+			c := r.Item.ChecksCell()
+			cell := pad(string(c), widths[1])
+			if i != sel {
+				cell = paint(theme.Checks(c), cell)
+			}
+			line += "  " + cell
+		}
+		if widths[2] >= 0 {
+			marker := pad(r.Marker, widths[2])
 			if i != sel {
 				marker = paint(theme.Status(groups[i]), marker)
 			}

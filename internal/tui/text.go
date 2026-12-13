@@ -58,6 +58,12 @@ func (m Model) shownItem(it app.Item) app.Item {
 		prs[i] = p
 	}
 	it.PullRequests = prs
+	labels := make([]app.Label, len(it.Labels))
+	for i, l := range it.Labels {
+		l.Name = m.text(l.Name)
+		labels[i] = l
+	}
+	it.Labels = labels
 	return it
 }
 

@@ -42,7 +42,7 @@ func TestPullRequestsListsTheProjectsThenTheRelatedOnesWithTheUsersReviewRequest
 	}
 	if got, want := mine.Rows[3], (desktop.PullRow{Ref: "acme/web#50", Repo: "acme/web", Number: 50, Title: "Rotate session keys",
 		URL: "https://github.com/acme/web/pull/50", State: "open", Review: "requested", Status: "In Progress",
-		StatusGroup: "in_progress", InProject: true, Assignees: []string{}}); !reflect.DeepEqual(got, want) {
+		StatusGroup: "in_progress", InProject: true, Assignees: []string{}, Labels: []desktop.Label{}}); !reflect.DeepEqual(got, want) {
 		t.Errorf("acme/web#50 = %+v, want %+v", got, want)
 	}
 	if got := mine.Rows[1]; got.State != "draft" || got.Review != "" {

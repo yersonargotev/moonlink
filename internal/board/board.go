@@ -155,7 +155,7 @@ func (l Loader) load(ctx context.Context, prof config.Profile, auth app.Auth, ow
 type Query struct {
 	Kind app.ItemKind // "" selects the project's issues and pull requests; KindPullRequest adds the related pull requests
 	All  bool         // the whole project instead of only the profile user's items
-	Text string       // case-insensitive substring of the key, title, status, or an assignee
+	Text string       // case-insensitive substring of the key, title, status, an assignee, or a Label name
 	Repo string       // "" or the project repository ("<owner>/<name>", any case) the items must belong to
 	// State is the state the items must be in; the zero value selects
 	// every state.
@@ -244,6 +244,6 @@ func matches(it app.Item, text string) bool {
 	if text == "" {
 		return true
 	}
-	fields := append([]string{it.Key(), it.Title, it.Status}, it.Assignees...)
+	fields := slices.Concat([]string{it.Key(), it.Title, it.Status}, it.Assignees, it.Labels.Names())
 	return slices.ContainsFunc(fields, func(f string) bool { return strings.Contains(strings.ToLower(f), text) })
 }

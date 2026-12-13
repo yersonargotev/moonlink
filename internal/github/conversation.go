@@ -22,9 +22,9 @@ const conversationQuery = `query($owner: String!, $name: String!, $number: Int!)
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { id title url ...message comments(first: 100) { ...comments } }
+      ... on Issue { id title url state labels(first: 100) { nodes { name color } } ...message comments(first: 100) { ...comments } }
       ... on PullRequest {
-        id title url ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
+        id title url state mergeable statusCheckRollup { state } labels(first: 100) { nodes { name color } } ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
         reviewThreads(first: 100) { ...reviewThreads }
       }
     }
@@ -198,6 +198,9 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 			IssueOrPullRequest *struct {
 				Typename string `json:"__typename"`
 				Title    string
+				State    string
+				Labels   gqlLabels
+				pullChecks
 				gqlMessage
 				Comments      gqlPage[gqlMessage]
 				Reviews       gqlPage[gqlReview]
@@ -216,9 +219,11 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 		return app.Conversation{}, err
 	}
 	it := resp.Repository.IssueOrPullRequest
-	conv := app.Conversation{Kind: app.KindIssue, Title: it.Title, URL: it.URL, Description: it.toMessage()}
+	conv := app.Conversation{Kind: app.KindIssue, Title: it.Title, URL: it.URL, State: app.ItemState(strings.ToLower(it.State)),
+		Labels: it.Labels.labels(), Description: it.toMessage()}
 	if it.Typename == "PullRequest" {
 		conv.Kind = app.KindPullRequest
+		conv.Checks, conv.Conflict = it.pullChecks.read(it.State)
 	}
 	comments, err := restOf(ctx, gql, conversationCommentsQuery, it.ID, "comments", it.Comments)
 	if err != nil {

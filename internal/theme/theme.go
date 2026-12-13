@@ -61,6 +61,12 @@ var (
 		app.ReviewLabelRequired: fg(mocha["review-required"]),
 		app.ReviewRequested:     fg(mocha["review-requested"]),
 	}
+	checks = map[app.ChecksCell]lipgloss.Style{
+		app.ChecksCellPassing:  fg(mocha["checks-passing"]),
+		app.ChecksCellPending:  fg(mocha["checks-pending"]),
+		app.ChecksCellFailing:  fg(mocha["checks-failing"]),
+		app.ChecksCellConflict: fg(mocha["checks-conflict"]),
+	}
 	statuses = map[app.StatusGroup]lipgloss.Style{
 		app.GroupInProgress: fg(mocha["status-in-progress"]),
 		app.GroupUpNext:     fg(mocha["status-up-next"]),
@@ -87,6 +93,12 @@ func State(label string) lipgloss.Style { return lookup(states, label) }
 // required yellow, a review request for the user peach; an unknown label is
 // plain.
 func Review(label string) lipgloss.Style { return lookup(reviews, label) }
+
+// Checks is the style of a pull request's checks cell
+// (app.Item.ChecksCell): passing green, pending lavender, failing red, a
+// Conflict pink; an empty cell is plain. Pending and a Conflict keep apart
+// from the review cell's yellow and peach beside them.
+func Checks(cell app.ChecksCell) lipgloss.Style { return lookup(checks, cell) }
 
 // Status is the style of a project Status in group g: in progress yellow,
 // up next sapphire, done mauve; a Status in no group is plain.
