@@ -26,7 +26,7 @@ func TestPullRequestsListsTheProjectsThenTheRelatedOnesWithTheUsersReviewRequest
 		t.Fatal(err)
 	}
 
-	mine, err := s.PullRequests(context.Background(), "acme/12", "", false)
+	mine, err := s.PullRequests(context.Background(), project("acme/12"), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,11 +37,11 @@ func TestPullRequestsListsTheProjectsThenTheRelatedOnesWithTheUsersReviewRequest
 	if got := pullKeys(mine.Rows); !reflect.DeepEqual(got, want) {
 		t.Errorf("mine rows = %v, want %v", got, want)
 	}
-	if mine.Shown != 6 || mine.Total != 10 || mine.All || mine.Project != "acme/12" {
+	if mine.Shown != 6 || mine.Total != 10 || mine.All || mine.Source != project("acme/12") {
 		t.Errorf("list = %+v, want mine 6/10 of acme/12", mine)
 	}
 	if got, want := mine.Rows[3], (desktop.PullRow{Ref: "acme/web#50", Repo: "acme/web", Number: 50, Title: "Rotate session keys",
-		URL: "https://github.com/acme/web/pull/50", State: "open", Review: "requested", Status: "In Progress",
+		URL: "https://github.com/acme/web/pull/50", State: "open", Review: "requested", Project: "acme/12", Status: "In Progress",
 		StatusGroup: "in_progress", InProject: true, Assignees: []string{}, Labels: []desktop.Label{}}); !reflect.DeepEqual(got, want) {
 		t.Errorf("acme/web#50 = %+v, want %+v", got, want)
 	}
@@ -52,7 +52,7 @@ func TestPullRequestsListsTheProjectsThenTheRelatedOnesWithTheUsersReviewRequest
 		t.Errorf("related acme/web#53 = %+v, want it outside the project, requested", got)
 	}
 
-	all, err := s.PullRequests(context.Background(), "acme/12", "acme/api", true)
+	all, err := s.PullRequests(context.Background(), project("acme/12"), "acme/api", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestPullRequestsDropANarrowingToARepositoryOutsideTheProject(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	got, err := s.PullRequests(context.Background(), "acme/12", "acme/gone", true)
+	got, err := s.PullRequests(context.Background(), project("acme/12"), "acme/gone", true)
 	if err != nil {
 		t.Fatal(err)
 	}

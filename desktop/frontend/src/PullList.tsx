@@ -22,7 +22,7 @@ interface Props {
  * ("requested" for a review request for them), its checks cell (the worst
  * of conflict, failing, pending, passing), Status, and age, as in the TUI
  * (internal/tui/items.go). The repository column is left out when every
- * row shares it.
+ * row shares it; My work adds the profile each row is read as.
  */
 export default function PullList({ list, searching, onShowAll, now, selected, onSelect }: Props) {
   const rows = list.rows ?? [];
@@ -42,6 +42,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
     return <p className="muted">No pull requests</p>;
   }
   const severalRepos = rows.some((r) => r.repo.toLowerCase() !== rows[0].repo.toLowerCase());
+  const profiles = rows.some((r) => r.profile); // My work: each row is read as its own profile
   const focusable = rows.some((r) => r.ref === selected) ? selected : rows[0].ref;
   return (
     <ul role="listbox" aria-label="Pull requests" className="issues pulls">
@@ -63,6 +64,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
             <Labels labels={row.labels} />
           </span>
           {severalRepos && <span className="repo-col">{row.repo}</span>}
+          {profiles && <span className="profile-col muted">{row.profile}</span>}
           <span className={`pr-state ${row.state}`}>{row.state}</span>
           <span className={row.review ? `review review-${row.review}` : "review"}>{row.review}</span>
           <span className={checksClass(row.checks)}>{row.checks}</span>

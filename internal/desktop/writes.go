@@ -47,68 +47,49 @@ func (s *Service) SetStatus(ctx context.Context, project, ref, status string) (s
 	return "Set " + it.Key() + " to " + opt.Name, nil
 }
 
-// statuses are the names of b's Status options, in order; empty when it
-// has no Status field.
-func statuses(b board.Board) []string {
-	out := []string{}
+// statusField is b's Status field: its options, in order, and the Today
+// group each maps to, leaving out the ones that map to none.
+func statusField(cfg config.Config, b board.Board) StatusField {
+	out := StatusField{Options: []string{}, Groups: map[string]string{}}
 	for _, o := range b.Status.Options {
-		out = append(out, o.Name)
-	}
-	return out
-}
-
-// statusGroups maps each of b's Status options to the Today group it maps
-// to, which picks its color, leaving out the ones that map to none.
-func statusGroups(cfg config.Config, b board.Board) map[string]string {
-	out := map[string]string{}
-	for _, o := range b.Status.Options {
+		out.Options = append(out.Options, o.Name)
 		if g := today.GroupOf(cfg, b.Ref(), o.Name); g != "" {
-			out[o.Name] = string(g)
+			out.Groups[o.Name] = string(g)
 		}
 	}
 	return out
 }
 
-// owning is the profile that owns it's repository's owner.
-func owning(cfg config.Config, it app.Item) config.Profile {
-	owner, _, _ := strings.Cut(it.Repo, "/")
-	prof, _ := cfg.ProfileFor(owner)
-	return prof
-}
-
 // contentWrite makes write, which does what to item or related pull
-// request ref of pinned project project as its owning profile, and shows
-// the fields its returned set changes through the replay (none when set is
+// request ref of source as the Acting profile (fallbackProfile when no
+// profile owns its repository), and shows the fields its returned set
+// changes through the replay on every board that has it (none when set is
 // nil: nothing changed). A failure is "could not <what> <ref>: <error>".
-func (s *Service) contentWrite(ctx context.Context, project, ref, what string,
-	write func(config.Config, app.Item) (set func(*app.Item), outcome string, err error)) (string, error) {
-	cfg, err := config.Load(s.app.System)
+func (s *Service) contentWrite(ctx context.Context, source Source, ref, what string,
+	write func(cfg config.Config, it app.Item, fallbackProfile string) (set func(*app.Item), outcome string, err error)) (string, error) {
+	v, err := s.view(source)
 	if err != nil {
 		return "", err
 	}
-	b, err := s.board(project)
+	r, err := v.find(ref)
 	if err != nil {
 		return "", err
 	}
-	it, err := b.Content(ref)
+	set, outcome, err := write(v.cfg, r.item, r.acting.Profile.Name)
 	if err != nil {
-		return "", err
-	}
-	set, outcome, err := write(cfg, it)
-	if err != nil {
-		return "", hinted(fmt.Errorf("could not %s %s: %w", what, it.Key(), err), owning(cfg, it))
+		return "", hinted(fmt.Errorf("could not %s %s: %w", what, r.item.Key(), err), v.actingProfile(r))
 	}
 	if set != nil {
-		s.edit(project, func(b board.Board) board.Board { return b.WithContent(it.ContentID, set) })(true)
+		s.editContent(r.item.ContentID, set)
 	}
 	return outcome, nil
 }
 
-// Assign assigns the owning profile's user to item ref of pinned project
-// project. Someone already assigned is left alone.
-func (s *Service) Assign(ctx context.Context, project, ref string) (string, error) {
-	return s.contentWrite(ctx, project, ref, "assign", func(cfg config.Config, it app.Item) (func(*app.Item), string, error) {
-		res, err := issue.Assign(ctx, s.app, cfg, it, "", "")
+// Assign assigns the Acting profile's user to item ref of source. Someone
+// already assigned is left alone.
+func (s *Service) Assign(ctx context.Context, source Source, ref string) (string, error) {
+	return s.contentWrite(ctx, source, ref, "assign", func(cfg config.Config, it app.Item, fallbackProfile string) (func(*app.Item), string, error) {
+		res, err := issue.Assign(ctx, s.app, cfg, it, "", fallbackProfile)
 		if err != nil {
 			return nil, "", err
 		}
@@ -120,11 +101,11 @@ func (s *Service) Assign(ctx context.Context, project, ref string) (string, erro
 	})
 }
 
-// Comment posts body on item ref of pinned project project as the owning
-// profile's user. A blank body is refused.
-func (s *Service) Comment(ctx context.Context, project, ref, body string) (string, error) {
-	return s.contentWrite(ctx, project, ref, "comment on", func(cfg config.Config, it app.Item) (func(*app.Item), string, error) {
-		updated, c, err := issue.Comment(ctx, s.app, cfg, it, body, "")
+// Comment posts body on item ref of source as the Acting profile's user.
+// A blank body is refused.
+func (s *Service) Comment(ctx context.Context, source Source, ref, body string) (string, error) {
+	return s.contentWrite(ctx, source, ref, "comment on", func(cfg config.Config, it app.Item, fallbackProfile string) (func(*app.Item), string, error) {
+		updated, c, err := issue.Comment(ctx, s.app, cfg, it, body, fallbackProfile)
 		if err != nil {
 			return nil, "", err
 		}
@@ -133,9 +114,9 @@ func (s *Service) Comment(ctx context.Context, project, ref, body string) (strin
 	})
 }
 
-// NewIssue is what the new issue form submits: a repository the project
+// NewIssue is what the new issue form submits: a repository the source
 // can create in (IssueList.Repositories), a title, an optional body, and an
-// optional Status option name.
+// optional Status option name (a pinned project's only).
 type NewIssue struct {
 	Repo   string `json:"repo"`
 	Title  string `json:"title"`
@@ -156,26 +137,41 @@ type Created struct {
 	Problem string `json:"problem"`
 }
 
-// CreateIssue opens an issue in pinned project project as the profile
-// that owns it, assigned to the profile user, adds it to the project with
-// its Status, and lists it at once. Invalid input is an error and creates
-// nothing.
-func (s *Service) CreateIssue(ctx context.Context, project string, n NewIssue) (Created, error) {
-	b, err := s.board(project)
+// CreateIssue opens an issue from source, assigned to the profile user of
+// the profile it is created as, and lists it at once. In a pinned project
+// it is created as the profile that owns the project, in one of its
+// repositories, and added to the project with its Status. In a pinned
+// repository it is created there whatever n.Repo says, as the profile
+// that reads the repository, outside every project, so a Status is
+// refused. My work has nowhere to create one. Invalid input is an error
+// and creates nothing.
+func (s *Service) CreateIssue(ctx context.Context, source Source, n NewIssue) (Created, error) {
+	if source.Kind == SourceMyWork {
+		return Created{}, errNoProject
+	}
+	v, err := s.view(source)
 	if err != nil {
 		return Created{}, err
 	}
-	it, err := board.Create(ctx, s.app, b, board.IssueDraft{Repo: n.Repo, Title: n.Title, Body: n.Body, Status: n.Status})
+	draft := board.IssueDraft{Repo: n.Repo, Title: n.Title, Body: n.Body, Status: n.Status}
+	var it app.Item
+	prof := v.b.Profile
+	if source.Kind == SourceRepo {
+		draft.Repo = v.b.Ref()
+		it, prof, err = board.CreateInRepo(ctx, s.app, v.cfg, draft)
+	} else {
+		it, err = board.Create(ctx, s.app, v.b, draft)
+	}
 	var partial *board.PartialError
 	if err != nil && !errors.As(err, &partial) {
-		return Created{}, hinted(err, b.Profile)
+		return Created{}, hinted(err, prof)
 	}
-	out := Created{Ref: it.Key(), URL: it.URL, Mine: board.Mine(it, b.Profile.User), Message: "Created " + it.Key() + " " + it.URL}
+	out := Created{Ref: it.Key(), URL: it.URL, Mine: board.Mine(it, v.b.Profile.User), Message: "Created " + it.Key() + " " + it.URL}
 	if err != nil {
 		out.Message, out.Problem = err.Error(), err.Error()
 	}
-	if it.ID != "" { // in the project
-		s.edit(project, func(b board.Board) board.Board { return b.WithItem(it) })(true)
+	if it.ID != "" || source.Kind == SourceRepo { // in the project, or in the pinned repository
+		s.edit(v.b.Ref(), func(b board.Board) board.Board { return b.WithItem(it) })(true)
 	}
 	return out, nil
 }

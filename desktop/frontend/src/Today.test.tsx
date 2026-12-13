@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { PinnedProject, Sidebar, TodayList, TodayRow } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { PinnedProject, TodayList, TodayRow } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
@@ -12,7 +12,7 @@ const roadmap: PinnedProject = {
 const reading: PinnedProject = {
   ref: "alice/4", owner: "alice", number: 4, title: "Reading list", url: "", profile: "work", repos: [],
 };
-const sidebar = (all = false, ...extra: PinnedProject[]): Sidebar => ({
+const sidebar = (all = false, ...extra: PinnedProject[]): ScriptedSidebar => ({
   onboarding: null, all, projects: [roadmap, reading, ...extra],
 });
 

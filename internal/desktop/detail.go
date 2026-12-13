@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/yersonargotev/moonlink/internal/app"
-	"github.com/yersonargotev/moonlink/internal/config"
 	"github.com/yersonargotev/moonlink/internal/today"
 )
 
@@ -31,10 +30,13 @@ type ItemDetail struct {
 	InProject   bool   `json:"inProject"`
 	Comments    int    `json:"comments"`
 	// Project is the pinned project's "<owner>/<number>", and ProjectTitle
-	// its title.
+	// its title; both are "" for an item outside every pinned project.
 	Project      string `json:"project"`
 	ProjectTitle string `json:"projectTitle"`
-	Repo         string `json:"repo"`
+	// Profile is the profile a My work item outside every pinned project
+	// is read as, the profile whose search found it; "" otherwise.
+	Profile string `json:"profile"`
+	Repo    string `json:"repo"`
 	// Parent is the parent issue's reference, "" when none; ParentTitle
 	// its title when it is an item of the project, else "".
 	Parent      string            `json:"parent"`
@@ -57,28 +59,33 @@ type PullChecks struct {
 }
 
 // Detail is the detail header of item ref ("<owner>/<repo>#<number>") of
-// pinned project project: an item of the project or one of its related
-// pull requests. It reads the last refreshed snapshot with the local edits
-// on it (see Sidebar) and makes no GitHub call.
-func (s *Service) Detail(ctx context.Context, project, ref string) (ItemDetail, error) {
-	cfg, err := config.Load(s.app.System)
+// source: an item of a pinned project or one of its related pull requests,
+// an open item of a pinned repository, or an item of My work. It reads the
+// last refreshed snapshot with the local edits on it (see Sidebar) and
+// makes no GitHub call.
+func (s *Service) Detail(ctx context.Context, source Source, ref string) (ItemDetail, error) {
+	v, err := s.view(source)
 	if err != nil {
 		return ItemDetail{}, err
 	}
-	b, err := s.board(project)
+	r, err := v.find(ref)
 	if err != nil {
 		return ItemDetail{}, err
 	}
-	it, err := b.Content(ref)
-	if err != nil {
-		return ItemDetail{}, err
-	}
+	b, it := r.board, r.item
 	d := ItemDetail{Ref: it.Key(), Kind: string(it.Kind), Title: it.Title, URL: it.URL, State: it.StateLabel(),
 		Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Comments: it.Comments,
-		Project: b.Ref(), ProjectTitle: b.Project.Title, Repo: it.Repo, Assignees: append([]string{}, it.Assignees...),
+		Repo: it.Repo, Assignees: append([]string{}, it.Assignees...),
 		Labels: labels(it), Branches: append([]string{}, it.Branches...), PullRequests: []string{}}
+	switch {
+	case b.Repo != nil: // a pinned repository's item outside every pinned project
+	case b.Ref() == "": // a My work item outside every pinned project
+		d.Profile = b.Profile.Name
+	default:
+		d.Project, d.ProjectTitle = b.Ref(), b.Project.Title
+	}
 	if it.Status != "" {
-		d.StatusGroup = string(today.GroupOf(cfg, b.Ref(), it.Status))
+		d.StatusGroup = string(today.GroupOf(v.cfg, b.Ref(), it.Status))
 	}
 	if p := it.Parent; p != nil {
 		d.Parent = p.Key()

@@ -145,6 +145,31 @@ pre {
   color: var(--ml-muted);
 }
 
+/* The sidebar's sections, as the TUI's headings: My work, then Projects,
+   then Repositories. */
+.section-name {
+  display: block;
+  padding: 14px 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pin-hint {
+  padding: 4px 8px;
+}
+
+.pin-hint p {
+  margin: 0 0 4px;
+}
+
+.pin-hint code {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ml-surface);
+  font-size: 11px;
+}
+
 .project-row {
   display: grid;
   grid-template-columns: 14px 1fr auto;
@@ -154,6 +179,7 @@ pre {
 }
 
 .project[aria-selected="true"] > .project-row,
+.my-work[aria-selected="true"] > .project-row,
 .repo[aria-selected="true"] {
   background: color-mix(in srgb, var(--ml-accent) 22%, transparent);
 }
@@ -211,6 +237,11 @@ pre {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+}
+
+.list h1 .cut {
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .narrowing {
@@ -1199,4 +1230,37 @@ textarea:focus-visible {
 
 .item-actions button {
   white-space: nowrap;
+}
+
+/* My work's rows name the profile each is read as, after the repository,
+   as the TUI's Profile column. It drops before the repository does, so a
+   list too narrow for the repository shows neither. */
+.issue .profile-col {
+  display: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+@container (min-width: 761px) {
+  .issue .profile-col {
+    display: block;
+  }
+
+  .issue:has(.profile-col) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 88px 120px 96px 2.5em;
+  }
+
+  .issue:not(:has(.repo-col)):has(.profile-col) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 88px 120px 96px 2.5em;
+  }
+
+  .issue.pull:has(.profile-col) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 88px 4.5em 6em 5.5em 96px 2.5em;
+  }
+
+  .issue.pull:not(:has(.repo-col)):has(.profile-col) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 88px 4.5em 6em 5.5em 96px 2.5em;
+  }
 }

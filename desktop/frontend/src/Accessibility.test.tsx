@@ -2,8 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { Conversation, IssueList, IssueRow, Message, PinnedProject, Sidebar, TodayList } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { Conversation, IssueList, IssueRow, Message, PinnedProject, TodayList, Source } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "", profile: "work",
@@ -11,23 +11,23 @@ const roadmap: PinnedProject = {
 };
 const platform: PinnedProject = { ref: "acme/14", owner: "acme", number: 14, title: "Platform", url: "", profile: "work", repos: [] };
 const side: PinnedProject = { ref: "alice-labs/3", owner: "alice-labs", number: 3, title: "Side project", url: "", profile: "personal", repos: [] };
-const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap, platform, side] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: true, projects: [roadmap, platform, side] };
 
 function issue(ref: string, title: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: "", state: "open", status: "", statusGroup: "", assignees: [], labels: [], parent: "",
-    subIssues: null, depth: 0, up: -1, children: false, updatedAt: "", ...fields,
+    subIssues: null, depth: 0, up: -1, children: false, updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
-const issues = (project: string, repo: string, all: boolean): IssueList => {
+const issues = (source: Source, repo: string, all: boolean): IssueList => {
   const rows = [
     issue("acme/web#18", "Login revamp", { children: true, subIssues: { completed: 0, total: 1 } }),
     issue("acme/web#19", "Login form", { depth: 1, up: 0, parent: "acme/web#18" }),
     issue("acme/api#5", "Rate limit search"),
   ];
-  return { project, repo, all, shown: 3, total: 3, rows, statuses: [], statusGroups: {}, repositories: [] };
+  return { source, repo, all, shown: 3, total: 3, rows, cut: "", statusFields: {}, repositories: [] };
 };
 
 const today = (_project: string, repo: string, all: boolean): TodayList => ({
@@ -49,7 +49,7 @@ const message = (id: string, author: string): Message => ({
   id, author, association: "", createdAt: "", edited: false, bodyHTML: `<p>${id}</p>`, url: "", hidden: false, hiddenLabel: "",
   reactions: "", review: "", reviewThreads: [],
 });
-const conversation = async (_: string, ref: string): Promise<Conversation> => ({
+const conversation = async (_: Source, ref: string): Promise<Conversation> => ({
   ref, title: "Login revamp", url: "", pullRequests: [], description: message("D", "alice"),
   entries: [message("C1", "bob"), message("C2", "carol")],
 });
@@ -74,7 +74,7 @@ describe("Accessibility", () => {
     const user = userEvent.setup();
     const api = app();
     render(<App api={api} />);
-    const tree = await screen.findByRole("tree", { name: "Pinned projects" });
+    const tree = await screen.findByRole("tree", { name: "My work, projects, and repositories" });
 
     const acme = within(tree).getByRole("treeitem", { name: "acme" });
     expect(acme).toHaveAttribute("aria-expanded", "true");
@@ -98,10 +98,12 @@ describe("Accessibility", () => {
     expect(sideItem).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(sideItem).toHaveAttribute("aria-selected", "true");
-    expect(api.Issues).toHaveBeenLastCalledWith("alice-labs/3", "", true);
+    expect(api.Issues).toHaveBeenLastCalledWith({ kind: "project", ref: "alice-labs/3" }, "", true);
     await user.keyboard("{ArrowLeft}"); // out to its owner
     expect(within(tree).getByRole("treeitem", { name: "alice-labs" })).toHaveFocus();
     await user.keyboard("{Home}");
+    expect(within(tree).getByRole("treeitem", { name: "My work" })).toHaveFocus();
+    await user.keyboard("jj"); // the Projects section, then its first owner
     expect(acme).toHaveFocus();
     await user.keyboard("{Enter}"); // an owner is not selectable
     expect(sideItem).toHaveAttribute("aria-selected", "true");

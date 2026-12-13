@@ -81,7 +81,7 @@ func TestAFailedWriteSaysWhatToDoWhenItCanBeFixed(t *testing.T) {
 		s, gh := loaded(t)
 		gh.FailMutation("AddComment", offline)
 
-		_, err := s.Comment(context.Background(), "acme/12", "acme/api#5", "hello")
+		_, err := s.Comment(context.Background(), project("acme/12"), "acme/api#5", "hello")
 
 		if err == nil || !strings.HasSuffix(err.Error(), ". MoonLink cannot reach github.com. Check your connection, then try again.") {
 			t.Errorf("err = %v, want the offline hint", err)
@@ -91,7 +91,7 @@ func TestAFailedWriteSaysWhatToDoWhenItCanBeFixed(t *testing.T) {
 		s, gh := loaded(t)
 		gh.FailMutation("AddAssignee", errors.New("boom"))
 
-		_, err := s.Assign(context.Background(), "acme/12", "acme/api#5")
+		_, err := s.Assign(context.Background(), project("acme/12"), "acme/api#5")
 
 		if err == nil || !strings.HasPrefix(err.Error(), "could not assign acme/api#5: ") || !strings.HasSuffix(err.Error(), ": boom") {
 			t.Errorf("err = %v, want GitHub's error alone", err)

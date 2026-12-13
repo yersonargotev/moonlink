@@ -32,7 +32,7 @@ func linking(t *testing.T) (*desktop.Service, *fake.GitHub) {
 // its linked repositories and those of its items.
 func creatable(t *testing.T, s *desktop.Service) []string {
 	t.Helper()
-	list, err := s.Issues(context.Background(), "acme/12", "", true)
+	list, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}

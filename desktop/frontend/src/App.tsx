@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Api, NewIssue, UIState } from "./api";
+import type { Api, NewIssue, Source, UIState } from "./api";
 import CommandPalette, { type Command } from "./CommandPalette";
 import Conversation from "./Conversation";
 import DetailHeader from "./DetailHeader";
@@ -14,6 +14,7 @@ import Onboarding from "./Onboarding";
 import PaneResizer from "./PaneResizer";
 import PullList from "./PullList";
 import Sidebar, { type Selection } from "./Sidebar";
+import { myWork, projectSource, repoSource, sameSource, sourceKey } from "./sources";
 import TodayList from "./TodayList";
 import { useLists } from "./useLists";
 import { useRefresh } from "./useRefresh";
@@ -47,21 +48,23 @@ const listWidth = { initial: 520, min: 300, max: 900 };
 
 /**
  * The window: onboarding until MoonLink can work, then the Panes. It opens
- * where the user left it: the selected project, Tab, and Pane sizes are
- * remembered through the service (Application Support/MoonLink).
+ * where the user left it: the selected Source (My work, a pinned project,
+ * or a pinned repository), Tab, and Pane sizes are remembered through the
+ * service (Application Support/MoonLink). The first time, it opens on the
+ * first pinned project, or on My work when none is pinned, as the TUI does.
  */
 export default function App({ api }: { api: Api }) {
-  const [ui, setUi] = useState<UIState>({ project: "", tab: "", panes: {} });
+  const [ui, setUi] = useState<UIState>({ source: { kind: "", ref: "" }, tab: "", panes: {} });
   // The Pane widths while a resize runs, before they are remembered.
   const [width, setWidth] = useState<number>();
   const [listResize, setListResize] = useState<number>();
   const [selection, setSelection] = useState<Selection>();
   const [all, setAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  // Per pinned project, the issues collapsed over their sub-issues, for the session.
+  // Per Source (by sourceKey), the issues collapsed over their sub-issues, for the session.
   const [collapsed, setCollapsed] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-  // Per item Tab, the item whose conversation the detail Pane shows, and the project it was selected in.
-  const [open, setOpen] = useState<Partial<Record<Tab, { project: string; ref: string }>>>({});
+  // Per item Tab, the item whose conversation the detail Pane shows, and the Source (by sourceKey) it was selected in.
+  const [open, setOpen] = useState<Partial<Record<Tab, { source: string; ref: string }>>>({});
   // The outcome of the last write, as the TUI's status line reports it.
   const [notice, setNotice] = useState<{ error: boolean; text: string }>();
   // Bumped after each write, to read the lists again with its local edit.
@@ -157,9 +160,23 @@ export default function App({ api }: { api: Api }) {
     tab: setTab,
   };
 
-  const projects = load.state === "loaded" ? (load.sidebar.projects ?? []) : [];
-  const current = projects.find((p) => p.ref === (selection?.project ?? ui.project)) ?? projects[0];
-  const narrow = current && selection?.project === current.ref ? selection.repo : "";
+  const loaded = load.state === "loaded" && !load.sidebar.onboarding ? load.sidebar : undefined;
+  const projects = loaded?.projects ?? [];
+  const repos = loaded?.repos ?? [];
+  /** The sidebar's own Source for s, if the sidebar still has it: My work, or a project or repository still pinned. */
+  const resolve = (s?: Source): Source | undefined => {
+    const ref = s?.ref.toLowerCase();
+    if (s?.kind === "my-work") return myWork;
+    if (s?.kind === "project") return projects.filter((p) => p.ref.toLowerCase() === ref).map((p) => projectSource(p.ref))[0];
+    if (s?.kind === "repo") return repos.filter((r) => r.repo.toLowerCase() === ref).map((r) => repoSource(r.repo))[0];
+    return undefined;
+  };
+  // What the lists show: the selection, else the remembered one, else the first pinned project, else My work.
+  const source = loaded && (resolve(selection?.source) ?? resolve(ui.source) ?? (projects[0] ? projectSource(projects[0].ref) : myWork));
+  const current = source?.kind === "project" ? projects.find((p) => p.ref === source.ref) : undefined; // the current pinned project
+  const currentRepo = source?.kind === "repo" ? repos.find((r) => r.repo === source.ref) : undefined;
+  const narrow = current && selection && sameSource(selection.source, source) ? selection.repo : "";
+  const currentKey = source ? sourceKey(source) : "";
 
   // The current project starts unfolded over its project repositories.
   const currentRef = current?.ref;
@@ -167,7 +184,7 @@ export default function App({ api }: { api: Api }) {
     if (currentRef) setExpanded((e) => (e.has(currentRef) ? e : toggled(e, currentRef, true)));
   }, [currentRef]);
 
-  const { issues, setIssues, pulls, setPulls, today } = useLists(api, currentRef, narrow, all, tab, refreshed, written, setSelection);
+  const { issues, setIssues, pulls, setPulls, today } = useLists(api, source, narrow, all, tab, refreshed, written, setSelection);
 
   /** The rows of the shown list, in order: those the folds and the search leave. */
   const rowsShown = () => Array.from(listPane.current?.querySelectorAll<HTMLElement>("[role=tabpanel] [data-row]") ?? []);
@@ -182,11 +199,11 @@ export default function App({ api }: { api: Api }) {
     setPaletteItems([]);
     void Promise.all(
       projects.flatMap((p) => [
-        api.Issues(p.ref, "", true).then(
+        api.Issues(projectSource(p.ref), "", true).then(
           (l) => (l.rows ?? []).map((r) => item(p.ref, p.title, "issues", r)),
           () => [],
         ),
-        api.PullRequests(p.ref, "", true).then(
+        api.PullRequests(projectSource(p.ref), "", true).then(
           (l) => (l.rows ?? []).map((r) => item(p.ref, p.title, "prs", r)),
           () => [],
         ),
@@ -209,14 +226,15 @@ export default function App({ api }: { api: Api }) {
    * when the mine scope hides it, as after creating an issue.
    */
   function goTo(project: string, t: Tab, ref: string) {
-    setSelection({ project, repo: "" });
+    const s = projectSource(project);
+    setSelection({ source: s, repo: "" });
     setExpanded((e) => toggled(e, project, true));
-    remember({ ...ui, project, tab: t });
-    setOpen((o) => ({ ...o, [t]: { project, ref } }));
+    remember({ ...ui, source: s, tab: t });
+    setOpen((o) => ({ ...o, [t]: { source: sourceKey(s), ref } }));
     setQuery("");
     setSearching(false);
     if (!all) {
-      const mine = t === "issues" ? api.Issues(project, "", false) : api.PullRequests(project, "", false);
+      const mine = t === "issues" ? api.Issues(s, "", false) : api.PullRequests(s, "", false);
       mine.then((l) => !(l.rows ?? []).some((r) => r.ref === ref) && setAll(true), () => setAll(true));
     }
   }
@@ -280,8 +298,8 @@ export default function App({ api }: { api: Api }) {
         else moveTo(rows.find((r) => r.dataset.row === row?.dataset.parent));
         break;
       case "L":
-        if (!current) return;
-        setLinking(true);
+        if (current) setLinking(true);
+        else setNotice({ error: false, text: "Select a project first" }); // as the TUI answers outside a pinned project
         break;
       case "y":
         if (!opened) return;
@@ -296,10 +314,10 @@ export default function App({ api }: { api: Api }) {
     }
     e.preventDefault();
   }
-  /** Folds issue ref of the current project over its sub-issues, or unfolds it. */
+  /** Folds issue ref of the current Source over its sub-issues, or unfolds it. */
   function foldIssue(ref: string, fold: boolean) {
-    if (!current) return;
-    setCollapsed((c) => new Map(c).set(current.ref, toggled(c.get(current.ref) ?? none, ref, fold)));
+    if (!source) return;
+    setCollapsed((c) => new Map(c).set(currentKey, toggled(c.get(currentKey) ?? none, ref, fold)));
   }
 
   /** Runs a write, reports its outcome, and reads the lists again; resolves whether it succeeded. */
@@ -330,41 +348,48 @@ export default function App({ api }: { api: Api }) {
   };
 
   const shownItem = tab === "today" ? undefined : open[tab];
-  const opened = shownItem && shownItem.project === current?.ref ? shownItem.ref : undefined;
-  const openItem = (ref: string) => current && setOpen((o) => ({ ...o, [tab]: { project: current.ref, ref } }));
+  const opened = shownItem && shownItem.source === currentKey ? shownItem.ref : undefined;
+  const openItem = (ref: string) => source && setOpen((o) => ({ ...o, [tab]: { source: currentKey, ref } }));
   const list = issues.state === "loaded" ? issues.list : undefined;
   const pullList = pulls.state === "loaded" ? pulls.list : undefined;
-  // The open item's row and the Status options it can take; a related pull request has none.
+  // The open item's row, the pinned project whose Status it shows, and the Status options it can take there:
+  // none for an item outside every pinned project, as a related pull request.
   const openPull = tab === "prs" ? pullList?.rows?.find((r) => r.ref === opened) : undefined;
   const openRow = tab === "prs" ? openPull : list?.rows?.find((r) => r.ref === opened);
-  const openStatuses = (tab === "prs" ? (openPull?.inProject ? pullList?.statuses : []) : list?.statuses) ?? [];
+  const openProject = (tab === "prs" ? (openPull?.inProject ? openPull.project : "") : openRow?.project) ?? "";
+  const openStatuses = (openProject && (tab === "prs" ? pullList : list)?.statusFields?.[openProject]?.options) || [];
   // The Status shows at once; the list read after the write confirms or reverts it.
   const setStatus = (project: string, ref: string, status: string) => {
-    // The new Status takes the color of the Today group it maps to.
+    // The new Status takes the color of the Today group it maps to in project.
     const patch = <R extends { ref: string; status: string; statusGroup: string }>(
       rows: R[] | null,
-      groups: { [status: string]: string | undefined } | null,
-    ) => (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: groups?.[status] ?? "" } : r));
-    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows, i.list.statusGroups) } } : i));
-    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows, p.list.statusGroups) } } : p));
+      fields: { [project: string]: { groups: { [status: string]: string | undefined } | null } | undefined } | null,
+    ) => (rows ?? []).map((r) => (r.ref === ref ? { ...r, status, statusGroup: fields?.[project]?.groups?.[status] ?? "" } : r));
+    setIssues((i) => (i.state === "loaded" ? { ...i, list: { ...i.list, rows: patch(i.list.rows, i.list.statusFields) } } : i));
+    setPulls((p) => (p.state === "loaded" ? { ...p, list: { ...p.list, rows: patch(p.list.rows, p.list.statusFields) } } : p));
     void write(() => api.SetStatus(project, ref, status));
   };
-  const create = async (project: string, n: NewIssue) => {
-    const created = await api.CreateIssue(project, n);
+  const create = async (from: Source, n: NewIssue) => {
+    const created = await api.CreateIssue(from, n);
     setCreating(false);
     setNotice({ error: !!created.problem, text: created.message });
     if (!created.mine) setAll(true);
-    if (narrow && narrow.toLowerCase() !== n.repo.toLowerCase()) setSelection({ project, repo: "" });
+    if (narrow && narrow.toLowerCase() !== n.repo.toLowerCase()) setSelection({ source: from, repo: "" });
     setTab("issues");
-    setOpen((o) => ({ ...o, issues: { project, ref: created.ref } }));
+    setOpen((o) => ({ ...o, issues: { source: sourceKey(from), ref: created.ref } }));
     setWritten((w) => w + 1);
     return created;
   };
-  // The palette's commands: the pinned projects, the Tabs and other actions, then the items.
+  // The palette's commands: My work, the pinned projects and repositories, the Tabs and other actions, then the items.
   const commands: Command[] = [
+    { id: "my-work", group: "View", label: "My work", hint: "every profile's open items", run: () => select({ source: myWork, repo: "" }) },
     ...projects.map((p) => ({
       id: `project ${p.ref}`, group: "Project", label: p.title || p.ref, hint: `${p.ref} · ${p.profile}`,
-      run: () => select({ project: p.ref, repo: "" }),
+      run: () => select({ source: projectSource(p.ref), repo: "" }),
+    })),
+    ...repos.map((r) => ({
+      id: `repo ${r.repo}`, group: "Repository", label: r.repo, hint: r.profile,
+      run: () => select({ source: repoSource(r.repo), repo: "" }),
     })),
     ...tabs.map((t, i) => ({
       id: `tab ${t.tab}`, group: "Action", label: `Show ${t.label}`, hint: `⌘${i + 1}`,
@@ -373,21 +398,21 @@ export default function App({ api }: { api: Api }) {
     { id: "refresh", group: "Action", label: "Refresh", hint: "⌘R", run: refresh },
     { id: "search", group: "Action", label: "Search the list", hint: "⌘F", run: () => setSearching(true) },
     { id: "scope", group: "Action", label: all ? "Scope: show only mine" : "Scope: show all", run: () => setAll(!all) },
-    ...(current && list ? [{ id: "new", group: "Action", label: "New issue", run: () => { setTab("issues"); setCreating(true); } }] : []),
+    ...(source && source.kind !== "my-work" && list ? [{ id: "new", group: "Action", label: "New issue", run: () => { setTab("issues"); setCreating(true); } }] : []),
     ...(current ? [{ id: "link", group: "Action", label: "Link repositories", hint: current.title, run: () => setLinking(true) }] : []),
-    ...(current && opened
+    ...(source && opened
       ? [
-          { id: "assign", group: "Action", label: `Assign me to ${opened}`, run: () => void write(() => api.Assign(current.ref, opened)) },
+          { id: "assign", group: "Action", label: `Assign me to ${opened}`, run: () => void write(() => api.Assign(source, opened)) },
           ...openStatuses.map((s) => ({
             id: `status ${s}`, group: "Action", label: `Set Status: ${s}`, hint: opened,
-            run: () => setStatus(current.ref, opened, s),
+            run: () => setStatus(openProject, opened, s),
           })),
           { id: "copy", group: "Action", label: `Copy ${opened}…`, hint: "y", run: () => setCopying(opened) },
           { id: "comment", group: "Action", label: `Comment on ${opened}`,
             run: () => detailPane.current?.querySelector<HTMLElement>("textarea")?.focus() },
         ]
       : []),
-    ...(current && opened
+    ...(source && opened
       ? [{ id: "browser", group: "Action", label: `Open ${opened} in the browser`,
           run: () => {
             const rows: { ref: string; url: string }[] = (tab === "prs" ? pullsShownList?.rows : issuesShown?.rows) ?? [];
@@ -404,9 +429,12 @@ export default function App({ api }: { api: Api }) {
   const listPx = Math.min(listWidth.max, Math.max(listWidth.min, listResize ?? ui.panes?.list ?? listWidth.initial));
   const select = (s: Selection) => {
     setSelection(s);
-    if (s.project !== ui.project) remember({ ...ui, project: s.project });
-    if (!s.repo) setExpanded((e) => toggled(e, s.project, true));
+    if (!sameSource(s.source, ui.source)) remember({ ...ui, source: s.source });
+    if (s.source.kind === "project" && !s.repo) setExpanded((e) => toggled(e, s.source.ref, true));
   };
+  // The scope applies everywhere but My work's Issues and PRs, which are always mine, as in the TUI.
+  const scoped = source?.kind !== "my-work" || tab === "today";
+  const cut = tab === "issues" ? list?.cut : tab === "prs" ? pullList?.cut : "";
 
   return (
     <div className="window" onClickCapture={openLinksOutside(api)} onAuxClickCapture={openLinksOutside(api)}>
@@ -415,12 +443,14 @@ export default function App({ api }: { api: Api }) {
         {load.state === "loaded" && (
           <Sidebar
             projects={projects}
-            selection={current && { project: current.ref, repo: narrow }}
+            repos={repos}
+            selection={source && { source, repo: narrow }}
             onSelect={select}
             expanded={expanded}
             onFold={(ref, open) => setExpanded((e) => toggled(e, ref, open))}
             all={all}
             onScope={setAll}
+            scoped={scoped}
           />
         )}
       </nav>
@@ -436,7 +466,7 @@ export default function App({ api }: { api: Api }) {
         <div className="titlebar">
           <RefreshState refreshing={refreshing} updatedAt={load.state === "loaded" ? (load.sidebar.updatedAt ?? "") : ""} />
         </div>
-        {load.state === "loaded" && <RefreshProblem error={refreshError ?? load.sidebar.saveError} projects={projects} onRetry={refresh} />}
+        {load.state === "loaded" && <RefreshProblem error={refreshError ?? load.sidebar.saveError} sidebar={load.sidebar} onRetry={refresh} />}
         {load.state === "loading" && <p className="muted" aria-live="polite">Loading pinned projects…</p>}
         {load.state === "failed" && (
           <div role="alert" className="problem">
@@ -444,22 +474,16 @@ export default function App({ api }: { api: Api }) {
             <button type="button" onClick={refresh}>Try again</button>
           </div>
         )}
-        {load.state === "loaded" && !current && (
-          <div className="empty">
-            <p>No pinned projects.</p>
-            <p className="muted">Pin one with:</p>
-            <code>moonlink project pin &lt;owner&gt;/&lt;number&gt;</code>
-          </div>
-        )}
-        {current && (
+        {source && (
           <>
             <header className="list-head">
               {tab === "today" ? (
                 <h1>{today.state === "loaded" ? `Today · since ${today.list.since}` : "Today"}</h1>
               ) : (
                 <h1>
-                  {current.title}
+                  {current ? current.title || current.ref : currentRepo ? currentRepo.repo : "My work"}
                   {narrow && <span className="narrowing"> › {narrow}</span>}
+                  {cut && <span className="cut muted"> · {cut}</span>}
                 </h1>
               )}
               {tab === "prs" && pullsShownList && (
@@ -472,12 +496,12 @@ export default function App({ api }: { api: Api }) {
                   {issuesShown.all ? "all" : "mine"} {issuesShown.shown}/{issuesShown.total}
                 </span>
               )}
-              {tab === "issues" && list && (
+              {tab === "issues" && list && source.kind !== "my-work" && (
                 <button type="button" className="new-issue-button" onClick={() => setCreating(true)} disabled={creating}>
                   New issue
                 </button>
               )}
-              {tab !== "today" && (
+              {tab !== "today" && current && (
                 <button type="button" className="new-issue-button" onClick={() => setLinking(true)}>
                   Link repositories
                 </button>
@@ -490,8 +514,12 @@ export default function App({ api }: { api: Api }) {
             </header>
             <p className="muted">
               {tab === "today"
-                ? `Across pinned projects${narrow ? ` · ${current.title} › ${narrow}` : ""}`
-                : `${current.ref} · read as ${current.profile || "no profile"}`}
+                ? `Across pinned projects${narrow && current ? ` · ${current.title} › ${narrow}` : ""}`
+                : current
+                  ? `${current.ref} · read as ${current.profile || "no profile"}`
+                  : currentRepo
+                    ? `Pinned repository · read as ${currentRepo.profile || "no profile"}`
+                    : "Every profile's open items · always mine"}
             </p>
             <div
               role="tablist"
@@ -598,7 +626,7 @@ export default function App({ api }: { api: Api }) {
                     list={issuesShown}
                     searching={!!query.trim()}
                     now={issues.at}
-                    collapsed={query.trim() ? none : (collapsed.get(current.ref) ?? none)}
+                    collapsed={query.trim() ? none : (collapsed.get(currentKey) ?? none)}
                     onFold={foldIssue}
                     onShowAll={() => setAll(true)}
                     selected={opened}
@@ -625,22 +653,22 @@ export default function App({ api }: { api: Api }) {
       />
       <aside className="detail" aria-label="Detail" tabIndex={-1} ref={detailPane}>
         <div className="titlebar" />
-        {current && creating && list ? (
+        {source && source.kind !== "my-work" && creating && list ? (
           <NewIssueForm
-            key={current.ref}
-            project={current.title}
+            key={currentKey}
+            title={current ? current.title || current.ref : source.ref}
             repositories={list.repositories ?? []}
-            statuses={list.statuses ?? []}
+            statuses={current ? (list.statusFields?.[current.ref]?.options ?? []) : undefined}
             repo={narrow}
-            onCreate={(n) => create(current.ref, n)}
+            onCreate={(n) => create(source, n)}
             onCancel={() => setCreating(false)}
           />
-        ) : current && opened ? (
+        ) : source && opened ? (
           <div className="item-detail">
             <DetailHeader
-              key={`header:${current.ref}:${opened}`}
+              key={`header:${currentKey}:${opened}`}
               api={api}
-              project={current.ref}
+              source={source}
               item={opened}
               version={`${refreshed}:${written}`}
             />
@@ -648,19 +676,19 @@ export default function App({ api }: { api: Api }) {
               key={`actions:${opened}`}
               row={openRow}
               statuses={openStatuses}
-              onStatus={(status) => setStatus(current.ref, opened, status)}
-              onAssign={() => void write(() => api.Assign(current.ref, opened))}
+              onStatus={(status) => setStatus(openProject, opened, status)}
+              onAssign={() => void write(() => api.Assign(source, opened))}
               copying={copying === opened}
               onCopying={(o) => setCopying(o ? opened : undefined)}
-              copyTargets={() => api.CopyTargets(current.ref, opened)}
+              copyTargets={() => api.CopyTargets(source, opened)}
               onCopy={(value) => void write(() => api.Copy(value))}
             />
-            <Conversation key={`${opened}:${commented}`} api={api} project={current.ref} item={opened} />
+            <Conversation key={`${opened}:${commented}`} api={api} source={source} item={opened} />
             <Composer
               key={opened}
               item={opened}
               onSubmit={async (body) => {
-                const sent = await write(() => api.Comment(current.ref, opened, body));
+                const sent = await write(() => api.Comment(source, opened, body));
                 if (sent) setCommented((c) => c + 1);
                 return sent;
               }}

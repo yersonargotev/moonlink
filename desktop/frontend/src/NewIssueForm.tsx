@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { Created, NewIssue } from "./api";
 
 interface Props {
-  /** The pinned project's title, for the heading. */
-  project: string;
-  /** The repositories an issue can be created in. */
+  /** The pinned project's title, or the pinned repository, for the heading. */
+  title: string;
+  /** The repositories an issue can be created in: a pinned repository's only one is fixed. */
   repositories: string[];
-  /** The project's Status options. */
-  statuses: string[];
+  /** The project's Status options; undefined in a pinned repository, where an issue has no Status. */
+  statuses?: string[];
   /** The repository proposed first: the narrowed project repository, or "". */
   repo: string;
   /** Creates the issue; rejects when nothing was created. */
@@ -17,10 +17,11 @@ interface Props {
 
 /**
  * The new issue form in the detail Pane, as the TUI's n form: a project
- * repository, a title, a body, and a Status. An error that created nothing
- * stays in the form with what was typed.
+ * repository, a title, a body, and a Status; in a pinned repository, the
+ * repository is fixed and there is no Status. An error that created
+ * nothing stays in the form with what was typed.
  */
-export default function NewIssueForm({ project, repositories, statuses, repo, onCreate, onCancel }: Props) {
+export default function NewIssueForm({ title, repositories, statuses, repo, onCreate, onCancel }: Props) {
   const [draft, setDraft] = useState<NewIssue>({
     repo: repositories.find((r) => r.toLowerCase() === repo.toLowerCase()) ?? repositories[0] ?? "",
     title: "",
@@ -47,10 +48,10 @@ export default function NewIssueForm({ project, repositories, statuses, repo, on
         if (e.key === "Escape" && !submitting) onCancel();
       }}
     >
-      <h2 id="new-issue-heading">New issue · {project}</h2>
+      <h2 id="new-issue-heading">New issue · {title}</h2>
       <label>
         Repository
-        <select value={draft.repo} onChange={(e) => set({ repo: e.target.value })} disabled={submitting}>
+        <select value={draft.repo} onChange={(e) => set({ repo: e.target.value })} disabled={submitting || !statuses}>
           {repositories.map((r) => (
             <option key={r} value={r}>
               {r}
@@ -66,17 +67,19 @@ export default function NewIssueForm({ project, repositories, statuses, repo, on
         Body
         <textarea value={draft.body} onChange={(e) => set({ body: e.target.value })} disabled={submitting} rows={6} />
       </label>
-      <label>
-        Status
-        <select value={draft.status} onChange={(e) => set({ status: e.target.value })} disabled={submitting}>
-          <option value="">No Status</option>
-          {statuses.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
+      {statuses && (
+        <label>
+          Status
+          <select value={draft.status} onChange={(e) => set({ status: e.target.value })} disabled={submitting}>
+            <option value="">No Status</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {error && (
         <p role="alert" className="problem">
           {error}

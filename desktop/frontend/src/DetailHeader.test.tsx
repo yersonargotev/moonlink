@@ -2,20 +2,20 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { IssueList, IssueRow, ItemDetail, PinnedProject, PullList, PullRow, Sidebar } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { IssueList, IssueRow, ItemDetail, PinnedProject, PullList, PullRow, Source } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
   profile: "work", repos: [{ repo: "acme/api", items: 1 }, { repo: "acme/web", items: 2 }],
 };
-const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: true, projects: [roadmap] };
 
 function issue(ref: string, title: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/issues/${number}`, state: "open", status: "",
-    statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false, updatedAt: "", ...fields,
+    statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false, updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
@@ -23,21 +23,20 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
 function detail(ref: string, fields: Partial<ItemDetail> = {}): ItemDetail {
   return {
     ref, kind: "issue", title: "", url: "", state: "open", review: "", checks: null, status: "", statusGroup: "", inProject: true, comments: 0,
-    project: "acme/12", projectTitle: "Roadmap", repo: ref.split("#")[0], parent: "", parentTitle: "", subIssues: null,
+    project: "acme/12", projectTitle: "Roadmap", profile: "", repo: ref.split("#")[0], parent: "", parentTitle: "", subIssues: null,
     assignees: [], labels: [], branches: [], pullRequests: [], author: "", ...fields,
   };
 }
 
-const issues = (project: string, repo: string, all: boolean): IssueList => ({
-  project, repo, all, shown: 3, total: 3, statuses: ["Todo", "In Progress", "Done"],
-  statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" }, repositories: [],
+const issues = (source: Source, repo: string, all: boolean): IssueList => ({
+  source, repo, all, shown: 3, total: 3, cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } }, repositories: [],
   rows: [
     issue("acme/web#18", "Login revamp", { children: true, status: "In Progress", statusGroup: "in_progress",
       subIssues: { completed: 1, total: 3 } }),
@@ -46,8 +45,8 @@ const issues = (project: string, repo: string, all: boolean): IssueList => ({
   ],
 });
 
-const pulls = (project: string, repo: string, all: boolean): PullList => ({
-  project, repo, all, shown: 2, total: 1, statuses: ["Todo", "In Progress", "Done"], statusGroups: {},
+const pulls = (source: Source, repo: string, all: boolean): PullList => ({
+  source, repo, all, shown: 2, total: 1, cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: {} } },
   rows: [
     pull("acme/web#50", "Rotate session keys", { review: "requested", status: "In Progress", statusGroup: "in_progress" }),
     pull("acme/web#53", "Trim cookie size", { inProject: false }),

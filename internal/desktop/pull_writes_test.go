@@ -35,7 +35,7 @@ func loadedWith(t *testing.T, board func(user string) app.Board) (*desktop.Servi
 // pullRow is the PRs tab's row for ref in acme/12, in the whole project.
 func pullRow(t *testing.T, s *desktop.Service, ref string) desktop.PullRow {
 	t.Helper()
-	list, err := s.PullRequests(context.Background(), "acme/12", "", true)
+	list, err := s.PullRequests(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,13 +51,13 @@ func pullRow(t *testing.T, s *desktop.Service, ref string) desktop.PullRow {
 func TestPullRequestsOfferTheProjectsStatuses(t *testing.T) {
 	s, _ := loaded(t)
 
-	list, err := s.PullRequests(context.Background(), "acme/12", "", true)
+	list, err := s.PullRequests(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if want := []string{"Todo", "In Progress", "Done"}; !slices.Equal(list.Statuses, want) {
-		t.Errorf("Statuses = %v, want %v", list.Statuses, want)
+	if want := []string{"Todo", "In Progress", "Done"}; !slices.Equal(list.StatusFields["acme/12"].Options, want) {
+		t.Errorf("Statuses = %v, want %v", list.StatusFields["acme/12"].Options, want)
 	}
 }
 
@@ -109,11 +109,11 @@ func TestARelatedPullRequestHasNoStatusToSet(t *testing.T) {
 func TestAssignAndCommentOnARelatedPullRequestWriteAsTheOwningProfile(t *testing.T) {
 	s, gh := loadedWith(t, fake.ReviewRequestsBoard)
 
-	assigned, err := s.Assign(context.Background(), "acme/12", "acme/web#53")
+	assigned, err := s.Assign(context.Background(), project("acme/12"), "acme/web#53")
 	if err != nil {
 		t.Fatal(err)
 	}
-	commented, err := s.Comment(context.Background(), "acme/12", "acme/web#53", "Looks good")
+	commented, err := s.Comment(context.Background(), project("acme/12"), "acme/web#53", "Looks good")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestAFailedCommentOnAPullRequestIsReported(t *testing.T) {
 	s, gh := loaded(t)
 	gh.FailMutation("AddComment", errors.New("locked"))
 
-	if _, err := s.Comment(context.Background(), "acme/12", "acme/web#21", "On it"); err == nil || !strings.Contains(err.Error(), "locked") {
+	if _, err := s.Comment(context.Background(), project("acme/12"), "acme/web#21", "On it"); err == nil || !strings.Contains(err.Error(), "locked") {
 		t.Errorf("err = %v, want GitHub's error", err)
 	}
 }
@@ -145,7 +145,7 @@ func TestASubIssueIsWrittenAsAnyIssue(t *testing.T) {
 	if _, err := s.SetStatus(context.Background(), "acme/12", "acme/web#20", "Done"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Comment(context.Background(), "acme/12", "acme/web#20", "Validated"); err != nil {
+	if _, err := s.Comment(context.Background(), project("acme/12"), "acme/web#20", "Validated"); err != nil {
 		t.Fatal(err)
 	}
 

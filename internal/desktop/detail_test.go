@@ -20,7 +20,7 @@ func detailOf(t *testing.T, board func(string) app.Board, ref string) desktop.It
 	if _, err := s.Sidebar(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Detail(context.Background(), "acme/12", ref)
+	got, err := s.Detail(context.Background(), project("acme/12"), ref)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +90,11 @@ func TestDetailReflectsAStatusChangeAndAnAssignAtOnce(t *testing.T) {
 	if _, err := s.SetStatus(ctx, "acme/12", "acme/web#30", "Done"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Assign(ctx, "acme/12", "acme/web#30"); err != nil {
+	if _, err := s.Assign(ctx, project("acme/12"), "acme/web#30"); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := s.Detail(ctx, "acme/12", "acme/web#30")
+	got, err := s.Detail(ctx, project("acme/12"), "acme/web#30")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,10 +106,10 @@ func TestDetailReflectsAStatusChangeAndAnAssignAtOnce(t *testing.T) {
 func TestDetailOfAnItemOutsideTheSnapshotIsAnError(t *testing.T) {
 	s, _ := loaded(t)
 
-	if _, err := s.Detail(context.Background(), "acme/12", "acme/web#999"); err == nil {
+	if _, err := s.Detail(context.Background(), project("acme/12"), "acme/web#999"); err == nil {
 		t.Error("err = nil, want acme/web#999 not found")
 	}
-	if _, err := s.Detail(context.Background(), "acme/99", "acme/web#18"); err == nil {
+	if _, err := s.Detail(context.Background(), project("acme/99"), "acme/web#18"); err == nil {
 		t.Error("err = nil, want project acme/99 not read")
 	}
 }

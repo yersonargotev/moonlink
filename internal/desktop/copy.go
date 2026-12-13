@@ -11,20 +11,21 @@ type CopyTarget struct {
 	Value string `json:"value"`
 }
 
-// CopyTargets is the copy menu of item ref of pinned project project, as
-// the TUI's (y): its URL, item reference, repository, project, and up to
-// nine linked pull requests, leaving out the values it does not have.
-func (s *Service) CopyTargets(ctx context.Context, project, ref string) ([]CopyTarget, error) {
-	b, err := s.board(project)
+// CopyTargets is the copy menu of item ref of source, as the TUI's (y):
+// its URL, item reference, repository, pinned project, and up to nine
+// linked pull requests, leaving out the values it does not have (an item
+// outside every pinned project has no project to copy).
+func (s *Service) CopyTargets(ctx context.Context, source Source, ref string) ([]CopyTarget, error) {
+	v, err := s.view(source)
 	if err != nil {
 		return nil, err
 	}
-	it, err := b.Content(ref)
+	r, err := v.find(ref)
 	if err != nil {
 		return nil, err
 	}
 	out := []CopyTarget{}
-	for _, t := range b.CopyTargets(it) {
+	for _, t := range r.board.CopyTargets(r.item) {
 		out = append(out, CopyTarget{Label: t.Label, Value: t.Value})
 	}
 	return out, nil

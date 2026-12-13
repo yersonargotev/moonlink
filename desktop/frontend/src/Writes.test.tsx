@@ -2,21 +2,21 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { IssueList, IssueRow, PinnedProject, Sidebar } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { IssueList, IssueRow, PinnedProject, Source } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
   profile: "work", repos: [{ repo: "acme/api", items: 1 }, { repo: "acme/web", items: 1 }],
 };
-const sidebar: Sidebar = { onboarding: null, all: false, projects: [roadmap] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: false, projects: [roadmap] };
 
 function row(ref: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title: "", url: `https://github.com/${repo}/issues/${number}`, state: "open",
     status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
-    updatedAt: "", ...fields,
+    updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
@@ -26,10 +26,10 @@ function roadmapBoard() {
     row("acme/web#18", { title: "Fix login", status: "Todo", statusGroup: "up_next", assignees: ["carol"] }),
     row("acme/api#5", { title: "Rate limit search", status: "Done", statusGroup: "done" }),
   ];
-  const issues = (project: string, repo: string, all: boolean): IssueList => {
+  const issues = (source: Source, repo: string, all: boolean): IssueList => {
     const shown = rows.filter((r) => (!repo || r.repo === repo) && (all || (r.assignees ?? []).includes("alice")));
-    return { project, repo, all, shown: shown.length, total: rows.length, rows: shown.map((r) => ({ ...r })),
-      statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" }, repositories: ["acme/api", "acme/web"] };
+    return { source, repo, all, shown: shown.length, total: rows.length, rows: shown.map((r) => ({ ...r })),
+      cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } }, repositories: ["acme/api", "acme/web"] };
   };
   return { rows, issues };
 }
@@ -116,7 +116,7 @@ describe("assigning", () => {
 
     await user.click(within(pane).getByRole("button", { name: "Assign me" }));
 
-    expect(api.Assign).toHaveBeenCalledWith("acme/12", "acme/web#18");
+    expect(api.Assign).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#18");
     expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Assigned alice to acme/web#18");
     await waitFor(() => expect(screen.getByRole("treeitem", { name: "#18 Fix login" })).toHaveTextContent("carol, alice"));
   });
@@ -140,7 +140,7 @@ describe("commenting", () => {
     await user.type(within(pane).getByRole("textbox", { name: "Comment" }), "On it");
     await user.click(within(pane).getByRole("button", { name: "Comment" }));
 
-    expect(api.Comment).toHaveBeenCalledWith("acme/12", "acme/web#18", "On it");
+    expect(api.Comment).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#18", "On it");
     expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Commented on acme/web#18");
     expect(within(pane).getByRole("textbox", { name: "Comment" })).toHaveValue("");
     await waitFor(() => expect(api.Conversation.mock.calls.length).toBeGreaterThan(reads));
@@ -164,7 +164,7 @@ describe("creating an issue", () => {
     const board = roadmapBoard();
     const api = fakeApi([{ ...sidebar, all }], board.issues);
     render(<App api={api} />);
-    await screen.findByRole("tree", { name: all ? "Issues" : "Pinned projects" });
+    await screen.findByRole("tree", { name: all ? "Issues" : "My work, projects, and repositories" });
     await user.click(await screen.findByRole("button", { name: "New issue" }));
     const form = within(screen.getByRole("complementary", { name: "Detail" })).getByRole("form", { name: /New issue/ });
     return { user, api, board, form };
@@ -184,7 +184,7 @@ describe("creating an issue", () => {
     await user.selectOptions(within(form).getByRole("combobox", { name: "Status" }), "Todo");
     await user.click(within(form).getByRole("button", { name: "Create" }));
 
-    expect(api.CreateIssue).toHaveBeenCalledWith("acme/12", { repo: "acme/api", title: "Export CSV", body: "As a file", status: "Todo" });
+    expect(api.CreateIssue).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, { repo: "acme/api", title: "Export CSV", body: "As a file", status: "Todo" });
     expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Created acme/api#100");
     expect(await screen.findByRole("treeitem", { name: "#100 Export CSV" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("form", { name: /New issue/ })).not.toBeInTheDocument();
@@ -201,7 +201,7 @@ describe("creating an issue", () => {
     await user.click(within(form).getByRole("button", { name: "Create" }));
 
     expect(await screen.findByRole("treeitem", { name: "#100 Export CSV" })).toBeInTheDocument();
-    expect(api.Issues).toHaveBeenLastCalledWith("acme/12", "", true);
+    expect(api.Issues).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "", true);
   });
 
   it("keeps the form and what was typed when nothing was created", async () => {
@@ -244,8 +244,8 @@ describe("writing a sub-issue", () => {
       row("acme/web#18", { title: "Login revamp", children: true, subIssues: { completed: 0, total: 1 } }),
       row("acme/web#19", { title: "Login form", parent: "acme/web#18", depth: 1, up: 0, status: "Todo" }),
     ];
-    const issues = (project: string, repo: string, all: boolean): IssueList => ({
-      project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" }, repositories: [],
+    const issues = (source: Source, repo: string, all: boolean): IssueList => ({
+      source, repo, all, shown: rows.length, total: rows.length, rows, cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } }, repositories: [],
     });
     const api = fakeApi([{ ...sidebar, all: true }], issues);
     render(<App api={api} />);
@@ -258,7 +258,7 @@ describe("writing a sub-issue", () => {
     await user.click(within(pane).getByRole("button", { name: "Comment" }));
 
     expect(api.SetStatus).toHaveBeenCalledWith("acme/12", "acme/web#19", "Done");
-    expect(api.Assign).toHaveBeenCalledWith("acme/12", "acme/web#19");
-    expect(api.Comment).toHaveBeenCalledWith("acme/12", "acme/web#19", "Done");
+    expect(api.Assign).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#19");
+    expect(api.Comment).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#19", "Done");
   });
 });

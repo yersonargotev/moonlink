@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/yersonargotev/moonlink/internal/app"
@@ -45,6 +46,34 @@ type Repo struct {
 // RepoLimit is how many open items of each kind a pinned repository's
 // board holds.
 const RepoLimit = 100
+
+// Cut says, on a pinned repository's board that holds fewer of its open
+// items of kind than it has, how many it holds of how many: "100 of 1.2k"
+// (see compactCount). It is "" when the board holds them all or is not a
+// pinned repository's. An issue created since the board was read is not
+// held, so pass the board as fetched, without local edits.
+func (b Board) Cut(kind app.ItemKind) string {
+	if b.Repo == nil {
+		return ""
+	}
+	total, held := b.Repo.Total(kind), len(b.Select(Query{Kind: kind, All: true}))
+	if total <= held {
+		return ""
+	}
+	return fmt.Sprintf("%d of %s", held, compactCount(total))
+}
+
+// compactCount is n for a heading: as is below 1000, else in thousands
+// with one decimal, rounded down ("1.2k", "12k" from 10,000 on).
+func compactCount(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 10000:
+		return strings.TrimSuffix(fmt.Sprintf("%d.%d", n/1000, n%1000/100), ".0") + "k"
+	}
+	return fmt.Sprintf("%dk", n/1000)
+}
 
 // Ref is the project's "<owner>/<number>", a pinned repository's
 // "<owner>/<name>", or "" for a board of neither (MyWork).

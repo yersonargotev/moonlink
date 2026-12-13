@@ -13,7 +13,7 @@ import (
 func TestCopyTargetsAreWhatTheTUIsCopyMenuOffers(t *testing.T) {
 	s, _ := loaded(t)
 
-	got, err := s.CopyTargets(context.Background(), "acme/12", "acme/web#18")
+	got, err := s.CopyTargets(context.Background(), project("acme/12"), "acme/web#18")
 	if err != nil {
 		t.Fatal(err)
 	}

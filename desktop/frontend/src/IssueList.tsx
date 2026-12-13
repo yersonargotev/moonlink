@@ -23,7 +23,8 @@ interface Props {
  * The Issues tab's list: the project's issues as a tree, each sub-issue
  * under its parent issue, which folds over it and shows its sub-issue
  * progress, as in the TUI (internal/tui/tree.go). A root whose parent is
- * not in the list names it ("↳ #<n>").
+ * not in the list names it ("↳ #<n>"). My work's flat list adds the
+ * profile each row is read as.
  */
 export default function IssueList({ list, searching, collapsed, onFold, onShowAll, now, selected, onSelect }: Props) {
   const rows = list.rows ?? [];
@@ -41,6 +42,7 @@ export default function IssueList({ list, searching, collapsed, onFold, onShowAl
     return <p className="muted">No issues</p>;
   }
   const severalRepos = rows.some((r) => r.repo.toLowerCase() !== rows[0].repo.toLowerCase());
+  const profiles = rows.some((r) => r.profile); // My work: each row is read as its own profile
   const shown = visible(rows, collapsed);
   const focusable = shown.some(({ row }) => row.ref === selected) ? selected : shown[0]?.row.ref;
   return (
@@ -91,6 +93,7 @@ export default function IssueList({ list, searching, collapsed, onFold, onShowAl
               )}
             </span>
             {severalRepos && <span className="repo-col">{row.repo}</span>}
+            {profiles && <span className="profile-col muted">{row.profile}</span>}
             <span className="assignees">{(row.assignees ?? []).join(", ")}</span>
             <span className={row.statusGroup ? `status status-${row.statusGroup.replace("_", "-")}` : "status"}>
               {row.status}
