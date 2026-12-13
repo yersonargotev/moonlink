@@ -361,9 +361,9 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 		if i == sel {
 			mark = "› "
 		}
-		title := pad(it.Title, titleW)
+		title := pad(withLabels(it.Title, it.Labels, i != sel), titleW)
 		if decos != nil {
-			title = decorate(it.Title, decos[i], titleW, i != sel)
+			title = decorate(it.Title, it.Labels, decos[i], titleW, i != sel)
 		}
 		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + title
 		for c, col := range cols {
@@ -390,6 +390,28 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 	return out
 }
 
+// withLabels is title followed by each of labels as "● name": when
+// styled, the dot in the Label's color (see labelDot) and the name muted.
+func withLabels(title string, labels []app.Label, styled bool) string {
+	for _, l := range labels {
+		dot, name := "●", l.Name
+		if styled {
+			dot, name = labelDot(l.Color).Render(dot), muted.Render(name)
+		}
+		title += " " + dot + " " + name
+	}
+	return title
+}
+
+// labelDot is the style of a Label's dot: its GitHub color, or muted when
+// color is not a 6-digit hex.
+func labelDot(color string) lipgloss.Style {
+	if len(color) != 6 || strings.Trim(strings.ToLower(color), "0123456789abcdef") != "" {
+		return muted
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("#" + color))
+}
+
 // clipLines keeps s's first n lines, so a pane's content cannot grow the
 // pane past its height.
 func clipLines(s string, n int) string {
@@ -413,7 +435,7 @@ func plural(n int, noun string) string {
 
 // viewDetail describes it: title, key, state, review, status and comment
 // count, project, repo, parent issue and sub-issue progress (when it has
-// them), assignees, and linked branches and pull requests. A pull request
+// them), assignees, Labels, and linked branches and pull requests. A pull request
 // shows its author in place of linked pull requests. Every
 // line is wrapped to width, a field's value under its value column. The
 // smallest layout (see minWidth) leaves the value column at least 17 cells.
@@ -476,6 +498,11 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		lines = append(lines, field("Sub-issues", []string{it.SubIssues.String()})...)
 	}
 	lines = append(lines, field("Assignees", it.Assignees)...)
+	labels := make([]string, len(it.Labels))
+	for i, l := range it.Labels {
+		labels[i] = labelDot(l.Color).Render("●") + " " + l.Name
+	}
+	lines = append(lines, field("Labels", labels)...)
 	lines = append(lines, field("Branch", it.Branches)...)
 	if it.Kind == app.KindPullRequest { // a pull request has an author, not linked PRs
 		return append(lines, field("Author", []string{it.Author})...)

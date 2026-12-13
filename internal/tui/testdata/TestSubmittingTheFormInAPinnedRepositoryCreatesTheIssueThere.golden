@@ -17,8 +17,8 @@
 │ bob                      ││ Project    —                                                         │
 │     tools                ││ Repo       acme/api                                                  │
 │                          ││ Assignees  alice                                                     │
-│                          ││ Branch     —                                                         │
-│                          ││ PRs        —                                                         │
+│                          ││ Labels     —                                                         │
+│                          ││ ↓ 2 more                                                             │
 ╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
 Created acme/api#100 https://github.com/acme/api/issues/100                            Updated 09:00
 → detail • ← sidebar • a assign me • c comment • o open • y copy • / filter • m m… • ? more • q quit

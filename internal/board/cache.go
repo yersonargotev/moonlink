@@ -91,6 +91,12 @@ type (
 		// Added later still: a cache without it decodes with no review
 		// requests.
 		ReviewRequests []string `json:"reviewRequests,omitempty"`
+		// Added later still: a cache without it decodes with no Labels.
+		Labels []cacheLabel `json:"labels,omitempty"`
+	}
+	cacheLabel struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
 	}
 	cacheIssueRef struct {
 		Repo   string `json:"repo"`
@@ -217,6 +223,9 @@ func toCacheItem(it app.Item) cacheItem {
 	for _, pr := range it.PullRequests {
 		ci.PullRequests = append(ci.PullRequests, cachePR{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, State: string(pr.State)})
 	}
+	for _, l := range it.Labels {
+		ci.Labels = append(ci.Labels, cacheLabel{Name: l.Name, Color: l.Color})
+	}
 	return ci
 }
 
@@ -257,6 +266,9 @@ func (ci cacheItem) item() app.Item {
 	}
 	for _, pr := range ci.PullRequests {
 		it.PullRequests = append(it.PullRequests, app.PullRef{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, State: app.ItemState(pr.State)})
+	}
+	for _, l := range ci.Labels {
+		it.Labels = append(it.Labels, app.Label{Name: l.Name, Color: l.Color})
 	}
 	return it
 }

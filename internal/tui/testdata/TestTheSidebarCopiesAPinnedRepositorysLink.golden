@@ -17,8 +17,8 @@
 ┃ bob                      ┃│ Project    acme/12 Roadmap                                           │
 ┃     tools                ┃│ Repo       acme/web                                                  │
 ┃                          ┃│ Assignees  Alice, carol                                              │
-┃                          ┃│ Branch     18-fix-login                                              │
-┃                          ┃│ PRs        acme/web#21                                               │
+┃                          ┃│ Labels     —                                                         │
+┃                          ┃│ ↓ 2 more                                                             │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────────────────╯
 Copied https://github.com/acme/api                                                     Updated 09:00
 enter select repo • → list • y copy repo link • n new issue • ? more • q quit                       

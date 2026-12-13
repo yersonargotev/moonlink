@@ -65,6 +65,19 @@ func RelatedPullsBoard(user string) app.Board {
 	return b
 }
 
+// LabelsBoard is RelatedPullsBoard with Labels, in GitHub's order: the
+// issue acme/web#18 has bug and good first issue, the pull request
+// acme/web#21 has bug, and the related pull request acme/web#40 has
+// security. The other items have none.
+func LabelsBoard(user string) app.Board {
+	b := RelatedPullsBoard(user)
+	bug := app.Label{Name: "bug", Color: "d73a4a"}
+	b.Items[0].Labels = []app.Label{bug, {Name: "good first issue", Color: "7057ff"}}
+	b.Items[2].Labels = []app.Label{bug}
+	b.Related[0].Labels = []app.Label{{Name: "security", Color: "ee0701"}}
+	return b
+}
+
 // ReviewRequestsBoard is RoadmapBoard with pull requests other people
 // wrote that carry review requests: in the project, acme/web#50 (for user,
 // with the login cased differently, and carol; In Progress), acme/web#51

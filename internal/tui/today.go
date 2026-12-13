@@ -103,7 +103,7 @@ func todayRows(rows []today.Row, groups []app.StatusGroup, sel, width int) []str
 		}
 		title := pad(r.Item.Title, titleW)
 		if p := r.Item.Parent; p != nil {
-			title = decorate(r.Item.Title, titleDeco{hint: parentHint(*p)}, titleW, i != sel)
+			title = decorate(r.Item.Title, nil, titleDeco{hint: parentHint(*p)}, titleW, i != sel)
 		}
 		line := mark + pad(r.Item.Key(), keyW) + "  " + title
 		if widths[0] >= 0 {
