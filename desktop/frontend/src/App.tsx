@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Api, NewIssue, UIState } from "./api";
 import CommandPalette, { type Command } from "./CommandPalette";
 import Conversation from "./Conversation";
+import DetailHeader from "./DetailHeader";
 import ItemActions, { Composer } from "./ItemActions";
 import RefreshState, { RefreshProblem } from "./RefreshState";
 import IssueList from "./IssueList";
@@ -636,6 +637,13 @@ export default function App({ api }: { api: Api }) {
           />
         ) : current && opened ? (
           <div className="item-detail">
+            <DetailHeader
+              key={`header:${current.ref}:${opened}`}
+              api={api}
+              project={current.ref}
+              item={opened}
+              version={`${refreshed}:${written}`}
+            />
             <ItemActions
               key={`actions:${opened}`}
               row={openRow}

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Api, Conversation, IssueList, PullList, Sidebar, TodayList } from "./api";
+import type { Api, Conversation, IssueList, ItemDetail, PullList, Sidebar, TodayList } from "./api";
 import type { Tab } from "./tabs";
 
 /**
@@ -10,7 +10,9 @@ import type { Tab } from "./tabs";
  * resolves an empty remembered state, as on a first launch; Conversation
  * resolves conversation(project, ref), by default an empty one;
  * PullRequests resolves pulls(project, repo, all), by default an empty
- * list; OpenURL does nothing; the writes succeed with the outcome the
+ * list; Detail resolves detail(project, ref), by default the facts of
+ * ref's row in issues or pulls (the whole project), as the service reads
+ * them from the same snapshot; OpenURL does nothing; the writes succeed with the outcome the
  * service reports (CreateIssue makes <repo>#100); Repositories and CopyTargets
  * resolve none; Copy reports the value copied. Each method records its
  * calls (vi.fn). menuRefresh() acts
@@ -38,7 +40,22 @@ export function fakeApi(
   pulls: (project: string, repo: string, all: boolean) => PullList = (project, repo, all) => ({
     project, repo, all, shown: 0, total: 0, rows: [], statuses: [], statusGroups: {},
   }),
+  detail?: (project: string, ref: string) => Promise<ItemDetail>,
 ) {
+  const rowDetail = async (project: string, ref: string): Promise<ItemDetail> => {
+    const d: ItemDetail = {
+      ref, kind: "issue", title: "", url: "", state: "open", review: "", status: "", statusGroup: "", inProject: true,
+      comments: 0, project, projectTitle: "", repo: ref.split("#")[0], parent: "", parentTitle: "", subIssues: null,
+      assignees: [], labels: [], branches: [], pullRequests: [], author: "",
+    };
+    const issue = (issues(project, "", true).rows ?? []).find((r) => r.ref === ref);
+    if (issue) return { ...d, title: issue.title, url: issue.url, state: issue.state, status: issue.status,
+      statusGroup: issue.statusGroup, parent: issue.parent, subIssues: issue.subIssues, assignees: issue.assignees, labels: issue.labels };
+    const pull = (pulls(project, "", true).rows ?? []).find((r) => r.ref === ref);
+    if (pull) return { ...d, kind: "pull_request", title: pull.title, url: pull.url, state: pull.state, review: pull.review,
+      status: pull.status, statusGroup: pull.statusGroup, inProject: pull.inProject, assignees: pull.assignees, labels: pull.labels };
+    return d;
+  };
   const sidebar = vi.fn<Api["Sidebar"]>();
   if (sidebars.length > 0) sidebar.mockResolvedValue(sidebars[sidebars.length - 1]);
   for (const s of sidebars) sidebar.mockResolvedValueOnce(s);
@@ -52,6 +69,7 @@ export function fakeApi(
     Today: vi.fn<Api["Today"]>(async (project, repo, all) => today(project, repo, all)),
     PullRequests: vi.fn<Api["PullRequests"]>(async (project, repo, all) => pulls(project, repo, all)),
     Conversation: vi.fn<Api["Conversation"]>(conversation),
+    Detail: vi.fn<Api["Detail"]>(detail ?? rowDetail),
     OpenURL: vi.fn<Api["OpenURL"]>(async () => {}),
     SetStatus: vi.fn<Api["SetStatus"]>(async (_, ref, status) => `Set ${ref} to ${status}`),
     Assign: vi.fn<Api["Assign"]>(async (_, ref) => `Assigned alice to ${ref}`),

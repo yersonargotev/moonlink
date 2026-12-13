@@ -17,8 +17,8 @@ interface Props {
 }
 
 /**
- * The detail Pane's conversation: the item's title, its related pull
- * requests, then its description and entries in order, each rendered from
+ * The detail Pane's conversation, under its header (DetailHeader): the
+ * item's related pull requests, then its description and entries in order, each rendered from
  * GitHub's HTML after sanitizing it. A hidden message is folded to one
  * line, as in the TUI, and expands on demand. A review shows its verdict
  * and the review threads it opened, each folded over its diff hunk and
@@ -53,12 +53,6 @@ export default function Conversation({ api, project, item }: Props) {
   const prs = c.pullRequests ?? [];
   return (
     <div className="conversation">
-      <header>
-        <h2>{c.title}</h2>
-        <p className="muted">
-          <a href={c.url}>{c.ref}</a>
-        </p>
-      </header>
       {prs.length > 0 && (
         <section className="related">
           <h3 id="related-prs">Pull requests</h3>

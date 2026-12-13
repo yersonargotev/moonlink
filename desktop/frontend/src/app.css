@@ -127,6 +127,16 @@ pre {
   color: var(--ml-muted);
 }
 
+/* Read by screen readers, not shown. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .tree,
 .tree ul {
   list-style: none;
@@ -301,7 +311,8 @@ pre {
   overflow: hidden;
 }
 
-.issue .label {
+.issue .label,
+.detail-header .label {
   flex: none;
   padding: 0 7px;
   border-radius: 999px;
@@ -571,22 +582,85 @@ button:focus-visible,
   cursor: auto;
 }
 
-.conversation h2 {
+/* The detail header: the TUI detail's facts, kept in sight above the item
+   actions and the conversation while they scroll. */
+.detail-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -24px 8px;
+  padding: 0 24px 8px;
+  background: var(--ml-background);
+  border-bottom: 1px solid var(--ml-border);
+  user-select: text;
+  cursor: auto;
+}
+
+.detail-header h2 {
   margin: 0 0 2px;
   font-size: 18px;
   font-weight: 600;
 }
 
-.conversation header p {
-  margin: 0 0 12px;
+.detail-header p {
+  margin: 0;
 }
 
+.detail-header dl {
+  margin: 0;
+}
+
+.detail-header dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.detail-header .summary {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 6px;
+}
+
+.detail-header .summary-field + .summary-field::before {
+  content: "·";
+  margin: 0 6px;
+  color: var(--ml-muted);
+}
+
+.detail-header .summary-field,
+.detail-header .summary-field dd {
+  display: inline;
+}
+
+.detail-header .summary .pr-state {
+  margin-left: 0;
+  font-size: inherit;
+}
+
+.detail-header .field {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.detail-header .field dd {
+  overflow-wrap: anywhere;
+}
+
+.detail-header .field .label {
+  display: inline-block;
+  margin: 0 4px 2px 0;
+}
+
+.detail-header a,
 .conversation a {
   color: var(--ml-accent);
   text-decoration: none;
   cursor: pointer;
 }
 
+.detail-header a:hover,
 .conversation a:hover {
   text-decoration: underline;
 }

@@ -1,0 +1,115 @@
+import { useEffect, useId, useState, type ReactNode } from "react";
+import type { Api, ItemDetail } from "./api";
+import { labelColors } from "./labels";
+
+type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "loaded"; detail: ItemDetail };
+
+interface Props {
+  api: Api;
+  /** The pinned project the item was selected in. */
+  project: string;
+  /** The item's "<owner>/<repo>#<number>". */
+  item: string;
+  /** Changes when a refresh or a write lands, so the header reads the item again. */
+  version: string;
+}
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * The detail Pane's header: the facts the TUI's detail shows, as the
+ * service reads them from the snapshot. The title, then a summary line
+ * (item reference, state, review, Status or "not in project", comments)
+ * colored as the list cells, then the fields, "—" when empty. Each value
+ * is named by its field for screen readers. It reads the item again after
+ * every refresh and write, keeping what it shows meanwhile.
+ */
+export default function DetailHeader({ api, project, item, version }: Props) {
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  useEffect(() => {
+    let stale = false;
+    api.Detail(project, item).then(
+      (detail) => !stale && setLoad({ state: "loaded", detail }),
+      (err: unknown) => !stale && setLoad((l) => (l.state === "loaded" ? l : { state: "failed", error: message(err) })),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [api, project, item, version]);
+
+  if (load.state !== "loaded") {
+    return (
+      <header className="detail-header">
+        <p className="muted">
+          {item}
+          {load.state === "failed" && ` · MoonLink could not read its details: ${load.error}`}
+        </p>
+      </header>
+    );
+  }
+  const d = load.detail;
+  const list = (values: string[] | null) => (values ?? []).join(", ");
+  const status = !d.inProject ? (
+    <Field name="Status" hidden className="muted">not in project</Field>
+  ) : d.status ? (
+    <Field name="Status" hidden className={d.statusGroup ? `status status-${d.statusGroup.replace("_", "-")}` : "status"}>
+      {d.status}
+    </Field>
+  ) : (
+    <Field name="Status" hidden className="muted">No status</Field>
+  );
+  const labels = d.labels ?? [];
+  return (
+    <header className="detail-header" role="group" aria-label="Item details">
+      <h2>{d.title}</h2>
+      <dl>
+        <div className="summary">
+          <Field name="Reference" hidden>
+            <a href={d.url}>{d.ref}</a>
+          </Field>
+          <Field name="State" hidden className={`pr-state ${d.state}`}>{d.state}</Field>
+          {d.review && <Field name="Review" hidden className={`review review-${d.review}`}>{d.review}</Field>}
+          {status}
+          <Field name="Comments" hidden>{d.comments === 1 ? "1 comment" : `${d.comments} comments`}</Field>
+        </div>
+        <Field name="Project">{`${d.project} ${d.projectTitle}`.trim()}</Field>
+        <Field name="Repo">{d.repo}</Field>
+        {d.parent && <Field name="Parent">{`${d.parent} ${d.parentTitle}`.trim()}</Field>}
+        {d.subIssues && <Field name="Sub-issues">{`${d.subIssues.completed}/${d.subIssues.total}`}</Field>}
+        <Field name="Assignees">{list(d.assignees)}</Field>
+        <Field name="Labels">
+          {labels.length > 0 &&
+            labels.map((l) => (
+              <span key={l.name} className="label" style={labelColors(l.color)}>
+                {l.name}
+              </span>
+            ))}
+        </Field>
+        <Field name="Branch">{list(d.branches)}</Field>
+        {d.kind === "pull_request" ? <Field name="Author">{d.author}</Field> : <Field name="PRs">{list(d.pullRequests)}</Field>}
+      </dl>
+    </header>
+  );
+}
+
+/**
+ * A field: its name as a term, which names its value for screen readers,
+ * and the value, "—" when empty. hidden keeps the name off the screen, for
+ * the summary line, where the value says what it is, as in the TUI.
+ */
+function Field({ name, hidden = false, className, children }: {
+  name: string; hidden?: boolean; className?: string; children: ReactNode;
+}) {
+  const id = useId();
+  const empty = children === "" || children === false || children === null || children === undefined;
+  return (
+    <div className={hidden ? "summary-field" : "field"}>
+      <dt id={id} className={hidden ? "visually-hidden" : "muted"}>
+        {name}
+      </dt>
+      <dd aria-labelledby={id} className={className}>
+        {empty ? "—" : children}
+      </dd>
+    </div>
+  );
+}
