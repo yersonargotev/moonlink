@@ -292,14 +292,17 @@ func styleReview(cell, value string) string { return paint(theme.Review(value), 
 // styleChecks styles a checks cell in its theme.Checks color.
 func styleChecks(cell, value string) string { return paint(theme.Checks(app.ChecksCell(value)), cell) }
 
-// itemRows lays rows out in columns: number, title, repo, profile (when
-// profile is not nil: the profile each row is read as), then (pull
-// requests only) state, review, and checks (app.Item.ChecksCell), then
-// status, then updated (each row's age at now, right-aligned and muted).
-// The title takes the space the other columns leave; fitColumns hides
-// Updated, then Profile, then Repo, then Checks, then Review, then State to
-// keep it usable, and Status shrinks to 8 cells but is never hidden. Repo
-// is hidden too when every row shares it, and Checks when no row has one.
+// itemRows lays rows out in columns: number, title, Labels (see
+// labelsCell), repo, profile (when profile is not nil: the profile each
+// row is read as), then (pull requests only) state, review, and checks
+// (app.Item.ChecksCell), then status, then updated (each row's age at now,
+// right-aligned and muted). The title takes the space the other columns
+// leave; fitColumns hides Updated, then Profile, then Repo, then Checks,
+// then Review, then State to keep it usable; Status shrinks to 8 cells
+// first and Labels, only once nothing is left to hide, to their dots, but
+// neither is hidden. Labels are hidden when no
+// row has one, Repo when every row shares it, and Checks when no row has
+// one.
 // State, Review, Checks, and Status are colored (Status by group, its project Status group; nil
 // leaves it plain); the highlighted row leaves cell colors to viewList.
 // Review is each row's review label, as review returns it (the board's
@@ -313,12 +316,21 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 		value func(app.Item) string
 		style func(cell, value string) string // styles an unselected row's cell; nil leaves it plain
 		right bool                            // values are right-aligned in a column always cap wide
+		// cell, when not nil, draws the cell exactly w wide in place of value,
+		// styled for an unselected row.
+		cell func(it app.Item, w int, styled bool) string
 	}
 	repos := make([]string, len(rows))
 	for i, it := range rows {
 		repos[i] = it.Repo
 	}
-	var cols []itemColumn
+	labelsFloor := 0 // the most dots a row's Labels need
+	for _, it := range rows {
+		labelsFloor = max(labelsFloor, len(it.Labels))
+	}
+	cols := []itemColumn{{column: column{last: true}, cap: labelsCap, floor: labelsFloor,
+		value: func(it app.Item) string { return strings.TrimRight(labelsCell(it.Labels, labelsCap, false), " ") },
+		cell:  func(it app.Item, w int, styled bool) string { return labelsCell(it.Labels, w, styled) }}}
 	if !allSame(repos) {
 		cols = append(cols, itemColumn{column: column{drop: 3}, cap: 20, value: func(it app.Item) string { return it.Repo }})
 	}
@@ -366,13 +378,17 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 		if i == sel {
 			mark = "› "
 		}
-		title := pad(withLabels(it.Title, it.Labels, i != sel), titleW)
+		title := pad(it.Title, titleW)
 		if decos != nil {
-			title = decorate(it.Title, it.Labels, decos[i], titleW, i != sel)
+			title = decorate(it.Title, decos[i], titleW, i != sel)
 		}
 		line := mark + pad(fmt.Sprintf("#%d", it.Number), numW) + "  " + title
 		for c, col := range cols {
 			if widths[c] < 0 {
+				continue
+			}
+			if col.cell != nil {
+				line += "  " + col.cell(it, widths[c], i != sel)
 				continue
 			}
 			value := col.value(it)
@@ -395,17 +411,43 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 	return out
 }
 
-// withLabels is title followed by each of labels as "● name": when
-// styled, the dot in the Label's color (see labelDot) and the name muted.
-func withLabels(title string, labels []app.Label, styled bool) string {
-	for _, l := range labels {
-		dot, name := "●", l.Name
+// labelsCap is the widest the Labels column grows.
+const labelsCap = 32
+
+// labelsCell is a row's Labels exactly w cells wide: each as "● name",
+// the dot in the Label's color (see labelDot) and the name muted when
+// styled. The Labels that do not fit are left out whole, counted in a
+// "+N"; when not even the first name fits, each Label is a dot alone.
+func labelsCell(labels []app.Label, w int, styled bool) string {
+	dot := func(l app.Label) string {
 		if styled {
-			dot, name = labelDot(l.Color).Render(dot), muted.Render(name)
+			return labelDot(l.Color).Render("●")
 		}
-		title += " " + dot + " " + name
+		return "●"
 	}
-	return title
+	mute := func(s string) string {
+		if styled {
+			return muted.Render(s)
+		}
+		return s
+	}
+	for k := len(labels); k > 0; k-- {
+		parts := make([]string, 0, k+1)
+		for _, l := range labels[:k] {
+			parts = append(parts, dot(l)+" "+mute(l.Name))
+		}
+		if k < len(labels) {
+			parts = append(parts, mute(fmt.Sprintf("+%d", len(labels)-k)))
+		}
+		if s := strings.Join(parts, " "); ansi.StringWidth(s) <= w {
+			return pad(s, w)
+		}
+	}
+	var dots strings.Builder
+	for _, l := range labels {
+		dots.WriteString(dot(l))
+	}
+	return pad(dots.String(), w)
 }
 
 // labelDot is the style of a Label's dot: its GitHub color, or muted when

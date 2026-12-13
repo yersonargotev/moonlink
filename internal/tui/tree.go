@@ -246,12 +246,11 @@ func (m Model) listSide(right bool) (sideMove, bool) {
 	return sideMove{}, false
 }
 
-// decorate is title and its labels (see withLabels) with d around them,
-// exactly w cells wide; the hint and progress are muted when styled. The
-// decorations are kept while the title and labels are truncated; when not
-// even one cell of them would fit, the title and its prefix are truncated
-// alone.
-func decorate(title string, labels []app.Label, d titleDeco, w int, styled bool) string {
+// decorate is title with d around it, exactly w cells wide; the hint and
+// progress are muted when styled. The decorations are kept while the title
+// is truncated; when not even one cell of it would fit, the title and its
+// prefix are truncated alone.
+func decorate(title string, d titleDeco, w int, styled bool) string {
 	hint, progress := d.hint, d.progress
 	if hint != "" {
 		hint += " "
@@ -267,7 +266,7 @@ func decorate(title string, labels []app.Label, d titleDeco, w int, styled bool)
 	if styled && d.parent {
 		title = heading.Render(title)
 	}
-	title = ansi.Truncate(withLabels(title, labels, styled), room, "…")
+	title = ansi.Truncate(title, room, "…")
 	fill := strings.Repeat(" ", room-ansi.StringWidth(title))
 	if styled {
 		if g := strings.TrimRight(prefix, "▸▾ "); g != "" {

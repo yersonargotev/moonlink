@@ -57,7 +57,7 @@ describe("Issues tab", () => {
     expect(screen.getByText("all 5/5")).toBeInTheDocument();
   });
 
-  it("shows each Label as a pill after the title, in its color, and names them to screen readers", async () => {
+  it("shows each Label in the Labels column as a dot in its color, and names them to screen readers", async () => {
     const labelled = (source: Source, repo: string, all: boolean) => {
       const list = roadmapIssues(source, repo, all);
       list.rows![0] = { ...list.rows![0], labels: [{ name: "bug", color: "d73a4a" }, { name: "enhancement", color: "a2eeef" }] };
@@ -66,8 +66,10 @@ describe("Issues tab", () => {
     render(<App api={fakeApi([sidebar(true)], labelled)} />);
 
     const login = await screen.findByRole("treeitem", { name: "#18 Login revamp, labels: bug, enhancement" });
-    expect(within(login).getByText("bug")).toHaveStyle({ background: "#d73a4a", color: "#ffffff" });
-    expect(within(login).getByText("enhancement")).toHaveStyle({ background: "#a2eeef", color: "#000000" });
+    const dot = (name: string) => within(login).getByText(name).closest(".lab")!.querySelector(".dot");
+    expect(dot("bug")).toHaveStyle({ background: "#d73a4a" });
+    expect(dot("enhancement")).toHaveStyle({ background: "#a2eeef" });
+    expect(login.querySelector(".labels-col")).toHaveAttribute("title", "bug, enhancement");
     expect(screen.getByRole("treeitem", { name: "#5 Rate limit search" })).toBeInTheDocument();
   });
 
