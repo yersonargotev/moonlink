@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `today-json-all` prints all three groups as JSON, with every sandbox item that has a Status in its group.
+- `today-json-all` prints all three groups as JSON, with every sandbox item that has a Status in its group. Its items carry no `labels`, and Today rows show none in the TUI and the desktop app ([labels.md](./labels.md)).
 - `today-json-mine` keeps the same schema in the default scope, limited to items assigned to the sandbox user.
 - `today-missing-scope` prints one `Warning: profile <name>: token lacks the read:project scope; run "moonlink doctor" for the fix` line for a profile whose token lacks the `project` scope, however many of its projects are pinned, still prints the other profiles' items, and exits `1`.
 - `today-unmapped` counts the open items hidden for an unmapped Status: `unmapped` in `--json`, and one `<n> items hidden: Status not mapped (<Status> <n>, ...)` line after the table's groups. A `status_mapping` entry moves them into a group and out of the count.

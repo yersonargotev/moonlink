@@ -11,7 +11,7 @@
 - `list-state-all` prints every state with `--state all`: the open list followed, in project order, by the closed one.
 - `list-state-unknown` fails on any other `--state` value with `Error: --state "<value>": want one of: open, closed, all`, exit code `1`, and nothing on stdout.
 - `issue-list-table` prints `KEY  TITLE  STATUS` rows, with control and bidi characters removed from titles and statuses and a tab shown as a space (see `tui-worst-case` in [tui.md](./tui.md)). `--json` keeps the text as received.
-- `pr-list-json` prints the same schema for pull requests, with `draft` and `reviewDecision` filled in, and `parent` and `subIssues` always `null`.
+- `pr-list-json` prints the same schema for pull requests, with `draft` and `reviewDecision` filled in, and `parent` and `subIssues` always `null`. Both carry `labels` ([labels.md](./labels.md)).
 - `pr-list-related` lists the related pull requests after the project's own, with `"inProject": false` and `"status": ""` (`-` in the table). Issues, and pull requests that are project items, have `"inProject": true`.
 - `list-across-json` prints, without `--project`, one flat array in the same item schema; each item's `project` tells the projects apart, and the items of one project equal what `--project` prints for it under the same `--all` setting, less the related pull requests an earlier project already listed (see `list-related-once`).
 - `item-profile` gives every item a `profile` key: the name of the profile the item was read as, as `project list --json` prints it. A project two profiles reach is listed once per profile, and the copies differ only by `profile`, less the related pull requests of `pr list` (see `list-related-once`).
