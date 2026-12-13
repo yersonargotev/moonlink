@@ -382,7 +382,7 @@ export default function App({ api }: { api: Api }) {
   };
   // The palette's commands: My work, the pinned projects and repositories, the Tabs and other actions, then the items.
   const commands: Command[] = [
-    { id: "my-work", group: "Project", label: "My work", hint: "every profile's open items", run: () => select({ source: myWork, repo: "" }) },
+    { id: "my-work", group: "View", label: "My work", hint: "every profile's open items", run: () => select({ source: myWork, repo: "" }) },
     ...projects.map((p) => ({
       id: `project ${p.ref}`, group: "Project", label: p.title || p.ref, hint: `${p.ref} · ${p.profile}`,
       run: () => select({ source: projectSource(p.ref), repo: "" }),
