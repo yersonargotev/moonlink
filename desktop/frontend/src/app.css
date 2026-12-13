@@ -126,17 +126,6 @@ pre {
 .muted {
   color: var(--ml-muted);
 }
-
-/* Read by screen readers, not shown. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .tree,
 .tree ul {
   list-style: none;
@@ -606,12 +595,7 @@ button:focus-visible,
   margin: 0;
 }
 
-.detail-header dl {
-  margin: 0;
-}
-
-.detail-header dd {
-  margin: 0;
+.detail-header .value {
   min-width: 0;
 }
 
@@ -622,13 +606,12 @@ button:focus-visible,
 }
 
 .detail-header .summary-field + .summary-field::before {
-  content: "·";
+  content: "·" / "";
   margin: 0 6px;
   color: var(--ml-muted);
 }
 
-.detail-header .summary-field,
-.detail-header .summary-field dd {
+.detail-header .summary-field {
   display: inline;
 }
 
@@ -644,7 +627,7 @@ button:focus-visible,
   padding: 1px 0;
 }
 
-.detail-header .field dd {
+.detail-header .field .value {
   overflow-wrap: anywhere;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Api, ItemDetail } from "./api";
 import { labelColors } from "./labels";
 
@@ -21,7 +21,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  * service reads them from the snapshot. The title, then a summary line
  * (item reference, state, review, Status or "not in project", comments)
  * colored as the list cells, then the fields, "—" when empty. Each value
- * is named by its field for screen readers. It reads the item again after
+ * is a group named by its field for screen readers. It reads the item again after
  * every refresh and write, keeping what it shows meanwhile.
  */
 export default function DetailHeader({ api, project, item, version }: Props) {
@@ -62,7 +62,7 @@ export default function DetailHeader({ api, project, item, version }: Props) {
   return (
     <header className="detail-header" role="group" aria-label="Item details">
       <h2>{d.title}</h2>
-      <dl>
+      <div className="fields">
         <div className="summary">
           <Field name="Reference" hidden>
             <a href={d.url}>{d.ref}</a>
@@ -87,29 +87,32 @@ export default function DetailHeader({ api, project, item, version }: Props) {
         </Field>
         <Field name="Branch">{list(d.branches)}</Field>
         {d.kind === "pull_request" ? <Field name="Author">{d.author}</Field> : <Field name="PRs">{list(d.pullRequests)}</Field>}
-      </dl>
+      </div>
     </header>
   );
 }
 
 /**
- * A field: its name as a term, which names its value for screen readers,
- * and the value, "—" when empty. hidden keeps the name off the screen, for
- * the summary line, where the value says what it is, as in the TUI.
+ * A field: its name, then its value, "—" when empty. The value is a group
+ * named after the field, so a screen reader says which field it reads;
+ * the shown name is left out of the accessibility tree, as the group
+ * already says it. hidden leaves the name off the screen too, for the
+ * summary line, where the value says what it is, as in the TUI.
  */
 function Field({ name, hidden = false, className, children }: {
   name: string; hidden?: boolean; className?: string; children: ReactNode;
 }) {
-  const id = useId();
   const empty = children === "" || children === false || children === null || children === undefined;
   return (
     <div className={hidden ? "summary-field" : "field"}>
-      <dt id={id} className={hidden ? "visually-hidden" : "muted"}>
-        {name}
-      </dt>
-      <dd aria-labelledby={id} className={className}>
+      {!hidden && (
+        <span className="field-name muted" aria-hidden="true">
+          {name}
+        </span>
+      )}
+      <span role="group" aria-label={name} className={className ? `value ${className}` : "value"}>
         {empty ? "—" : children}
-      </dd>
+      </span>
     </div>
   );
 }

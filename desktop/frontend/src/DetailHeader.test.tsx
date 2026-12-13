@@ -83,7 +83,7 @@ async function open(api: ReturnType<typeof fakeApi>, name: string, tab = "Issues
 }
 
 /** The value of the header's field name, or undefined when the header leaves it out. */
-const field = (header: HTMLElement, name: string) => within(header).queryByRole("definition", { name });
+const field = (header: HTMLElement, name: string) => within(header).queryByRole("group", { name });
 
 describe("the detail header", () => {
   it("shows an issue's facts as the TUI detail does, above the item actions and the conversation", async () => {
