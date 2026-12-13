@@ -23,13 +23,13 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
   };
 }
 
 function detail(ref: string, fields: Partial<ItemDetail> = {}): ItemDetail {
   return {
-    ref, kind: "issue", title: "", url: "", state: "open", review: "", status: "", statusGroup: "", inProject: true, comments: 0,
+    ref, kind: "issue", title: "", url: "", state: "open", review: "", checks: null, status: "", statusGroup: "", inProject: true, comments: 0,
     project: "acme/12", projectTitle: "Roadmap", repo: ref.split("#")[0], parent: "", parentTitle: "", subIssues: null,
     assignees: [], labels: [], branches: [], pullRequests: [], author: "", ...fields,
   };
@@ -51,6 +51,7 @@ const pulls = (project: string, repo: string, all: boolean): PullList => ({
   rows: [
     pull("acme/web#50", "Rotate session keys", { review: "requested", status: "In Progress", statusGroup: "in_progress" }),
     pull("acme/web#53", "Trim cookie size", { inProject: false }),
+    pull("acme/web#54", "Drop legacy tokens", { state: "merged" }),
   ],
 });
 
@@ -65,7 +66,9 @@ const details: Record<string, ItemDetail> = {
   "acme/web#30": detail("acme/web#30", { title: "Dark mode" }),
   "acme/web#50": detail("acme/web#50", { kind: "pull_request", title: "Rotate session keys", state: "draft", review: "requested",
     status: "In Progress", statusGroup: "in_progress", author: "bob", branches: ["50-keys"] }),
-  "acme/web#53": detail("acme/web#53", { kind: "pull_request", title: "Trim cookie size", inProject: false, author: "bob" }),
+  "acme/web#53": detail("acme/web#53", { kind: "pull_request", title: "Trim cookie size", inProject: false, author: "bob",
+    checks: { checks: "pending", conflict: true } }),
+  "acme/web#54": detail("acme/web#54", { kind: "pull_request", title: "Drop legacy tokens", state: "merged", author: "bob" }),
 };
 
 const app = (served: Record<string, ItemDetail> = details) =>
@@ -124,6 +127,35 @@ describe("the detail header", () => {
     expect(field(header, "Author")).toHaveTextContent("bob");
     expect(field(header, "PRs")).toBeNull();
     expect(field(header, "Branch")).toHaveTextContent("50-keys");
+  });
+
+  it("shows an open pull request's Checks and Conflict as two fields in their colors", async () => {
+    const { header } = await open(app(), "#53 Trim cookie size", "PRs");
+
+    expect(field(header, "Checks")).toHaveTextContent("pending");
+    expect(field(header, "Checks")).toHaveClass("checks", "checks-pending");
+    expect(field(header, "Conflict")).toHaveTextContent("yes");
+    expect(field(header, "Conflict")).toHaveClass("checks-conflict");
+  });
+
+  it("shows an em dash for no Checks and no for no Conflict", async () => {
+    const served = { ...details, "acme/web#50": { ...details["acme/web#50"], checks: { checks: "", conflict: false } } };
+    const { header } = await open(app(served), "#50 Rotate session keys", "PRs");
+
+    expect(field(header, "Checks")).toHaveTextContent("—");
+    expect(field(header, "Conflict")).toHaveTextContent("no");
+  });
+
+  it("shows no Checks or Conflict for an issue", async () => {
+    const issue = await open(app(), "#18 Login revamp");
+    expect(field(issue.header, "Checks")).toBeNull();
+    expect(field(issue.header, "Conflict")).toBeNull();
+  });
+
+  it("shows no Checks or Conflict for a merged pull request", async () => {
+    const { header } = await open(app(), "#54 Drop legacy tokens", "PRs");
+    expect(field(header, "Checks")).toBeNull();
+    expect(field(header, "Conflict")).toBeNull();
   });
 
   it("names a sub-issue's parent with its title", async () => {

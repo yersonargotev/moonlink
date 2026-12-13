@@ -13,7 +13,8 @@ interface Props {
 /**
  * The Today tab's list: today's items across pinned projects in the groups
  * In progress, Up next, and Done, each row with its key, title, project,
- * and marker, as in the TUI (internal/tui/today.go). The project column is
+ * checks cell (a pull request's; empty on an issue), and marker, as in the
+ * TUI (internal/tui/today.go). The project column is
  * left out when every row shares it.
  */
 export default function TodayList({ list, searching, projects, onShowAll }: Props) {
@@ -67,6 +68,7 @@ export default function TodayList({ list, searching, projects, onShowAll }: Prop
                     <span className="title-text">{r.title}</span>
                   </span>
                   {severalProjects && <span className="project-col">{r.project}</span>}
+                  <span className={r.checks ? `checks checks-${r.checks}` : "checks"}>{r.checks}</span>
                   <span className={`marker status-${g.id.replace("_", "-")}`}>{r.marker}</span>
                 </li>
               ))}

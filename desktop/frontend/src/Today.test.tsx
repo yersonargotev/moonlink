@@ -20,7 +20,7 @@ function row(ref: string, project: string, marker: string, fields: Partial<Today
   const [repo, number] = ref.split("#");
   return {
     ref, kind: "issue", repo, number: Number(number), title: "", url: `https://github.com/${repo}/issues/${number}`,
-    state: "open", project, marker, parent: "", status: "", assignees: [], ...fields,
+    state: "open", project, marker, parent: "", checks: "", status: "", assignees: [], ...fields,
   };
 }
 
@@ -107,6 +107,21 @@ describe("Today tab", () => {
     expect(upNext[0]).toHaveTextContent("acme/12");
     expect(upNext[1]).not.toHaveTextContent("acme/12");
     expect(upNext[1]).toHaveTextContent("requested");
+  });
+
+  it("shows a pull request's checks cell in its color, and none on an issue", async () => {
+    const checked = (p: string, r: string, all: boolean): TodayList => {
+      const l = monday(p, r, all);
+      l.groups![0].rows = [...(l.groups![0].rows ?? []),
+        row("acme/web#21", "acme/12", "In Progress", { title: "Fix login redirect", kind: "pull_request", checks: "failing" })];
+      return l;
+    };
+    await openToday(fakeApi([sidebar()], undefined, checked));
+
+    const pr = await screen.findByRole("listitem", { name: "acme/web#21 Fix login redirect" });
+    expect(within(pr).getByText("failing")).toHaveClass("checks", "checks-failing");
+    const issue = screen.getByRole("listitem", { name: "acme/web#18 Fix login" });
+    expect(issue).not.toHaveTextContent(/passing|pending|failing|conflict/);
   });
 
   it("hides the project column when every row shares it", async () => {

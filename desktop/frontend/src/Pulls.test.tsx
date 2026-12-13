@@ -15,7 +15,7 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
   };
 }
 
@@ -102,6 +102,22 @@ describe("PRs tab", () => {
 
     const row = await screen.findByRole("option", { name: "#53 Trim cookie size, labels: security" });
     expect(within(row).getByText("security")).toHaveStyle({ background: "#ee0701", color: "#ffffff" });
+  });
+
+  it("shows each pull request's checks cell in its color, empty when it has none", async () => {
+    const checked = (project: string, repo: string, all: boolean) => {
+      const list = mine(project, repo, all);
+      list.rows![0] = { ...list.rows![0], checks: "failing" };
+      list.rows![1] = { ...list.rows![1], checks: "conflict" };
+      return list;
+    };
+    await openPRs(fakeApi([sidebar], undefined, undefined, undefined, checked));
+
+    const rows = within(await screen.findByRole("listbox", { name: "Pull requests" })).getAllByRole("option");
+    expect(within(rows[0]).getByText("failing")).toHaveClass("checks", "checks-failing");
+    expect(within(rows[1]).getByText("conflict")).toHaveClass("checks", "checks-conflict");
+    expect(rows[2].querySelector(".checks")).toHaveTextContent(/^$/);
+    expect(rows[2].querySelector(".checks")).not.toHaveClass("checks-failing");
   });
 
   it("follows the scope and the narrowing", async () => {

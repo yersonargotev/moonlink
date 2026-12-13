@@ -20,7 +20,8 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  * The detail Pane's header: the facts the TUI's detail shows, as the
  * service reads them from the snapshot. The title, then a summary line
  * (item reference, state, review, Status or "not in project", comments)
- * colored as the list cells, then the fields, "—" when empty. Each value
+ * colored as the list cells, then the fields, "—" when empty; an open
+ * pull request's Checks and Conflict follow its Labels, as in the TUI. Each value
  * is a group named by its field for screen readers. It reads the item again after
  * every refresh and write, keeping what it shows meanwhile.
  */
@@ -85,6 +86,16 @@ export default function DetailHeader({ api, project, item, version }: Props) {
               </span>
             ))}
         </Field>
+        {d.checks && (
+          <>
+            <Field name="Checks" className={d.checks.checks ? `checks checks-${d.checks.checks}` : "checks"}>
+              {d.checks.checks}
+            </Field>
+            <Field name="Conflict" className={d.checks.conflict ? "checks checks-conflict" : undefined}>
+              {d.checks.conflict ? "yes" : "no"}
+            </Field>
+          </>
+        )}
         <Field name="Branch">{list(d.branches)}</Field>
         {d.kind === "pull_request" ? <Field name="Author">{d.author}</Field> : <Field name="PRs">{list(d.pullRequests)}</Field>}
       </div>

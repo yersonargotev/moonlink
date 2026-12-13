@@ -18,8 +18,9 @@ interface Props {
 /**
  * The PRs tab's list: the project's pull requests, then its related pull
  * requests, each with its state, its review as shown to the user
- * ("requested" for a review request for them), Status, and age, as in the
- * TUI (internal/tui/items.go). The repository column is left out when every
+ * ("requested" for a review request for them), its checks cell (the worst
+ * of conflict, failing, pending, passing), Status, and age, as in the TUI
+ * (internal/tui/items.go). The repository column is left out when every
  * row shares it.
  */
 export default function PullList({ list, searching, onShowAll, now, selected, onSelect }: Props) {
@@ -63,6 +64,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
           {severalRepos && <span className="repo-col">{row.repo}</span>}
           <span className={`pr-state ${row.state}`}>{row.state}</span>
           <span className={row.review ? `review review-${row.review}` : "review"}>{row.review}</span>
+          <span className={row.checks ? `checks checks-${row.checks}` : "checks"}>{row.checks}</span>
           <span className={row.statusGroup ? `status status-${row.statusGroup.replace("_", "-")}` : "status"}>
             {row.status}
           </span>

@@ -360,9 +360,9 @@ pre {
 
 .today-row {
   display: grid;
-  /* key, title, project, marker: fixed widths so the columns line up
-     across groups, as in the TUI */
-  grid-template-columns: 15em minmax(0, 1fr) 9em 8em;
+  /* key, title, project, checks, marker: fixed widths so the columns
+     line up across groups, as in the TUI */
+  grid-template-columns: 15em minmax(0, 1fr) 9em 5.5em 8em;
   align-items: baseline;
   gap: 0 8px;
   padding: 4px 8px;
@@ -370,7 +370,7 @@ pre {
 }
 
 .today-row.one-project {
-  grid-template-columns: 15em minmax(0, 1fr) 8em;
+  grid-template-columns: 15em minmax(0, 1fr) 5.5em 8em;
 }
 
 .today-row:hover {
@@ -386,6 +386,7 @@ pre {
 .today-row .title-text,
 .today-row .key,
 .today-row .project-col,
+.today-row .checks,
 .today-row .marker {
   overflow: hidden;
   white-space: nowrap;
@@ -871,21 +872,32 @@ textarea:focus-visible {
 }
 
 /* The PRs tab's rows: fold gutter, number, title, repository, state,
-   review, Status, age. The repository drops first in a narrow list, as in
-   the TUI. */
+   review, checks, Status, age. The repository drops first in a narrow
+   list, as in the TUI. */
 .issue.pull {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 96px 2.5em;
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 170px 4.5em 6em 5.5em 96px 2.5em;
 }
 
 .issue.pull:not(:has(.repo-col)) {
-  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 96px 2.5em;
+  grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 5.5em 96px 2.5em;
 }
 
 /* Narrower, the PRs tab drops columns in the TUI's order (Updated, then
-   Repo, then Review) so the titles stay readable. */
+   Repo, then Checks, then Review) so the titles stay readable. */
 @container (max-width: 760px) {
   .issue.pull .age,
   .issue.pull .repo-col {
+    display: none;
+  }
+
+  .issue.pull,
+  .issue.pull:not(:has(.repo-col)) {
+    grid-template-columns: 14px 3.5em minmax(0, 1fr) 4.5em 6em 5.5em 96px;
+  }
+}
+
+@container (max-width: 680px) {
+  .issue.pull .checks {
     display: none;
   }
 
@@ -925,6 +937,23 @@ textarea:focus-visible {
 
 .review-requested {
   color: var(--ml-review-requested);
+}
+
+/* The checks cell: an open pull request's worst signal. */
+.checks-passing {
+  color: var(--ml-checks-passing);
+}
+
+.checks-pending {
+  color: var(--ml-checks-pending);
+}
+
+.checks-failing {
+  color: var(--ml-checks-failing);
+}
+
+.checks-conflict {
+  color: var(--ml-checks-conflict);
 }
 
 .verdict-approved {
