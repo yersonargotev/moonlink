@@ -27,9 +27,9 @@ var myWorkSearches = map[app.StateFilter][]string{
 }
 
 // myWorkQuery is one My work search.
-const myWorkQuery = `query($q: String!) {
+var myWorkQuery = `query($q: String!) {
   search(query: $q, type: ISSUE, first: 100) { issueCount nodes { ...issue ...pull } }
-}` + issueFragment + pullFragment
+}` + issueFragment(pullRefFields) + pullFragment
 
 // MyWork runs the searches of state (both states' for app.AllItems) as
 // auth's user (@me), each as its own request, all at once: GitHub answers

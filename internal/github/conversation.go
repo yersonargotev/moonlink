@@ -22,9 +22,9 @@ const conversationQuery = `query($owner: String!, $name: String!, $number: Int!)
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { id title url state labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } }
+      ... on Issue { id title url state labels(first: 100) { nodes { name color } } ...message comments(first: 100) { ...comments } }
       ... on PullRequest {
-        id title url state mergeable statusCheckRollup { state } labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
+        id title url state mergeable statusCheckRollup { state } labels(first: 100) { nodes { name color } } ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
         reviewThreads(first: 100) { ...reviewThreads }
       }
     }
