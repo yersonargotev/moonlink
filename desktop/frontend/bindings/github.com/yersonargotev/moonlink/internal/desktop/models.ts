@@ -205,6 +205,12 @@ export interface ItemDetail {
     "review": string;
 
     /**
+     * Checks is an open pull request's Checks and Conflict, a draft's
+     * included; nil on an issue and a merged or closed pull request.
+     */
+    "checks": PullChecks | null;
+
+    /**
      * Status is the project Status, "" when unset; StatusGroup is the
      * Today group that colors it, or "". InProject is false on a related
      * pull request, which shows "not in project" in place of a Status.
@@ -422,6 +428,15 @@ export interface ProjectRepo {
 }
 
 /**
+ * PullChecks is an open pull request's Checks, "passing", "failing",
+ * "pending", or "" when it has none, and whether it has a Conflict.
+ */
+export interface PullChecks {
+    "checks": string;
+    "conflict": boolean;
+}
+
+/**
  * PullList is what the PRs tab shows for a pinned project: its pull
  * requests in the scope, narrowed to a project repository or not, then its
  * related pull requests, as in the TUI. In the mine scope that includes the
@@ -489,6 +504,13 @@ export interface PullRow {
      * "changes", "review", or "".
      */
     "review": string;
+
+    /**
+     * Checks is the checks cell: an open pull request's worst signal,
+     * "conflict", "failing", "pending", or "passing", or "" when it has
+     * none or is merged or closed.
+     */
+    "checks": string;
 
     /**
      * Status is the project Status, "" when unset (always on a related
@@ -728,6 +750,11 @@ export interface TodayRow {
      * the parent issue's reference, "" when none
      */
     "parent": string;
+
+    /**
+     * a pull request's checks cell (see PullRow.Checks); "" on an issue
+     */
+    "checks": string;
 
     /**
      * Status and Assignees are what the list search matches, with the

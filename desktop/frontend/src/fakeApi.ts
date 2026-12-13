@@ -44,7 +44,7 @@ export function fakeApi(
 ) {
   const rowDetail = async (project: string, ref: string): Promise<ItemDetail> => {
     const d: ItemDetail = {
-      ref, kind: "issue", title: "", url: "", state: "open", review: "", status: "", statusGroup: "", inProject: true,
+      ref, kind: "issue", title: "", url: "", state: "open", review: "", checks: null, status: "", statusGroup: "", inProject: true,
       comments: 0, project, projectTitle: "", repo: ref.split("#")[0], parent: "", parentTitle: "", subIssues: null,
       assignees: [], labels: [], branches: [], pullRequests: [], author: "",
     };

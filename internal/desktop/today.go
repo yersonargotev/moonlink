@@ -49,6 +49,7 @@ type TodayRow struct {
 	// request for the profile user), or the item's Status name.
 	Marker string `json:"marker"`
 	Parent string `json:"parent"` // the parent issue's reference, "" when none
+	Checks string `json:"checks"` // a pull request's checks cell (see PullRow.Checks); "" on an issue
 	// Status and Assignees are what the list search matches, with the
 	// reference and title (as the TUI's filter does).
 	Status    string   `json:"status"`
@@ -85,7 +86,7 @@ func (s *Service) Today(ctx context.Context, project, repo string, all bool) (To
 		for _, r := range g.Rows {
 			it := r.Item
 			row := TodayRow{Ref: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-				URL: it.URL, State: string(it.State), Project: r.Board.Ref(), Marker: r.Marker,
+				URL: it.URL, State: string(it.State), Project: r.Board.Ref(), Marker: r.Marker, Checks: it.ChecksLabel(),
 				Status: it.Status, Assignees: append([]string{}, it.Assignees...)}
 			if it.Parent != nil {
 				row.Parent = it.Parent.Key()

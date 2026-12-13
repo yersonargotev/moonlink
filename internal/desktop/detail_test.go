@@ -49,7 +49,7 @@ func TestDetailOfAPullRequestShowsItsAuthorInPlaceOfLinkedPullRequests(t *testin
 	got := detailOf(t, fake.ReviewRequestsBoard, "acme/web#50")
 
 	want := desktop.ItemDetail{Ref: "acme/web#50", Kind: "pull_request", Title: "Rotate session keys", URL: "https://github.com/acme/web/pull/50",
-		State: "open", Review: "requested", Status: "In Progress", StatusGroup: "in_progress", InProject: true,
+		State: "open", Review: "requested", Checks: &desktop.PullChecks{}, Status: "In Progress", StatusGroup: "in_progress", InProject: true,
 		Project: "acme/12", ProjectTitle: "Roadmap", Repo: "acme/web", Assignees: []string{}, Labels: []desktop.Label{},
 		Branches: []string{}, PullRequests: []string{}, Author: "bob"}
 	if !reflect.DeepEqual(got, want) {

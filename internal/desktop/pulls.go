@@ -44,6 +44,10 @@ type PullRow struct {
 	// "requested" for a review request for them, else "approved",
 	// "changes", "review", or "".
 	Review string `json:"review"`
+	// Checks is the checks cell: an open pull request's worst signal,
+	// "conflict", "failing", "pending", or "passing", or "" when it has
+	// none or is merged or closed.
+	Checks string `json:"checks"`
 	// Status is the project Status, "" when unset (always on a related
 	// pull request); StatusGroup is the Today group it maps to, or "".
 	Status      string `json:"status"`
@@ -73,7 +77,7 @@ func (s *Service) PullRequests(ctx context.Context, project, repo string, all bo
 		Statuses: statuses(b), StatusGroups: statusGroups(cfg, b)}
 	for _, it := range items {
 		row := PullRow{Ref: it.Key(), Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, State: it.StateLabel(),
-			Review: b.ReviewLabel(it), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...),
+			Review: b.ReviewLabel(it), Checks: it.ChecksLabel(), Status: it.Status, InProject: it.InProject(), Assignees: append([]string{}, it.Assignees...),
 			Labels: labels(it)}
 		if it.Status != "" {
 			row.StatusGroup = string(today.GroupOf(cfg, b.Ref(), it.Status))

@@ -35,11 +35,11 @@ const today = (_project: string, repo: string, all: boolean): TodayList => ({
   groups: [
     { id: "in_progress", title: "In progress", rows: [
       { ref: "acme/web#18", kind: "issue", repo: "acme/web", number: 18, title: "Login revamp", url: "", state: "open",
-        project: "acme/12", marker: "In Progress", parent: "", status: "In Progress", assignees: [] },
+        project: "acme/12", marker: "In Progress", parent: "", checks: "", status: "In Progress", assignees: [] },
     ] },
     { id: "up_next", title: "Up next", rows: [
       { ref: "acme/api#5", kind: "issue", repo: "acme/api", number: 5, title: "Rate limit search", url: "", state: "open",
-        project: "acme/12", marker: "Todo", parent: "", status: "Todo", assignees: [] },
+        project: "acme/12", marker: "Todo", parent: "", checks: "", status: "Todo", assignees: [] },
     ] },
     { id: "done", title: "Done since Friday", rows: [] },
   ],

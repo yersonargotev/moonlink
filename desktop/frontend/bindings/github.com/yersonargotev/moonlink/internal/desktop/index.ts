@@ -25,6 +25,7 @@ export type {
     PinnedProject,
     Problem,
     ProjectRepo,
+    PullChecks,
     PullList,
     PullRow,
     RelatedPull,

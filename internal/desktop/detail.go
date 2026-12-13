@@ -20,6 +20,9 @@ type ItemDetail struct {
 	// Review is the review label as shown to the profile's user (see
 	// PullRow.Review), "" on an issue or without one.
 	Review string `json:"review"`
+	// Checks is an open pull request's Checks and Conflict, a draft's
+	// included; nil on an issue and a merged or closed pull request.
+	Checks *PullChecks `json:"checks"`
 	// Status is the project Status, "" when unset; StatusGroup is the
 	// Today group that colors it, or "". InProject is false on a related
 	// pull request, which shows "not in project" in place of a Status.
@@ -44,6 +47,13 @@ type ItemDetail struct {
 	// request has none and shows its Author instead ("" on an issue).
 	PullRequests []string `json:"pullRequests"`
 	Author       string   `json:"author"`
+}
+
+// PullChecks is an open pull request's Checks, "passing", "failing",
+// "pending", or "" when it has none, and whether it has a Conflict.
+type PullChecks struct {
+	Checks   string `json:"checks"`
+	Conflict bool   `json:"conflict"`
 }
 
 // Detail is the detail header of item ref ("<owner>/<repo>#<number>") of
@@ -81,6 +91,9 @@ func (s *Service) Detail(ctx context.Context, project, ref string) (ItemDetail, 
 	}
 	if it.Kind == app.KindPullRequest {
 		d.Author = it.Author
+		if it.State == app.StateOpen {
+			d.Checks = &PullChecks{Checks: string(it.Checks), Conflict: it.Conflict}
+		}
 	} else {
 		for _, p := range it.PullRequests {
 			d.PullRequests = append(d.PullRequests, p.Key())
