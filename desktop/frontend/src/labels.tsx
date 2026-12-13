@@ -26,10 +26,17 @@ export function Labels({ labels }: { labels: Label[] | null }) {
   return (
     <span className="labels" title={labels.map((l) => l.name).join(", ")}>
       {labels.map((l) => (
-        <span key={l.name} className="label" style={labelColors(l.color)}>
-          {l.name}
-        </span>
+        <LabelPill key={l.name} label={l} />
       ))}
+    </span>
+  );
+}
+
+/** A Label as a pill in its GitHub color (see labelColors). */
+export function LabelPill({ label }: { label: Label }) {
+  return (
+    <span className="label" style={labelColors(label.color)}>
+      {label.name}
     </span>
   );
 }

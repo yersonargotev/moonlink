@@ -1,4 +1,5 @@
 import type { PinnedProject, TodayList as TodayListData } from "./api";
+import { checksClass } from "./checks";
 
 interface Props {
   list: TodayListData;
@@ -68,7 +69,7 @@ export default function TodayList({ list, searching, projects, onShowAll }: Prop
                     <span className="title-text">{r.title}</span>
                   </span>
                   {severalProjects && <span className="project-col">{r.project}</span>}
-                  <span className={r.checks ? `checks checks-${r.checks}` : "checks"}>{r.checks}</span>
+                  <span className={checksClass(r.checks)}>{r.checks}</span>
                   <span className={`marker status-${g.id.replace("_", "-")}`}>{r.marker}</span>
                 </li>
               ))}

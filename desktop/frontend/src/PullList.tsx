@@ -1,5 +1,6 @@
 import type { PullList as PullListData } from "./api";
 import { age } from "./IssueList";
+import { checksClass } from "./checks";
 import { Labels, rowName } from "./labels";
 
 interface Props {
@@ -64,7 +65,7 @@ export default function PullList({ list, searching, onShowAll, now, selected, on
           {severalRepos && <span className="repo-col">{row.repo}</span>}
           <span className={`pr-state ${row.state}`}>{row.state}</span>
           <span className={row.review ? `review review-${row.review}` : "review"}>{row.review}</span>
-          <span className={row.checks ? `checks checks-${row.checks}` : "checks"}>{row.checks}</span>
+          <span className={checksClass(row.checks)}>{row.checks}</span>
           <span className={row.statusGroup ? `status status-${row.statusGroup.replace("_", "-")}` : "status"}>
             {row.status}
           </span>

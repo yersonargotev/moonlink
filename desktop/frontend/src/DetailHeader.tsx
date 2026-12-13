@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Api, ItemDetail } from "./api";
-import { labelColors } from "./labels";
+import { checksClass } from "./checks";
+import { LabelPill } from "./labels";
 
 type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "loaded"; detail: ItemDetail };
 
@@ -79,19 +80,14 @@ export default function DetailHeader({ api, project, item, version }: Props) {
         {d.subIssues && <Field name="Sub-issues">{`${d.subIssues.completed}/${d.subIssues.total}`}</Field>}
         <Field name="Assignees">{list(d.assignees)}</Field>
         <Field name="Labels">
-          {labels.length > 0 &&
-            labels.map((l) => (
-              <span key={l.name} className="label" style={labelColors(l.color)}>
-                {l.name}
-              </span>
-            ))}
+          {labels.length > 0 && labels.map((l) => <LabelPill key={l.name} label={l} />)}
         </Field>
         {d.checks && (
           <>
-            <Field name="Checks" className={d.checks.checks ? `checks checks-${d.checks.checks}` : "checks"}>
+            <Field name="Checks" className={checksClass(d.checks.checks)}>
               {d.checks.checks}
             </Field>
-            <Field name="Conflict" className={d.checks.conflict ? "checks checks-conflict" : undefined}>
+            <Field name="Conflict" className={checksClass(d.checks.conflict ? "conflict" : "")}>
               {d.checks.conflict ? "yes" : "no"}
             </Field>
           </>
