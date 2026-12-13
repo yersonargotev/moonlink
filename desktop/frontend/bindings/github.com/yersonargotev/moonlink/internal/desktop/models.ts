@@ -60,52 +60,52 @@ export interface Created {
 }
 
 /**
- * IssueList is what the Issues tab shows for a pinned project: its issues
- * in the scope, narrowed to a project repository or not, as a tree of
- * sub-issues under their parent issues. Which parents are folded is the
- * frontend's to keep.
+ * IssueList is what the Issues tab shows for a Source: a pinned project's
+ * issues, narrowed to a project repository or not, or a pinned
+ * repository's open issues, in the scope, as a tree of sub-issues under
+ * their parent issues; or My work's open issues, flat and always in the
+ * mine scope. Which parents are folded is the frontend's to keep.
  */
 export interface IssueList {
-    /**
-     * the pinned project's "<owner>/<number>"
-     */
-    "project": string;
+    "source": Source;
 
     /**
-     * Repo is the project repository the list is narrowed to, or "" for
-     * the whole project: a narrowing to a repository that is not one of the
-     * project's project repositories (any more) is dropped, as in the TUI.
+     * Repo is the project repository a pinned project's list is narrowed
+     * to, or "" for the whole project: a narrowing to a repository that is
+     * not one of the project's project repositories (any more) is dropped,
+     * as in the TUI. It is always "" for the other Sources.
      */
     "repo": string;
 
     /**
-     * the scope: the whole project, or only the profile user's issues
+     * the scope: the whole source, or only the profile user's issues; always false for My work
      */
     "all": boolean;
 
     /**
      * Shown is how many issues the scope selects, and Total how many the
-     * (narrowed) project has in either scope.
+     * (narrowed) source has in either scope.
      */
     "shown": number;
     "total": number;
     "rows": IssueRow[] | null;
 
     /**
-     * Statuses are the project's Status options, in order; empty when it
-     * has no Status field.
+     * Cut is, for a pinned repository holding fewer open issues than it
+     * has, how many it holds of how many ("100 of 1.2k"), else "".
      */
-    "statuses": string[] | null;
+    "cut": string;
 
     /**
-     * StatusGroups maps each Status option to the Today group it maps to
-     * (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+     * StatusFields are the Status fields of the pinned projects the rows
+     * show the Status of, and of a pinned project Source, by project.
      */
-    "statusGroups": { [_ in string]?: string } | null;
+    "statusFields": { [_ in string]?: StatusField } | null;
 
     /**
-     * Repositories are the repositories an issue can be created in: the
-     * linked repositories and those of the project's items.
+     * Repositories are the repositories an issue can be created in: a
+     * pinned project's linked repositories and those of its items, or a
+     * pinned repository itself; none for My work.
      */
     "repositories": string[] | null;
 }
@@ -128,6 +128,17 @@ export interface IssueRow {
      * "open" or "closed"
      */
     "state": string;
+
+    /**
+     * Project is the pinned project whose Status the row shows, "" when
+     * the issue is in none (not in project).
+     */
+    "project": string;
+
+    /**
+     * Profile is the profile a My work row is read as, "" elsewhere.
+     */
+    "profile": string;
 
     /**
      * Status is the project Status, "" when unset; StatusGroup is the
@@ -222,10 +233,16 @@ export interface ItemDetail {
 
     /**
      * Project is the pinned project's "<owner>/<number>", and ProjectTitle
-     * its title.
+     * its title; both are "" for an item outside every pinned project.
      */
     "project": string;
     "projectTitle": string;
+
+    /**
+     * Profile is the profile a My work item outside every pinned project
+     * is read as, the profile whose search found it; "" otherwise.
+     */
+    "profile": string;
     "repo": string;
 
     /**
@@ -331,9 +348,9 @@ export interface Message {
 }
 
 /**
- * NewIssue is what the new issue form submits: a repository the project
+ * NewIssue is what the new issue form submits: a repository the source
  * can create in (IssueList.Repositories), a title, an optional body, and an
- * optional Status option name.
+ * optional Status option name (a pinned project's only).
  */
 export interface NewIssue {
     "repo": string;
@@ -395,6 +412,32 @@ export interface PinnedProject {
 }
 
 /**
+ * PinnedRepository is a pinned repository in sidebar order (grouped by
+ * owner), read as the profile that owns its owner, else the profile saved
+ * with its pin.
+ */
+export interface PinnedRepository {
+    /**
+     * "<owner>/<name>"
+     */
+    "repo": string;
+    "owner": string;
+    "name": string;
+
+    /**
+     * the reading profile's name, "" when none reads it
+     */
+    "profile": string;
+
+    /**
+     * Error is why the repository could not be read; its last items, if
+     * any, are still listed. Problem is Error sorted for the user.
+     */
+    "error"?: string;
+    "problem"?: Problem | null;
+}
+
+/**
  * Problem is why a pinned project could not be read, said so that a
  * person knows what to do; the error itself stays in PinnedProject.Error.
  */
@@ -437,47 +480,48 @@ export interface PullChecks {
 }
 
 /**
- * PullList is what the PRs tab shows for a pinned project: its pull
+ * PullList is what the PRs tab shows for a Source: a pinned project's pull
  * requests in the scope, narrowed to a project repository or not, then its
- * related pull requests, as in the TUI. In the mine scope that includes the
- * open pull requests with a review request for the profile's user.
+ * related pull requests, as in the TUI; a pinned repository's open pull
+ * requests in the scope; or My work's open pull requests, always in the
+ * mine scope. In the mine scope that includes the open pull requests with
+ * a review request for the profile's user.
  */
 export interface PullList {
-    /**
-     * the pinned project's "<owner>/<number>"
-     */
-    "project": string;
+    "source": Source;
 
     /**
-     * Repo is the project repository the list is narrowed to, or "": a
-     * narrowing to a repository that is not a project repository is dropped.
+     * Repo is the project repository a pinned project's list is narrowed
+     * to, or "": a narrowing to a repository that is not a project
+     * repository is dropped. It is always "" for the other Sources.
      */
     "repo": string;
 
     /**
-     * the scope: the whole project, or only the profile user's pull requests
+     * the scope: the whole source, or only the profile user's pull requests; always false for My work
      */
     "all": boolean;
 
     /**
      * Shown is how many pull requests the scope selects, and Total how many
-     * the (narrowed) project has in either scope.
+     * the (narrowed) source has in either scope.
      */
     "shown": number;
     "total": number;
     "rows": PullRow[] | null;
 
     /**
-     * Statuses are the project's Status options, in order; empty when it
-     * has no Status field. A related pull request has no Status to set.
+     * Cut is, for a pinned repository holding fewer open pull requests than
+     * it has, how many it holds of how many ("100 of 855"), else "".
      */
-    "statuses": string[] | null;
+    "cut": string;
 
     /**
-     * StatusGroups maps each Status option to the Today group it maps to
-     * (see IssueRow.StatusGroup), so a Status picked shows its color at once.
+     * StatusFields are the Status fields of the pinned projects the rows
+     * show the Status of, and of a pinned project Source, by project. A
+     * pull request outside them has no Status to set.
      */
-    "statusGroups": { [_ in string]?: string } | null;
+    "statusFields": { [_ in string]?: StatusField } | null;
 }
 
 /**
@@ -513,15 +557,27 @@ export interface PullRow {
     "checks": string;
 
     /**
-     * Status is the project Status, "" when unset (always on a related
-     * pull request); StatusGroup is the Today group it maps to, or "".
+     * Project is the pinned project whose Status the row shows, "" when
+     * the pull request is in none (a related pull request, or one outside
+     * every pinned project).
+     */
+    "project": string;
+
+    /**
+     * Profile is the profile a My work row is read as, "" elsewhere.
+     */
+    "profile": string;
+
+    /**
+     * Status is the project Status, "" when unset (always outside a
+     * project); StatusGroup is the Today group it maps to, or "".
      */
     "status": string;
     "statusGroup": string;
 
     /**
-     * InProject is false on a related pull request: one that is not an item
-     * of the project, so it has no project Status.
+     * InProject is false on a pull request that is not an item of a pinned
+     * project, so it has no project Status.
      */
     "inProject": boolean;
 
@@ -592,16 +648,28 @@ export interface ReviewThread {
 }
 
 /**
- * Sidebar is what the sidebar Pane shows: the pinned projects, or, when
- * MoonLink cannot work yet, the onboarding screen instead.
+ * Sidebar is what the sidebar Pane shows: My work, the pinned projects,
+ * and the pinned repositories, or, when MoonLink cannot work yet, the
+ * onboarding screen instead.
  */
 export interface Sidebar {
     /**
      * Onboarding is set when gh is missing, nobody is logged in to gh, or
-     * there is no profile; Projects is then empty.
+     * there is no profile; Projects and Repos are then empty.
      */
     "onboarding": Onboarding | null;
     "projects": PinnedProject[] | null;
+
+    /**
+     * Repos are the pinned repositories, grouped by owner in config order.
+     */
+    "repos": PinnedRepository[] | null;
+
+    /**
+     * MyWorkProblems say, for each profile whose My work search failed,
+     * what happened and what to do; My work keeps what it last found.
+     */
+    "myWorkProblems": Problem[] | null;
 
     /**
      * All is the scope the lists start in, the config's default_scope:
@@ -626,6 +694,28 @@ export interface Sidebar {
      * are still shown; only the next launch's wait is lost.
      */
     "saveError"?: string;
+}
+
+/**
+ * Source is what the lists show, as the sidebar selects it: a pinned
+ * project, a pinned repository, or My work (GLOSSARY.md).
+ */
+export interface Source {
+    /**
+     * one of the Source* constants
+     */
+    "kind": string;
+    "ref": string;
+}
+
+/**
+ * StatusField is a pinned project's Status options, in order (none when
+ * it has no Status field), and the Today group each maps to, which picks
+ * its color, so a Status picked shows its color at once.
+ */
+export interface StatusField {
+    "options": string[] | null;
+    "groups": { [_ in string]?: string } | null;
 }
 
 /**
@@ -766,14 +856,12 @@ export interface TodayRow {
 
 /**
  * UIState is what the frontend remembers between launches: the selected
- * pinned project, the Tab ("" before one was chosen), and the Pane sizes
- * in pixels, by Pane name.
+ * Source (a pinned project, a pinned repository, or My work; the zero
+ * Source before one was chosen), the Tab ("" before one was chosen), and
+ * the Pane sizes in pixels, by Pane name.
  */
 export interface UIState {
-    /**
-     * a pinned project's ref, "<owner>/<number>"
-     */
-    "project": string;
+    "source": Source;
     "tab": Tab;
     "panes": { [_ in string]?: number } | null;
 }

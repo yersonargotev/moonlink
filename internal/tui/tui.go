@@ -67,7 +67,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -708,9 +707,8 @@ func (m Model) title() string {
 	case m.currentRepo != "":
 		title += " · " + m.text(m.currentRepo)
 		if b, ok := m.replay.Base().RepoBoard(m.currentRepo); ok && tabs[m.tab].kind != "" {
-			kind := tabs[m.tab].kind
-			if total, held := b.Repo.Total(kind), len(b.Select(board.Query{Kind: kind, All: true})); total > held {
-				title += fmt.Sprintf(" · %d of %s", held, count(total))
+			if cut := b.Cut(tabs[m.tab].kind); cut != "" {
+				title += " · " + cut
 			}
 		}
 	case m.current >= 0:
@@ -723,18 +721,6 @@ func (m Model) title() string {
 // scoped reports whether the mine/all scope (`m`) applies to the current
 // tab: everywhere but My work's item tabs, which are always mine.
 func (m Model) scoped() bool { return !m.myWork || tabs[m.tab].kind == "" }
-
-// count is n for a heading: as is below 1000, else in thousands with one
-// decimal, rounded down ("1.2k", "12k" from 10,000 on).
-func count(n int) string {
-	switch {
-	case n < 1000:
-		return strconv.Itoa(n)
-	case n < 10000:
-		return strings.TrimSuffix(fmt.Sprintf("%d.%d", n/1000, n%1000/100), ".0") + "k"
-	}
-	return fmt.Sprintf("%dk", n/1000)
-}
 
 // notInWhat names what a row of b whose item is not in a project is not
 // in: b's project, or on a pinned repository's board or My work any pinned

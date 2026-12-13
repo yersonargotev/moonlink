@@ -25,7 +25,7 @@ func checksService(t *testing.T) *desktop.Service {
 // request, drafts and related ones included, and "" for merged and closed
 // ones.
 func TestPullRequestsCarryTheChecksCell(t *testing.T) {
-	list, err := checksService(t).PullRequests(context.Background(), "acme/12", "", true)
+	list, err := checksService(t).PullRequests(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestDetailOfAnOpenPullRequestHasChecksAndConflict(t *testing.T) {
 		{"acme/api#19", nil},
 		{"acme/web#18", nil},
 	} {
-		got, err := checksService(t).Detail(context.Background(), "acme/12", tc.ref)
+		got, err := checksService(t).Detail(context.Background(), project("acme/12"), tc.ref)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -14,7 +14,7 @@ import (
 
 func TestTheAppOpensWhereTheUserLeftIt(t *testing.T) {
 	a, _, _ := healthyMachine(t)
-	left := desktop.UIState{Project: "alice-labs/3", Tab: "prs", Panes: map[string]int{"sidebar": 280, "list": 420}}
+	left := desktop.UIState{Source: project("alice-labs/3"), Tab: "prs", Panes: map[string]int{"sidebar": 280, "list": 420}}
 	if err := desktop.New(a).SaveUIState(left); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestTheAppOpensWhereTheUserLeftIt(t *testing.T) {
 func TestSavingTheUIStateKeepsTheWindowFrameAndTheOtherWayAround(t *testing.T) {
 	a, _, _ := healthyMachine(t)
 	frame := desktop.Frame{X: 1, Y: 2, Width: 900, Height: 600}
-	ui := desktop.UIState{Project: "acme/12", Tab: "issues", Panes: map[string]int{"sidebar": 200}}
+	ui := desktop.UIState{Source: project("acme/12"), Tab: "issues", Panes: map[string]int{"sidebar": 200}}
 
 	if err := desktop.SaveWindowFrame(a.System, frame); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestStateLivesInApplicationSupportBesideButApartFromTheCLIConfig(t *testing
 		t.Fatal(err)
 	}
 
-	if err := desktop.New(a).SaveUIState(desktop.UIState{Project: "acme/12"}); err != nil {
+	if err := desktop.New(a).SaveUIState(desktop.UIState{Source: project("acme/12")}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -94,7 +94,7 @@ func TestAFreshOrUnreadableStateOpensWithTheDefaults(t *testing.T) {
 func TestAProjectPinnedFromTheCLIAppearsInTheApp(t *testing.T) {
 	a, sys, gh := healthyMachine(t)
 	s := desktop.New(a)
-	if err := s.SaveUIState(desktop.UIState{Project: "acme/12"}); err != nil {
+	if err := s.SaveUIState(desktop.UIState{Source: project("acme/12")}); err != nil {
 		t.Fatal(err)
 	}
 	ops := fake.RoadmapBoard("alice-acme")
@@ -122,16 +122,38 @@ func TestACorruptStateFileIsLoggedAndKeptAsideBeforeTheAppStartsOver(t *testing.
 	path := filepath.Join(sys.ConfigDir(), "MoonLink", "desktop-state.json")
 	sys.Seed(t, path, "{not json")
 
-	if got := desktop.New(a).UIState(); got.Project != "" || got.Tab != "" || len(got.Panes) != 0 {
+	if got := desktop.New(a).UIState(); got.Source != (desktop.Source{}) || got.Tab != "" || len(got.Panes) != 0 {
 		t.Errorf("UIState = %+v, want the defaults", got)
 	}
 	if out := log.String(); !strings.Contains(out, "desktop-state.json") || !strings.Contains(out, "desktop-state.json.bad") {
 		t.Errorf("log = %q, want the corrupt file and where it went", out)
 	}
-	if err := desktop.New(a).SaveUIState(desktop.UIState{Project: "acme/12"}); err != nil {
+	if err := desktop.New(a).SaveUIState(desktop.UIState{Source: project("acme/12")}); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, path+".bad"); got != "{not json" {
 		t.Errorf("desktop-state.json.bad = %q, want the corrupt file as it was", got)
+	}
+}
+
+// The remembered selection can be My work or a pinned repository, and a
+// state saved before there were Sources still opens its pinned project.
+func TestTheRememberedSelectionIsASource(t *testing.T) {
+	for _, src := range []desktop.Source{myWork, repo("acme/api"), project("acme/12")} {
+		a, _, _ := healthyMachine(t)
+		ui := desktop.UIState{Source: src, Tab: "prs", Panes: map[string]int{}}
+		if err := desktop.New(a).SaveUIState(ui); err != nil {
+			t.Fatal(err)
+		}
+		if got := desktop.New(a).UIState(); !reflect.DeepEqual(got, ui) {
+			t.Errorf("UIState = %+v, want %+v", got, ui)
+		}
+	}
+
+	a, sys, _ := healthyMachine(t)
+	sys.Seed(t, sys.ConfigDir()+"/MoonLink/desktop-state.json", `{"ui":{"project":"acme/12","tab":"today","panes":{"list":400}}}`)
+	want := desktop.UIState{Source: project("acme/12"), Tab: "today", Panes: map[string]int{"list": 400}}
+	if got := desktop.New(a).UIState(); !reflect.DeepEqual(got, want) {
+		t.Errorf("UIState of an older state file = %+v, want %+v", got, want)
 	}
 }

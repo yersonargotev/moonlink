@@ -20,7 +20,7 @@ func TestListRowsCarryLabels(t *testing.T) {
 	}
 	bug := desktop.Label{Name: "bug", Color: "d73a4a"}
 
-	issues, err := s.Issues(context.Background(), "acme/12", "", true)
+	issues, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestListRowsCarryLabels(t *testing.T) {
 	for _, r := range issues.Rows {
 		got[r.Ref] = r.Labels
 	}
-	pulls, err := s.PullRequests(context.Background(), "acme/12", "", true)
+	pulls, err := s.PullRequests(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}

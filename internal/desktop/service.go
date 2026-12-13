@@ -9,8 +9,8 @@ package desktop
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,9 +27,10 @@ type Service struct {
 
 	mu      sync.Mutex
 	replay  board.Replay
-	loaded  bool      // replay holds the cached snapshot
-	running *flight   // the refresh in flight, which a request meanwhile joins
-	updated time.Time // when the last refresh landed
+	loaded  bool             // replay holds the cached snapshot
+	running *flight          // the refresh in flight, which a request meanwhile joins
+	updated time.Time        // when the last refresh landed
+	failed  map[string]error // what the last refresh could not read, as board.Refresh keys it
 }
 
 // flight is a running refresh; done closes once it has landed.
@@ -48,13 +49,19 @@ const refreshTimeout = 2 * time.Minute
 // New returns the service over a.
 func New(a *app.App) *Service { return &Service{app: a} }
 
-// Sidebar is what the sidebar Pane shows: the pinned projects, or, when
-// MoonLink cannot work yet, the onboarding screen instead.
+// Sidebar is what the sidebar Pane shows: My work, the pinned projects,
+// and the pinned repositories, or, when MoonLink cannot work yet, the
+// onboarding screen instead.
 type Sidebar struct {
 	// Onboarding is set when gh is missing, nobody is logged in to gh, or
-	// there is no profile; Projects is then empty.
+	// there is no profile; Projects and Repos are then empty.
 	Onboarding *Onboarding     `json:"onboarding"`
 	Projects   []PinnedProject `json:"projects"`
+	// Repos are the pinned repositories, grouped by owner in config order.
+	Repos []PinnedRepository `json:"repos"`
+	// MyWorkProblems say, for each profile whose My work search failed,
+	// what happened and what to do; My work keeps what it last found.
+	MyWorkProblems []Problem `json:"myWorkProblems"`
 	// All is the scope the lists start in, the config's default_scope:
 	// the whole project, or only the profile user's items.
 	All bool `json:"all"`
@@ -88,6 +95,20 @@ type PinnedProject struct {
 	Repos []ProjectRepo `json:"repos"`
 }
 
+// PinnedRepository is a pinned repository in sidebar order (grouped by
+// owner), read as the profile that owns its owner, else the profile saved
+// with its pin.
+type PinnedRepository struct {
+	Repo    string `json:"repo"` // "<owner>/<name>"
+	Owner   string `json:"owner"`
+	Name    string `json:"name"`
+	Profile string `json:"profile"` // the reading profile's name, "" when none reads it
+	// Error is why the repository could not be read; its last items, if
+	// any, are still listed. Problem is Error sorted for the user.
+	Error   string   `json:"error,omitempty"`
+	Problem *Problem `json:"problem,omitempty"`
+}
+
 // ProjectRepo is a project repository with its number of items.
 type ProjectRepo struct {
 	Repo  string `json:"repo"` // "<owner>/<name>"
@@ -113,7 +134,7 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 	cfg, ob := s.check(ctx)
 	if ob != nil {
 		slog.Info("onboarding", "reason", ob.Reason, "detail", ob.Detail)
-		return Sidebar{Onboarding: ob, Projects: []PinnedProject{}}, nil
+		return Sidebar{Onboarding: ob, Projects: []PinnedProject{}, Repos: []PinnedRepository{}, MyWorkProblems: []Problem{}}, nil
 	}
 	f, err := s.refresh(ctx, cfg)
 	if err != nil {
@@ -138,8 +159,26 @@ func (s *Service) Sidebar(ctx context.Context) (Sidebar, error) {
 		}
 		projects = append(projects, pp)
 	}
+	repos := []PinnedRepository{}
+	for _, r := range cfg.ReposByOwner() {
+		pr := PinnedRepository{Repo: r.Repo(), Owner: r.Owner, Name: r.Name}
+		prof, _ := cfg.RepoProfile(r.Owner, r.Profile)
+		pr.Profile = prof.Name
+		if err := failed[r.Repo()]; err != nil {
+			pr.Error, pr.Problem = err.Error(), problemOf(err, r.Repo(), prof)
+			slog.Warn("pinned repository not read", "repo", r.Repo(), "profile", pr.Profile, "err", err)
+		}
+		repos = append(repos, pr)
+	}
+	work := []Problem{}
+	for _, p := range cfg.Profiles {
+		if err := failed[board.MyWorkKey(p)]; err != nil {
+			work = append(work, *problemOf(err, "the My work of profile "+p.Name, p))
+			slog.Warn("my work not searched", "profile", p.Name, "err", err)
+		}
+	}
 	out := Sidebar{
-		Projects: projects, All: cfg.AllByDefault(),
+		Projects: projects, Repos: repos, MyWorkProblems: work, All: cfg.AllByDefault(),
 		UpdatedAt: f.updated.Format(time.RFC3339), RefreshMinutes: int(cfg.RefreshInterval() / time.Minute),
 	}
 	if f.saveErr != nil {
@@ -185,14 +224,28 @@ func (s *Service) snapshot() board.Snapshot {
 	return s.replay.Snapshot()
 }
 
+// snapshotAndFailures is snapshot, and what the last refresh could not
+// read.
+func (s *Service) snapshotAndFailures() (board.Snapshot, map[string]error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	return s.replay.Snapshot(), s.failed
+}
+
 // board is pinned project project's board as the lists show it, or an
 // error before the project has been read.
 func (s *Service) board(project string) (board.Board, error) {
-	b, ok := s.snapshot().Board(project)
-	if !ok {
-		return board.Board{}, fmt.Errorf("project %s has not been read yet", project)
-	}
-	return b, nil
+	v, err := s.view(Source{Kind: SourceProject, Ref: project})
+	return v.b, err
+}
+
+// base is the snapshot as last fetched, without the local edits.
+func (s *Service) base() board.Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	return s.replay.Base()
 }
 
 // load seeds the replay with the cached snapshot once; s.mu is held.
@@ -239,10 +292,49 @@ func (s *Service) run(ctx context.Context, cfg config.Config, f *flight, gen int
 		slog.Warn("save cache", "err", err)
 		f.saveErr = err
 	}
-	s.updated = s.app.Clock.Now()
+	s.updated, s.failed = s.app.Clock.Now(), failed
 	f.snap, f.failed, f.updated = s.replay.Snapshot(), failed, s.updated
 	s.running = nil
 	close(f.done)
+}
+
+// editContent shows set on the item or related pull request with content
+// ID id on every board that has it (pinned projects, pinned repositories,
+// and My work) as a local edit of a write that succeeded: it holds until a
+// refresh started after now lists it.
+func (s *Service) editContent(id string, set func(*app.Item)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	snap := s.replay.Snapshot()
+	var refs []string
+	for _, bs := range [][]board.Board{snap.Boards, snap.Repos} {
+		for _, b := range bs {
+			if holds(b, id) {
+				refs = append(refs, b.Ref())
+			}
+		}
+	}
+	for _, w := range snap.MyWork {
+		if holds(w.Board, id) {
+			refs = append(refs, "") // every profile's My work
+			break
+		}
+	}
+	for _, ref := range refs {
+		s.replay.Settle(s.replay.Edit(ref, func(b board.Board) board.Board { return b.WithContent(id, set) }), true)
+	}
+}
+
+// holds reports whether b has an item or related pull request with
+// content ID id.
+func holds(b board.Board, id string) bool {
+	for _, items := range [][]app.Item{b.Items, b.Related} {
+		if slices.ContainsFunc(items, func(it app.Item) bool { return it.ContentID == id }) {
+			return true
+		}
+	}
+	return false
 }
 
 // edit shows apply on project ref's board at once, as a local edit, and

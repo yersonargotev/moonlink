@@ -106,7 +106,7 @@ func statusOf(number int, status string) func(board.Board) board.Board {
 // issueStatus is the Status the Issues tab shows for acme/web#18.
 func issueStatus(t *testing.T, s *desktop.Service) string {
 	t.Helper()
-	list, err := s.Issues(context.Background(), "acme/12", "acme/web", true)
+	list, err := s.Issues(context.Background(), project("acme/12"), "acme/web", true)
 	if err != nil {
 		t.Fatal(err)
 	}

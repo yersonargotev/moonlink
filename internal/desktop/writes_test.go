@@ -26,7 +26,7 @@ func loaded(t *testing.T) (*desktop.Service, *fake.GitHub) {
 // row is the Issues tab's row for ref in acme/12, in the whole project.
 func row(t *testing.T, s *desktop.Service, ref string) desktop.IssueRow {
 	t.Helper()
-	list, err := s.Issues(context.Background(), "acme/12", "", true)
+	list, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestSetStatusRefusesAnUnknownStatus(t *testing.T) {
 func TestAssignAssignsTheOwningProfilesUserAndShowsIt(t *testing.T) {
 	s, gh := loaded(t)
 
-	got, err := s.Assign(context.Background(), "acme/12", "acme/web#30")
+	got, err := s.Assign(context.Background(), project("acme/12"), "acme/web#30")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestAssignAssignsTheOwningProfilesUserAndShowsIt(t *testing.T) {
 func TestAssignSomeoneAlreadyAssignedChangesNothing(t *testing.T) {
 	s, gh := loaded(t)
 
-	got, err := s.Assign(context.Background(), "acme/12", "acme/web#18")
+	got, err := s.Assign(context.Background(), project("acme/12"), "acme/web#18")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestAFailedAssignIsReportedAndChangesNothing(t *testing.T) {
 	s, gh := loaded(t)
 	gh.FailMutation("AddAssignee", errors.New("forbidden"))
 
-	if _, err := s.Assign(context.Background(), "acme/12", "acme/web#30"); err == nil || !strings.Contains(err.Error(), "forbidden") {
+	if _, err := s.Assign(context.Background(), project("acme/12"), "acme/web#30"); err == nil || !strings.Contains(err.Error(), "forbidden") {
 		t.Errorf("err = %v, want GitHub's error", err)
 	}
 	if a := row(t, s, "acme/web#30").Assignees; len(a) != 0 {
@@ -144,7 +144,7 @@ func TestAFailedAssignIsReportedAndChangesNothing(t *testing.T) {
 func TestCommentPostsAsTheOwningProfile(t *testing.T) {
 	s, gh := loaded(t)
 
-	got, err := s.Comment(context.Background(), "acme/12", "acme/web#18", "On it")
+	got, err := s.Comment(context.Background(), project("acme/12"), "acme/web#18", "On it")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestCommentPostsAsTheOwningProfile(t *testing.T) {
 func TestCommentRefusesABlankComment(t *testing.T) {
 	s, gh := loaded(t)
 
-	if _, err := s.Comment(context.Background(), "acme/12", "acme/web#18", "  \n"); err == nil {
+	if _, err := s.Comment(context.Background(), project("acme/12"), "acme/web#18", "  \n"); err == nil {
 		t.Error("err = nil, want comment is empty")
 	}
 	if m := gh.Mutations(); len(m) != 0 {
@@ -172,7 +172,7 @@ func TestAFailedCommentIsReported(t *testing.T) {
 	s, gh := loaded(t)
 	gh.FailMutation("AddComment", errors.New("locked"))
 
-	if _, err := s.Comment(context.Background(), "acme/12", "acme/web#18", "On it"); err == nil || !strings.Contains(err.Error(), "locked") {
+	if _, err := s.Comment(context.Background(), project("acme/12"), "acme/web#18", "On it"); err == nil || !strings.Contains(err.Error(), "locked") {
 		t.Errorf("err = %v, want GitHub's error", err)
 	}
 }
@@ -180,7 +180,7 @@ func TestAFailedCommentIsReported(t *testing.T) {
 func TestCreateIssueCreatesItInTheProjectAndListsItAtOnce(t *testing.T) {
 	s, gh := loaded(t)
 
-	got, err := s.CreateIssue(context.Background(), "acme/12", desktop.NewIssue{Repo: "acme/web", Title: "Export CSV", Body: "As a file", Status: "Todo"})
+	got, err := s.CreateIssue(context.Background(), project("acme/12"), desktop.NewIssue{Repo: "acme/web", Title: "Export CSV", Body: "As a file", Status: "Todo"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestCreateIssueCreatesItInTheProjectAndListsItAtOnce(t *testing.T) {
 func TestCreateIssueRefusesAnEmptyTitle(t *testing.T) {
 	s, _ := loaded(t)
 
-	if _, err := s.CreateIssue(context.Background(), "acme/12", desktop.NewIssue{Repo: "acme/web", Title: " "}); err == nil {
+	if _, err := s.CreateIssue(context.Background(), project("acme/12"), desktop.NewIssue{Repo: "acme/web", Title: " "}); err == nil {
 		t.Error("err = nil, want title is empty")
 	}
 }
@@ -213,7 +213,7 @@ func TestCreateIssueReportsAnIssueCreatedButNotAddedToTheProject(t *testing.T) {
 	s, gh := loaded(t)
 	gh.FailMutation("AddToProject", errors.New("forbidden"))
 
-	got, err := s.CreateIssue(context.Background(), "acme/12", desktop.NewIssue{Repo: "acme/web", Title: "Export CSV"})
+	got, err := s.CreateIssue(context.Background(), project("acme/12"), desktop.NewIssue{Repo: "acme/web", Title: "Export CSV"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestCreateIssueReportsAnIssueCreatedButNotAddedToTheProject(t *testing.T) {
 	if got.Ref != "acme/web#100" || !strings.Contains(got.Problem, "forbidden") || !strings.Contains(got.Problem, "acme/web#100") {
 		t.Errorf("Created = %+v, want acme/web#100 with the problem", got)
 	}
-	list, _ := s.Issues(context.Background(), "acme/12", "", true)
+	list, _ := s.Issues(context.Background(), project("acme/12"), "", true)
 	for _, r := range list.Rows {
 		if r.Ref == "acme/web#100" {
 			t.Error("acme/web#100 is listed, but it is not in the project")
@@ -232,13 +232,13 @@ func TestCreateIssueReportsAnIssueCreatedButNotAddedToTheProject(t *testing.T) {
 func TestIssuesOffersTheProjectsStatusesAndRepositories(t *testing.T) {
 	s, _ := loaded(t)
 
-	list, err := s.Issues(context.Background(), "acme/12", "", true)
+	list, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if want := []string{"Todo", "In Progress", "Done"}; !slices.Equal(list.Statuses, want) {
-		t.Errorf("Statuses = %v, want %v", list.Statuses, want)
+	if want := []string{"Todo", "In Progress", "Done"}; !slices.Equal(list.StatusFields["acme/12"].Options, want) {
+		t.Errorf("Statuses = %v, want %v", list.StatusFields["acme/12"].Options, want)
 	}
 	if want := []string{"acme/api", "acme/web"}; !slices.Equal(list.Repositories, want) {
 		t.Errorf("Repositories = %v, want %v", list.Repositories, want)

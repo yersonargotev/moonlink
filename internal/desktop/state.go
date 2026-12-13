@@ -43,12 +43,20 @@ func (t Tab) Label() string {
 }
 
 // UIState is what the frontend remembers between launches: the selected
-// pinned project, the Tab ("" before one was chosen), and the Pane sizes
-// in pixels, by Pane name.
+// Source (a pinned project, a pinned repository, or My work; the zero
+// Source before one was chosen), the Tab ("" before one was chosen), and
+// the Pane sizes in pixels, by Pane name.
 type UIState struct {
-	Project string         `json:"project"` // a pinned project's ref, "<owner>/<number>"
-	Tab     Tab            `json:"tab"`
-	Panes   map[string]int `json:"panes"`
+	Source Source         `json:"source"`
+	Tab    Tab            `json:"tab"`
+	Panes  map[string]int `json:"panes"`
+}
+
+// savedUI is UIState as the state file holds it: a file saved before
+// there were Sources names the selected pinned project in project.
+type savedUI struct {
+	UIState
+	Project string `json:"project,omitempty"`
 }
 
 // Frame is the window's position, from the top-left corner of the
@@ -61,7 +69,7 @@ type Frame struct {
 }
 
 type state struct {
-	UI     UIState `json:"ui"`
+	UI     savedUI `json:"ui"`
 	Window *Frame  `json:"window,omitempty"`
 }
 
@@ -89,6 +97,10 @@ func loadState(sys app.System) state {
 			}
 		}
 	}
+	if st.UI.Source == (Source{}) && st.UI.Project != "" {
+		st.UI.Source = Source{Kind: SourceProject, Ref: st.UI.Project}
+	}
+	st.UI.Project = ""
 	if st.UI.Panes == nil {
 		st.UI.Panes = map[string]int{}
 	}
@@ -111,12 +123,12 @@ func updateState(sys app.System, change func(*state)) error {
 func (s *Service) UIState() UIState {
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	return loadState(s.app.System).UI
+	return loadState(s.app.System).UI.UIState
 }
 
 // SaveUIState remembers u for the next launch.
 func (s *Service) SaveUIState(u UIState) error {
-	return updateState(s.app.System, func(st *state) { st.UI = u })
+	return updateState(s.app.System, func(st *state) { st.UI = savedUI{UIState: u} })
 }
 
 // WindowFrame is the window's frame when it last moved or resized; ok is

@@ -16,29 +16,29 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
- * Assign assigns the owning profile's user to item ref of pinned project
- * project. Someone already assigned is left alone.
+ * Assign assigns the Acting profile's user to item ref of source. Someone
+ * already assigned is left alone.
  */
-export function Assign(project: string, ref: string): $CancellablePromise<string> {
-    return $Call.ByID(2256746011, project, ref);
+export function Assign(source: $models.Source, ref: string): $CancellablePromise<string> {
+    return $Call.ByID(2256746011, source, ref);
 }
 
 /**
- * Comment posts body on item ref of pinned project project as the owning
- * profile's user. A blank body is refused.
+ * Comment posts body on item ref of source as the Acting profile's user.
+ * A blank body is refused.
  */
-export function Comment(project: string, ref: string, body: string): $CancellablePromise<string> {
-    return $Call.ByID(1077291631, project, ref, body);
+export function Comment(source: $models.Source, ref: string, body: string): $CancellablePromise<string> {
+    return $Call.ByID(1077291631, source, ref, body);
 }
 
 /**
  * Conversation reads the conversation of item ref ("<owner>/<repo>#<number>")
- * of pinned project project from GitHub, as the profile that owns its
- * repository, with the related pull requests from the last refreshed
- * snapshot.
+ * of source from GitHub, as the Acting profile: the profile that owns its
+ * repository, else the profile source's list read it as. The related pull
+ * requests come from the last refreshed snapshot.
  */
-export function Conversation(project: string, ref: string): $CancellablePromise<$models.Conversation> {
-    return $Call.ByID(3693847873, project, ref);
+export function Conversation(source: $models.Source, ref: string): $CancellablePromise<$models.Conversation> {
+    return $Call.ByID(3693847873, source, ref);
 }
 
 /**
@@ -59,42 +59,48 @@ export function CopyDiagnostics(): $CancellablePromise<void> {
 }
 
 /**
- * CopyTargets is the copy menu of item ref of pinned project project, as
- * the TUI's (y): its URL, item reference, repository, project, and up to
- * nine linked pull requests, leaving out the values it does not have.
+ * CopyTargets is the copy menu of item ref of source, as the TUI's (y):
+ * its URL, item reference, repository, pinned project, and up to nine
+ * linked pull requests, leaving out the values it does not have (an item
+ * outside every pinned project has no project to copy).
  */
-export function CopyTargets(project: string, ref: string): $CancellablePromise<$models.CopyTarget[] | null> {
-    return $Call.ByID(2257511683, project, ref);
+export function CopyTargets(source: $models.Source, ref: string): $CancellablePromise<$models.CopyTarget[] | null> {
+    return $Call.ByID(2257511683, source, ref);
 }
 
 /**
- * CreateIssue opens an issue in pinned project project as the profile
- * that owns it, assigned to the profile user, adds it to the project with
- * its Status, and lists it at once. Invalid input is an error and creates
- * nothing.
+ * CreateIssue opens an issue from source, assigned to the profile user of
+ * the profile it is created as, and lists it at once. In a pinned project
+ * it is created as the profile that owns the project, in one of its
+ * repositories, and added to the project with its Status. In a pinned
+ * repository it is created there whatever n.Repo says, as the profile
+ * that reads the repository, outside every project, so a Status is
+ * refused. My work has nowhere to create one. Invalid input is an error
+ * and creates nothing.
  */
-export function CreateIssue(project: string, n: $models.NewIssue): $CancellablePromise<$models.Created> {
-    return $Call.ByID(3347456925, project, n);
+export function CreateIssue(source: $models.Source, n: $models.NewIssue): $CancellablePromise<$models.Created> {
+    return $Call.ByID(3347456925, source, n);
 }
 
 /**
  * Detail is the detail header of item ref ("<owner>/<repo>#<number>") of
- * pinned project project: an item of the project or one of its related
- * pull requests. It reads the last refreshed snapshot with the local edits
- * on it (see Sidebar) and makes no GitHub call.
+ * source: an item of a pinned project or one of its related pull requests,
+ * an open item of a pinned repository, or an item of My work. It reads the
+ * last refreshed snapshot with the local edits on it (see Sidebar) and
+ * makes no GitHub call.
  */
-export function Detail(project: string, ref: string): $CancellablePromise<$models.ItemDetail> {
-    return $Call.ByID(2014737347, project, ref);
+export function Detail(source: $models.Source, ref: string): $CancellablePromise<$models.ItemDetail> {
+    return $Call.ByID(2014737347, source, ref);
 }
 
 /**
- * Issues is the Issues tab of pinned project project ("<owner>/<number>")
- * in the scope (all, or only the profile user's issues), narrowed to
- * project repository repo unless it is "". It reads the last refreshed
- * snapshot (see Sidebar) and makes no GitHub call.
+ * Issues is the Issues tab of source in the scope (all, or only the
+ * profile user's issues), a pinned project's narrowed to its project
+ * repository repo unless it is "". It reads the last refreshed snapshot
+ * (see Sidebar) and makes no GitHub call.
  */
-export function Issues(project: string, repo: string, all: boolean): $CancellablePromise<$models.IssueList> {
-    return $Call.ByID(2292522358, project, repo, all);
+export function Issues(source: $models.Source, repo: string, all: boolean): $CancellablePromise<$models.IssueList> {
+    return $Call.ByID(2292522358, source, repo, all);
 }
 
 /**
@@ -107,13 +113,13 @@ export function Link(project: string, repo: string, link: boolean): $Cancellable
 }
 
 /**
- * PullRequests is the PRs tab of pinned project project ("<owner>/<number>")
- * in the scope (all, or only the profile user's), narrowed to project
- * repository repo unless it is "". It reads the last refreshed snapshot
- * (see Sidebar) and makes no GitHub call.
+ * PullRequests is the PRs tab of source in the scope (all, or only the
+ * profile user's), a pinned project's narrowed to its project repository
+ * repo unless it is "". It reads the last refreshed snapshot (see Sidebar)
+ * and makes no GitHub call.
  */
-export function PullRequests(project: string, repo: string, all: boolean): $CancellablePromise<$models.PullList> {
-    return $Call.ByID(4137434151, project, repo, all);
+export function PullRequests(source: $models.Source, repo: string, all: boolean): $CancellablePromise<$models.PullList> {
+    return $Call.ByID(4137434151, source, repo, all);
 }
 
 /**

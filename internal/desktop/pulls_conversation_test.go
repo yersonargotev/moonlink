@@ -17,7 +17,7 @@ func TestConversationOfAPullRequestHoldsItsReviewsInOrderWithTheirReviewThreads(
 		t.Fatal(err)
 	}
 
-	got, err := s.Conversation(context.Background(), "acme/12", "acme/web#21")
+	got, err := s.Conversation(context.Background(), project("acme/12"), "acme/web#21")
 	if err != nil {
 		t.Fatal(err)
 	}

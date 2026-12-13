@@ -78,10 +78,10 @@ type RelatedPull struct {
 }
 
 // Conversation reads the conversation of item ref ("<owner>/<repo>#<number>")
-// of pinned project project from GitHub, as the profile that owns its
-// repository, with the related pull requests from the last refreshed
-// snapshot.
-func (s *Service) Conversation(ctx context.Context, project, ref string) (Conversation, error) {
+// of source from GitHub, as the Acting profile: the profile that owns its
+// repository, else the profile source's list read it as. The related pull
+// requests come from the last refreshed snapshot.
+func (s *Service) Conversation(ctx context.Context, source Source, ref string) (Conversation, error) {
 	repo, number, err := app.ParseItemRef(ref)
 	if err != nil {
 		return Conversation{}, err
@@ -90,7 +90,17 @@ func (s *Service) Conversation(ctx context.Context, project, ref string) (Conver
 	if err != nil {
 		return Conversation{}, err
 	}
-	c, err := issue.Conversation(ctx, s.app, cfg, repo, number, "")
+	var found *row
+	if v, err := s.view(source); err == nil {
+		if r, err := v.find(ref); err == nil {
+			found = &r
+		}
+	}
+	fallbackProfile := ""
+	if found != nil {
+		fallbackProfile = found.acting.Profile.Name
+	}
+	c, err := issue.Conversation(ctx, s.app, cfg, repo, number, fallbackProfile)
 	if err != nil {
 		return Conversation{}, err
 	}
@@ -106,11 +116,9 @@ func (s *Service) Conversation(ctx context.Context, project, ref string) (Conver
 		}
 		out.Entries = append(out.Entries, m)
 	}
-	if b, ok := s.snapshot().Board(project); ok {
-		if it, err := b.Item(ref); err == nil {
-			for _, p := range it.PullRequests {
-				out.PullRequests = append(out.PullRequests, relatedPull(b, p))
-			}
+	if found != nil {
+		for _, p := range found.item.PullRequests {
+			out.PullRequests = append(out.PullRequests, relatedPull(found.board, p))
 		}
 	}
 	return out, nil

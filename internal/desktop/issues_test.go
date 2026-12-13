@@ -63,7 +63,7 @@ func TestIssuesListsAProjectsIssuesWithStatusAndAssignees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Issues(context.Background(), "acme/12", "", true)
+	got, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestIssuesListsAProjectsIssuesWithStatusAndAssignees(t *testing.T) {
 		t.Fatalf("rows = %v, want %v (issues only, in project order)", keys(got.Rows), want)
 	}
 	want := desktop.IssueRow{Ref: "acme/web#18", Repo: "acme/web", Number: 18, Title: "Fix login",
-		URL: "https://github.com/acme/web/issues/18", State: "open", Status: "In Progress", StatusGroup: "in_progress",
+		URL: "https://github.com/acme/web/issues/18", State: "open", Project: "acme/12", Status: "In Progress", StatusGroup: "in_progress",
 		Assignees: []string{"Alice-acme", "carol"}, Labels: []desktop.Label{}, Up: -1}
 	if !reflect.DeepEqual(got.Rows[0], want) {
 		t.Errorf("row = %+v\nwant  %+v", got.Rows[0], want)
@@ -92,7 +92,7 @@ func TestIssuesInTheMineScopeShowOnlyTheProfileUsersIssues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Issues(context.Background(), "acme/12", "", false)
+	got, err := s.Issues(context.Background(), project("acme/12"), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestIssuesNarrowToAProjectRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Issues(context.Background(), "acme/12", "ACME/Web", true)
+	got, err := s.Issues(context.Background(), project("acme/12"), "ACME/Web", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestIssuesDropANarrowingToARepositoryTheProjectNoLongerHas(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Issues(context.Background(), "acme/12", "acme/gone", true)
+	got, err := s.Issues(context.Background(), project("acme/12"), "acme/gone", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestIssuesNestSubIssuesUnderTheirParentWithProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Issues(context.Background(), "acme/12", "", true)
+	got, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestIssuesNestSubIssuesUnderTheirParentWithProgress(t *testing.T) {
 func TestIssuesOfAProjectNotReadYetFail(t *testing.T) {
 	a, _, _ := healthyMachine(t)
 
-	if _, err := desktop.New(a).Issues(context.Background(), "acme/99", "", true); err == nil {
+	if _, err := desktop.New(a).Issues(context.Background(), project("acme/99"), "", true); err == nil {
 		t.Error("Issues of an unread project did not fail")
 	}
 }
@@ -194,19 +194,19 @@ func TestTheListsSayWhichTodayGroupEachStatusOptionMapsTo(t *testing.T) {
 	s, _ := loaded(t)
 	want := map[string]string{"Todo": "up_next", "In Progress": "in_progress", "Done": "done"}
 
-	issues, err := s.Issues(context.Background(), "acme/12", "", true)
+	issues, err := s.Issues(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pulls, err := s.PullRequests(context.Background(), "acme/12", "", true)
+	pulls, err := s.PullRequests(context.Background(), project("acme/12"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !maps.Equal(issues.StatusGroups, want) {
-		t.Errorf("Issues StatusGroups = %v, want %v", issues.StatusGroups, want)
+	if got := issues.StatusFields["acme/12"].Groups; !maps.Equal(got, want) {
+		t.Errorf("Issues StatusFields groups = %v, want %v", got, want)
 	}
-	if !maps.Equal(pulls.StatusGroups, want) {
-		t.Errorf("PullRequests StatusGroups = %v, want %v", pulls.StatusGroups, want)
+	if got := pulls.StatusFields["acme/12"].Groups; !maps.Equal(got, want) {
+		t.Errorf("PullRequests StatusFields groups = %v, want %v", got, want)
 	}
 }

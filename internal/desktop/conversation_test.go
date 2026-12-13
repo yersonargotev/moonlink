@@ -31,7 +31,7 @@ func TestConversationShowsTheRenderedDescriptionEntriesAndRelatedPullRequests(t 
 		t.Fatal(err)
 	}
 
-	got, err := s.Conversation(context.Background(), "acme/12", "acme/web#18")
+	got, err := s.Conversation(context.Background(), project("acme/12"), "acme/web#18")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestConversationWithoutEntriesOrPullRequestsHasEmptyLists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Conversation(context.Background(), "acme/12", "acme/api#5")
+	got, err := s.Conversation(context.Background(), project("acme/12"), "acme/api#5")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestConversationReportsWhyItCouldNotBeRead(t *testing.T) {
 	a, _, gh := healthyMachine(t)
 	gh.FailMutation("Conversation", errors.New("rate limited"))
 
-	_, err := desktop.New(a).Conversation(context.Background(), "acme/12", "acme/web#18")
+	_, err := desktop.New(a).Conversation(context.Background(), project("acme/12"), "acme/web#18")
 
 	if err == nil || !strings.Contains(err.Error(), "acme/web#18") || !strings.Contains(err.Error(), "rate limited") {
 		t.Errorf("err = %v, want it to name the item and the cause", err)
