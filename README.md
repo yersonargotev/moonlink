@@ -102,6 +102,8 @@ Each issue and pull request in the Issues and PRs lists shows its Labels after t
 
 The PRs tab lists the project's pull requests and its related pull requests: those that close one of its issues, and the open ones in its project repositories (the 50 most recently updated of each), even when they were never added to the project. A related pull request has no project Status, and its detail says `not in project`.
 
+Each open pull request, draft or not, shows a `checks` cell in the PRs tab and Today with its worst signal: `conflict` (GitHub reports a Conflict with the base branch), then `failing` (a check failed or errored), `pending` (a check is running or expected), then `passing`. The cell is empty when a pull request has no checks and no Conflict, and for merged and closed pull requests; on a narrow terminal it is hidden after the repository and before the review. The detail of an open pull request shows `Checks` and `Conflict` separately. Right after a push GitHub may not have computed mergeability yet, so a Conflict can show only on the next refresh.
+
 Lists start in the `mine` scope: issues assigned to you, pull requests you authored, and open pull requests with a review request for you (someone asked you by name, draft or not; a request to one of your teams does not count, and the pull request leaves the scope once you submit your review). Those read `requested` in the PRs tab's review column and as their marker in Today. Press `m` to see the whole project. The heading shows the scope and the count, for example `[mine 0/3]`.
 
 ### Keys
@@ -184,8 +186,9 @@ The `today` table shows the same columns in every group, aligned as one table: k
 - `profile`: the name of the profile the item was read as, as `project list --json` prints it. "The user" of an item is the profile's user. A project two profiles reach is listed once per profile, and the copies differ by `profile`.
 - `reviewRequests`: the logins of the users whose review is requested on a pull request; `[]` for issues and for pull requests with none. Requests made to teams are left out.
 - `labels`: the names of the item's Labels, in GitHub's order; `[]` when it has none.
+- `checks` and `conflict`: an open pull request's Checks (`passing`, `failing`, `pending`, or `""` when it has none) and whether it has a Conflict; `""` and `false` for issues and for merged and closed pull requests. `today --json` has them too.
 
-`issue view` and `pr view` print the item's Labels on a `Labels:` line under its URL (no line when it has none), and `--json` has `labels` as in the lists. The text tables of `issue list`, `pr list`, and `today` show no Labels.
+`issue view` and `pr view` print the item's Labels on a `Labels:` line under its URL (no line when it has none), and `--json` has `labels` as in the lists. `pr view` of an open pull request then prints `Checks:` (`—` when none) and `Conflict:` (`yes` or `no`) lines, and `--json` has `checks` and `conflict` as in the lists. The text tables of `issue list`, `pr list`, and `today` show no Labels, Checks, or Conflict.
 
 `issue create --parent <owner>/<repo>#<number>` creates the issue as a sub-issue of that parent issue. The parent may be in another repository and need not be an item of any project; it must be an issue, not a pull request. It is checked with the other flags before anything is created, and the attach is made as the profile that owns the parent's repository. The output adds `Sub-issue of <parent>`, and `--json` sets `parent`. When the issue is created but cannot be added to the project, given its Status, or attached to its parent, the command prints it, exits 1, and names its URL so you can finish by hand.
 
