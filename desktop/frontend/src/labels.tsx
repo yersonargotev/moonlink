@@ -20,11 +20,11 @@ export function rowName(row: { number: number; title: string; labels: Label[] | 
   return `#${row.number} ${row.title}` + (names.length ? `, labels: ${names.join(", ")}` : "");
 }
 
-/** A row's Labels as pills, after its title; cut before the title when the row is narrow. */
+/** A row's Labels as pills, after its title, with their names as the tooltip for the ones a narrow row clips. */
 export function Labels({ labels }: { labels: Label[] | null }) {
   if (!labels?.length) return null;
   return (
-    <span className="labels">
+    <span className="labels" title={labels.map((l) => l.name).join(", ")}>
       {labels.map((l) => (
         <span key={l.name} className="label" style={labelColors(l.color)}>
           {l.name}

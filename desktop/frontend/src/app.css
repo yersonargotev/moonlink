@@ -284,13 +284,20 @@ pre {
   flex: none;
 }
 
-/* Labels follow the title and are cut before it when the row is narrow,
-   as in the TUI; each pill keeps its GitHub color in both themes. */
+/* Labels follow the title. On a narrow row the title gives up its room
+   first, while the labels keep up to half of the cell and clip there, so
+   both stay in sight and no other column moves; each pill keeps its
+   GitHub color in both themes. */
+.issue .title-text {
+  flex: 0 1000 auto;
+}
+
 .issue .labels {
   display: flex;
-  flex: 0 1000 auto;
+  flex: 0 1 auto;
   gap: 4px;
   min-width: 0;
+  max-width: 50%;
   overflow: hidden;
 }
 
