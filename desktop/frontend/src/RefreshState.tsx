@@ -1,4 +1,4 @@
-import type { PinnedProject } from "./api";
+import type { Problem, Sidebar } from "./api";
 
 /**
  * The refresh state, as the TUI's status line shows it: Refreshing (with
@@ -22,12 +22,17 @@ export default function RefreshState({ refreshing, updatedAt }: { refreshing: bo
 
 /**
  * Why the last refresh failed, with what to do and a retry: the refresh's
- * own error, or the first pinned project that could not be read (with how
- * many more), as the TUI's "Refresh failed".
+ * own error, or the first pinned project, pinned repository, or profile's
+ * My work search that could not be read (with how many more), as the
+ * TUI's "Refresh failed".
  */
-export function RefreshProblem({ error, projects, onRetry }: { error?: string; projects: PinnedProject[]; onRetry(): void }) {
-  const failed = projects.filter((p) => p.problem);
-  const first = failed[0]?.problem;
+export function RefreshProblem({ error, sidebar, onRetry }: { error?: string; sidebar: Sidebar; onRetry(): void }) {
+  const failed: Problem[] = [
+    ...(sidebar.projects ?? []).flatMap((p) => (p.problem ? [p.problem] : [])),
+    ...(sidebar.repos ?? []).flatMap((r) => (r.problem ? [r.problem] : [])),
+    ...(sidebar.myWorkProblems ?? []),
+  ];
+  const first = failed[0];
   if (!error && !first) return null;
   return (
     <div role="alert" className="problem refresh-problem">

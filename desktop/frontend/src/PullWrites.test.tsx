@@ -2,8 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { PinnedProject, PullList, PullRow, Sidebar } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { PinnedProject, PullList, PullRow, Source } from "./api";
 
 // The PRs tab offers the TUI's writes on a pull request: its Status (not on
 // a related pull request, which has none), Assign me, and a comment.
@@ -12,13 +12,13 @@ const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
   profile: "work", repos: [{ repo: "acme/api", items: 1 }, { repo: "acme/web", items: 2 }],
 };
-const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: true, projects: [roadmap] };
 
 function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
@@ -28,9 +28,9 @@ function roadmapPulls() {
     pull("acme/web#50", "Rotate session keys", { review: "requested", status: "In Progress", statusGroup: "in_progress" }),
     pull("acme/web#53", "Trim cookie size", { review: "requested", inProject: false }),
   ];
-  const pulls = (project: string, repo: string, all: boolean): PullList => ({
-    project, repo, all, shown: rows.length, total: rows.length, rows: rows.map((r) => ({ ...r })),
-    statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" },
+  const pulls = (source: Source, repo: string, all: boolean): PullList => ({
+    source, repo, all, shown: rows.length, total: rows.length, rows: rows.map((r) => ({ ...r })),
+    cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } },
   });
   return { rows, pulls };
 }
@@ -82,7 +82,7 @@ describe("writing a pull request", () => {
 
     await user.click(within(pane).getByRole("button", { name: "Assign me" }));
 
-    expect(api.Assign).toHaveBeenCalledWith("acme/12", "acme/web#50");
+    expect(api.Assign).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#50");
     expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Assigned alice to acme/web#50");
   });
 
@@ -93,7 +93,7 @@ describe("writing a pull request", () => {
     await user.type(within(pane).getByRole("textbox", { name: "Comment" }), "Looks good");
     await user.click(within(pane).getByRole("button", { name: "Comment" }));
 
-    expect(api.Comment).toHaveBeenCalledWith("acme/12", "acme/web#50", "Looks good");
+    expect(api.Comment).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#50", "Looks good");
     expect(await screen.findByRole("status", { name: "Last write" })).toHaveTextContent("Commented on acme/web#50");
     expect(within(pane).getByRole("textbox", { name: "Comment" })).toHaveValue("");
     await waitFor(() => expect(api.Conversation.mock.calls.length).toBeGreaterThan(reads));
@@ -107,7 +107,7 @@ describe("writing a pull request", () => {
     await user.type(within(pane).getByRole("textbox", { name: "Comment" }), "Ship it");
     await user.click(within(pane).getByRole("button", { name: "Comment" }));
 
-    expect(api.Assign).toHaveBeenCalledWith("acme/12", "acme/web#53");
-    expect(api.Comment).toHaveBeenCalledWith("acme/12", "acme/web#53", "Ship it");
+    expect(api.Assign).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#53");
+    expect(api.Comment).toHaveBeenCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#53", "Ship it");
   });
 });

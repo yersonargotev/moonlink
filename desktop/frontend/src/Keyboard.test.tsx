@@ -2,8 +2,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { IssueList, IssueRow, PinnedProject, PullList, PullRow, Sidebar } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { IssueList, IssueRow, PinnedProject, PullList, PullRow, Source } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
@@ -13,14 +13,14 @@ const sideProject: PinnedProject = {
   ref: "alice-labs/3", owner: "alice-labs", number: 3, title: "Side project",
   url: "https://github.com/orgs/alice-labs/projects/3", profile: "personal", repos: [],
 };
-const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap, sideProject] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: true, projects: [roadmap, sideProject] };
 
 function issue(ref: string, title: string, fields: Partial<IssueRow> = {}): IssueRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/issues/${number}`, state: "open",
     status: "", statusGroup: "", assignees: [], labels: [], parent: "", subIssues: null, depth: 0, up: -1, children: false,
-    updatedAt: "", ...fields,
+    updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
@@ -28,13 +28,13 @@ function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRo
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
 // A parent over a sub-issue, then two more issues, as Issues serves them.
-function issues(project: string, repo: string, all: boolean): IssueList {
-  const rows = project === "acme/12"
+function issues(source: Source, repo: string, all: boolean): IssueList {
+  const rows = source.ref === "acme/12"
     ? [
         issue("acme/web#18", "Login revamp", { status: "In Progress", statusGroup: "in_progress", assignees: ["alice"],
           subIssues: { completed: 0, total: 1 }, children: true }),
@@ -44,15 +44,15 @@ function issues(project: string, repo: string, all: boolean): IssueList {
       ]
     : [issue("alice-labs/a#1", "Write the README")];
   const shown = all ? rows : rows.filter((r) => !r.assignees?.includes("carol")); // carol's are not mine
-  return { project, repo, all, shown: shown.length, total: rows.length, rows: shown, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" },
+  return { source, repo, all, shown: shown.length, total: rows.length, rows: shown, cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } },
     repositories: ["acme/web"] };
 }
 
-function pulls(project: string, repo: string, all: boolean): PullList {
-  const rows = project === "acme/12"
+function pulls(source: Source, repo: string, all: boolean): PullList {
+  const rows = source.ref === "acme/12"
     ? [pull("acme/web#50", "Rotate session keys", { review: "requested" }), pull("acme/api#19", "Cache search results")]
     : [];
-  return { project, repo, all, shown: rows.length, total: rows.length, rows, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } };
+  return { source, repo, all, shown: rows.length, total: rows.length, rows, cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } } };
 }
 
 const app = () => fakeApi([sidebar], issues, undefined, undefined, pulls);
@@ -87,7 +87,7 @@ describe("Keyboard", () => {
     const first = within(list).getByRole("treeitem", { name: /Login revamp/ });
     expect(first).toHaveAttribute("aria-selected", "true");
     expect(first).toHaveFocus();
-    expect(api.Conversation).toHaveBeenLastCalledWith("acme/12", "acme/web#18");
+    expect(api.Conversation).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#18");
 
     await user.keyboard("jj");
     expect(within(list).getByRole("treeitem", { name: /Rate limit search/ })).toHaveFocus();
@@ -206,7 +206,7 @@ describe("Keyboard", () => {
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Side project");
-    await waitFor(() => expect(api.Conversation).toHaveBeenLastCalledWith("alice-labs/3", "alice-labs/a#1"));
+    await waitFor(() => expect(api.Conversation).toHaveBeenLastCalledWith({ kind: "project", ref: "alice-labs/3" }, "alice-labs/a#1"));
 
     // A pull request: the PRs Tab.
     await user.keyboard("{Meta>}k{/Meta}");
@@ -214,7 +214,7 @@ describe("Keyboard", () => {
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("tab", { name: "PRs", selected: true })).toBeInTheDocument();
     expect(await screen.findByRole("option", { name: /Rotate session keys/, selected: true })).toBeInTheDocument();
-    expect(api.Conversation).toHaveBeenLastCalledWith("acme/12", "acme/web#50");
+    expect(api.Conversation).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#50");
 
     // An action on the open pull request, as on an issue.
     await user.keyboard("{Meta>}k{/Meta}");

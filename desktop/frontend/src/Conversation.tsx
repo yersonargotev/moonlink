@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Api, Conversation as ConversationData, Message, ReviewThread as ReviewThreadData } from "./api";
+import type { Api, Conversation as ConversationData, Message, ReviewThread as ReviewThreadData, Source } from "./api";
 import { age } from "./IssueList";
 import { sanitize } from "./sanitize";
 
@@ -10,8 +10,8 @@ type Load =
 
 interface Props {
   api: Api;
-  /** The pinned project the item was selected in. */
-  project: string;
+  /** The Source the item was selected in, whose acting profile reads it. */
+  source: Source;
   /** The item's "<owner>/<repo>#<number>". */
   item: string;
 }
@@ -25,19 +25,19 @@ interface Props {
  * comments; resolved and outdated ones start folded. Links open in the default
  * browser through the window's click handler (links.ts).
  */
-export default function Conversation({ api, project, item }: Props) {
+export default function Conversation({ api, source, item }: Props) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   useEffect(() => {
     let stale = false;
     setLoad({ state: "loading" });
-    api.Conversation(project, item).then(
+    api.Conversation(source, item).then(
       (conversation) => !stale && setLoad({ state: "loaded", conversation, at: new Date() }),
       (err: unknown) => !stale && setLoad({ state: "failed", error: err instanceof Error ? err.message : String(err) }),
     );
     return () => {
       stale = true;
     };
-  }, [api, project, item]);
+  }, [api, source.kind, source.ref, item]); // source by value: a new object each render names the same Source
 
   if (load.state === "loading") {
     return <p className="muted" aria-live="polite">Loading the conversation of {item}…</p>;

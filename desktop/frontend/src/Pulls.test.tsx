@@ -2,27 +2,27 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { Conversation, Message, PinnedProject, PullList, PullRow, ReviewThread, Sidebar } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { Conversation, Message, PinnedProject, PullList, PullRow, ReviewThread, Source } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
   profile: "work", repos: [{ repo: "acme/api", items: 4 }, { repo: "acme/web", items: 5 }],
 };
-const sidebar: Sidebar = { onboarding: null, all: false, projects: [roadmap] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: false, projects: [roadmap] };
 
 function pull(ref: string, title: string, fields: Partial<PullRow> = {}): PullRow {
   const [repo, number] = ref.split("#");
   return {
     ref, repo, number: Number(number), title, url: `https://github.com/${repo}/pull/${number}`, state: "open", review: "",
-    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", ...fields,
+    checks: "", status: "", statusGroup: "", inProject: true, assignees: [], labels: [], updatedAt: "", project: "acme/12", profile: "", ...fields,
   };
 }
 
 // ReviewRequestsBoard's mine scope as internal/desktop's PullRequests serves it.
-function mine(project: string, repo: string, all: boolean): PullList {
+function mine(source: Source, repo: string, all: boolean): PullList {
   return {
-    project, repo, all, shown: 3, total: 10, statuses: ["Todo", "In Progress", "Done"], statusGroups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" },
+    source, repo, all, shown: 3, total: 10, cut: "", statusFields: { "acme/12": { options: ["Todo", "In Progress", "Done"], groups: { Todo: "up_next", "In Progress": "in_progress", Done: "done" } } },
     rows: [
       pull("acme/web#21", "Fix login redirect"),
       pull("acme/web#50", "Rotate session keys", { review: "requested", status: "In Progress", statusGroup: "in_progress" }),
@@ -88,13 +88,13 @@ describe("PRs tab", () => {
     expect(rows[1]).toHaveTextContent("In Progress");
     expect(rows[1]).toHaveTextContent("open");
     expect(screen.getByText("mine 3/10")).toBeInTheDocument();
-    expect(api.PullRequests).toHaveBeenLastCalledWith("acme/12", "", false);
-    expect(api.SaveUIState).toHaveBeenLastCalledWith({ project: "", tab: "prs", panes: {} });
+    expect(api.PullRequests).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "", false);
+    expect(api.SaveUIState).toHaveBeenLastCalledWith({ source: { kind: "", ref: "" }, tab: "prs", panes: {} });
   });
 
   it("shows each Label as a pill after the title, related pull requests included", async () => {
-    const labelled = (project: string, repo: string, all: boolean) => {
-      const list = mine(project, repo, all);
+    const labelled = (source: Source, repo: string, all: boolean) => {
+      const list = mine(source, repo, all);
       list.rows![2] = { ...list.rows![2], labels: [{ name: "security", color: "ee0701" }] };
       return list;
     };
@@ -105,8 +105,8 @@ describe("PRs tab", () => {
   });
 
   it("shows each pull request's checks cell in its color, empty when it has none", async () => {
-    const checked = (project: string, repo: string, all: boolean) => {
-      const list = mine(project, repo, all);
+    const checked = (source: Source, repo: string, all: boolean) => {
+      const list = mine(source, repo, all);
       list.rows![0] = { ...list.rows![0], checks: "failing" };
       list.rows![1] = { ...list.rows![1], checks: "conflict" };
       return list;
@@ -126,15 +126,15 @@ describe("PRs tab", () => {
     await screen.findByRole("listbox", { name: "Pull requests" });
 
     await user.click(screen.getByRole("radio", { name: "All" }));
-    expect(api.PullRequests).toHaveBeenLastCalledWith("acme/12", "", true);
+    expect(api.PullRequests).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "", true);
     await user.click(screen.getByRole("treeitem", { name: "web 5" }));
-    expect(api.PullRequests).toHaveBeenLastCalledWith("acme/12", "acme/web", true);
+    expect(api.PullRequests).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "acme/web", true);
     expect(screen.getByRole("tab", { name: "PRs", selected: true })).toBeInTheDocument();
   });
 
   it("opens on the PRs tab when it was the last one", async () => {
     const api = fakeApi([sidebar], undefined, undefined, undefined, mine);
-    api.UIState.mockResolvedValue({ project: "acme/12", tab: "prs", panes: {} });
+    api.UIState.mockResolvedValue({ source: { kind: "project", ref: "acme/12" }, tab: "prs", panes: {} });
     render(<App api={api} />);
 
     expect(await screen.findByRole("tab", { name: "PRs", selected: true })).toBeInTheDocument();
@@ -142,8 +142,8 @@ describe("PRs tab", () => {
   });
 
   it("offers the whole project when none of its pull requests are mine", async () => {
-    const api = fakeApi([sidebar], undefined, undefined, undefined, (project, repo, all) => ({
-      project, repo, all, shown: 0, total: all ? 0 : 4, rows: [], statuses: [], statusGroups: {},
+    const api = fakeApi([sidebar], undefined, undefined, undefined, (source, repo, all) => ({
+      source, repo, all, shown: 0, total: all ? 0 : 4, rows: [], cut: "", statusFields: {},
     }));
     const user = await openPRs(api);
 
@@ -160,7 +160,7 @@ describe("PRs tab", () => {
 
     await user.click(await screen.findByRole("option", { name: "#21 Fix login redirect" }));
 
-    expect(api.Conversation).toHaveBeenLastCalledWith("acme/12", "acme/web#21");
+    expect(api.Conversation).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "acme/web#21");
     expect(screen.getByRole("option", { name: "#21 Fix login redirect" })).toHaveAttribute("aria-selected", "true");
     const feed = await within(pane).findByRole("feed", { name: "Conversation" });
     const entries = within(feed).getAllByRole("article").filter((a) => a.parentElement === feed);

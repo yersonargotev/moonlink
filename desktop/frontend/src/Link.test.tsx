@@ -2,14 +2,14 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App";
-import { fakeApi } from "./fakeApi";
-import type { PinnedProject, Sidebar } from "./api";
+import { fakeApi, type ScriptedSidebar } from "./fakeApi";
+import type { PinnedProject } from "./api";
 
 const roadmap: PinnedProject = {
   ref: "acme/12", owner: "acme", number: 12, title: "Roadmap", url: "https://github.com/orgs/acme/projects/12",
   profile: "work", repos: [],
 };
-const sidebar: Sidebar = { onboarding: null, all: true, projects: [roadmap] };
+const sidebar: ScriptedSidebar = { onboarding: null, all: true, projects: [roadmap] };
 
 async function openPicker() {
   const user = userEvent.setup();

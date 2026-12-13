@@ -10,7 +10,7 @@ const roadmap: PinnedProject = {
   url: "https://github.com/orgs/acme/projects/12", profile: "work", repos: [], problem: null,
 };
 const sidebar = (over: Partial<Sidebar> = {}): Sidebar => ({
-  onboarding: null, all: false, projects: [roadmap], updatedAt: "2026-01-05T09:00:00Z", refreshMinutes: 5, ...over,
+  onboarding: null, all: false, projects: [roadmap], repos: [], myWorkProblems: [], updatedAt: "2026-01-05T09:00:00Z", refreshMinutes: 5, ...over,
 });
 
 /** A promise the test resolves when it chooses. */
@@ -136,7 +136,7 @@ describe("refresh", () => {
     await user.keyboard("{Meta>}r{/Meta}");
 
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
-    expect(api.Issues).toHaveBeenLastCalledWith("acme/12", "", true);
+    expect(api.Issues).toHaveBeenLastCalledWith({ kind: "project", ref: "acme/12" }, "", true);
   });
 });
 

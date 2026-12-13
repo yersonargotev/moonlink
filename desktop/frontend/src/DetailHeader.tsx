@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Api, ItemDetail } from "./api";
+import type { Api, ItemDetail, Source } from "./api";
 import { checksClass } from "./checks";
 import { LabelPill } from "./labels";
 
@@ -7,8 +7,8 @@ type Load = { state: "loading" } | { state: "failed"; error: string } | { state:
 
 interface Props {
   api: Api;
-  /** The pinned project the item was selected in. */
-  project: string;
+  /** The Source the item was selected in. */
+  source: Source;
   /** The item's "<owner>/<repo>#<number>". */
   item: string;
   /** Changes when a refresh or a write lands, so the header reads the item again. */
@@ -26,18 +26,18 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  * is a group named by its field for screen readers. It reads the item again after
  * every refresh and write, keeping what it shows meanwhile.
  */
-export default function DetailHeader({ api, project, item, version }: Props) {
+export default function DetailHeader({ api, source, item, version }: Props) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   useEffect(() => {
     let stale = false;
-    api.Detail(project, item).then(
+    api.Detail(source, item).then(
       (detail) => !stale && setLoad({ state: "loaded", detail }),
       (err: unknown) => !stale && setLoad((l) => (l.state === "loaded" ? l : { state: "failed", error: message(err) })),
     );
     return () => {
       stale = true;
     };
-  }, [api, project, item, version]);
+  }, [api, source.kind, source.ref, item, version]); // source by value: a new object each render names the same Source
 
   if (load.state !== "loaded") {
     return (
@@ -75,6 +75,7 @@ export default function DetailHeader({ api, project, item, version }: Props) {
           <Field name="Comments" hidden>{d.comments === 1 ? "1 comment" : `${d.comments} comments`}</Field>
         </div>
         <Field name="Project">{`${d.project} ${d.projectTitle}`.trim()}</Field>
+        {d.profile && <Field name="Profile">{d.profile}</Field>}
         <Field name="Repo">{d.repo}</Field>
         {d.parent && <Field name="Parent">{`${d.parent} ${d.parentTitle}`.trim()}</Field>}
         {d.subIssues && <Field name="Sub-issues">{`${d.subIssues.completed}/${d.subIssues.total}`}</Field>}
