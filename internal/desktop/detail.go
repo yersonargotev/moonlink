@@ -89,11 +89,11 @@ func (s *Service) Detail(ctx context.Context, project, ref string) (ItemDetail, 
 	if p := it.SubIssues; p.Total > 0 {
 		d.SubIssues = &SubIssueProgress{Completed: p.Completed, Total: p.Total}
 	}
+	if it.OpenPullRequest() {
+		d.Checks = &PullChecks{Checks: string(it.Checks), Conflict: it.Conflict}
+	}
 	if it.Kind == app.KindPullRequest {
 		d.Author = it.Author
-		if it.State == app.StateOpen {
-			d.Checks = &PullChecks{Checks: string(it.Checks), Conflict: it.Conflict}
-		}
 	} else {
 		for _, p := range it.PullRequests {
 			d.PullRequests = append(d.PullRequests, p.Key())

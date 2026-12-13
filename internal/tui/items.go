@@ -290,11 +290,11 @@ func styleState(cell, value string) string { return paint(theme.State(value), ce
 func styleReview(cell, value string) string { return paint(theme.Review(value), cell) }
 
 // styleChecks styles a checks cell in its theme.Checks color.
-func styleChecks(cell, value string) string { return paint(theme.Checks(value), cell) }
+func styleChecks(cell, value string) string { return paint(theme.Checks(app.ChecksCell(value)), cell) }
 
 // itemRows lays rows out in columns: number, title, repo, profile (when
 // profile is not nil: the profile each row is read as), then (pull
-// requests only) state, review, and checks (app.Item.ChecksLabel), then
+// requests only) state, review, and checks (app.Item.ChecksCell), then
 // status, then updated (each row's age at now, right-aligned and muted).
 // The title takes the space the other columns leave; fitColumns hides
 // Updated, then Profile, then Repo, then Checks, then Review, then State to
@@ -328,7 +328,7 @@ func itemRows(rows []app.Item, decos []titleDeco, sel, width int, now time.Time,
 	if len(rows) > 0 && rows[0].Kind == app.KindPullRequest {
 		cols = append(cols, itemColumn{column: column{drop: 6}, cap: 6, value: app.Item.StateLabel, style: styleState},
 			itemColumn{column: column{drop: 5}, cap: len(app.ReviewRequested), value: review, style: styleReview},
-			itemColumn{column: column{drop: 4}, cap: len(app.ChecksConflict), value: app.Item.ChecksLabel, style: styleChecks})
+			itemColumn{column: column{drop: 4}, cap: len(app.ChecksCellConflict), value: func(it app.Item) string { return string(it.ChecksCell()) }, style: styleChecks})
 	}
 	var styleStatus func(cell, value string) string
 	if group != nil {
@@ -472,8 +472,8 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 	if r := b.ReviewLabel(it); r != "" {
 		summary = append(summary, theme.Review(r).Render(r))
 	}
-	if c := it.ChecksLabel(); c != "" {
-		summary = append(summary, theme.Checks(c).Render(c))
+	if c := it.ChecksCell(); c != "" {
+		summary = append(summary, theme.Checks(c).Render(string(c)))
 	}
 	var lines []string
 	for _, l := range wrap(it.Title, width) {
@@ -512,14 +512,14 @@ func (m Model) viewDetail(b board.Board, it app.Item, width int) []string {
 		labels[i] = labelDot(l.Color).Render("●") + " " + l.Name
 	}
 	lines = append(lines, field("Labels", labels)...)
-	if it.Kind == app.KindPullRequest && it.State == app.StateOpen {
-		checks := theme.Checks(string(it.Checks)).Render(string(it.Checks))
-		if it.Checks == "" {
-			checks = ""
+	if it.OpenPullRequest() {
+		checks := ""
+		if it.Checks != "" {
+			checks = theme.Checks(app.ChecksCell(it.Checks)).Render(string(it.Checks))
 		}
 		conflict := "no"
 		if it.Conflict {
-			conflict = theme.Checks(app.ChecksConflict).Render("yes")
+			conflict = theme.Checks(app.ChecksCellConflict).Render("yes")
 		}
 		lines = append(lines, field("Checks", []string{checks})...)
 		lines = append(lines, field("Conflict", []string{conflict})...)

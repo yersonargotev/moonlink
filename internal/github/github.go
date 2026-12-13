@@ -553,8 +553,8 @@ type gqlLabels struct {
 }
 
 // labels is the Labels, in GitHub's order; nil when none.
-func (l gqlLabels) labels() []app.Label {
-	var out []app.Label
+func (l gqlLabels) labels() app.Labels {
+	var out app.Labels
 	for _, n := range l.Nodes {
 		out = append(out, app.Label{Name: n.Name, Color: n.Color})
 	}

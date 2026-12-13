@@ -434,7 +434,7 @@ func listedByReference(profile string, it app.Item) listedItem {
 		State: string(it.State), Status: it.Status, Profile: profile, InProject: it.InProject(), Author: it.Author,
 		Assignees: nonNil(it.Assignees), Branches: nonNil(it.Branches), PullRequests: prs,
 		Draft: it.Draft, ReviewDecision: it.ReviewDecision, URL: it.URL,
-		ReviewRequests: nonNil(it.ReviewRequests), Labels: nonNil(it.LabelNames()),
+		ReviewRequests: nonNil(it.ReviewRequests), Labels: nonNil(it.Labels.Names()),
 		Checks: string(it.Checks), Conflict: it.Conflict,
 	}
 	if it.Parent != nil {

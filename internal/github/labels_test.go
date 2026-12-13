@@ -110,10 +110,10 @@ func TestRepoItemsReadsLabels(t *testing.T) {
 func TestConversationReadsLabels(t *testing.T) {
 	for _, tc := range []struct {
 		name, typename, labels string
-		want                   []app.Label
+		want                   app.Labels
 	}{
-		{"Issue", "Issue", bugLabel + "," + docsLabel, []app.Label{bug, docs}},
-		{"PullRequest", "PullRequest", docsLabel, []app.Label{docs}},
+		{"Issue", "Issue", bugLabel + "," + docsLabel, app.Labels{bug, docs}},
+		{"PullRequest", "PullRequest", docsLabel, app.Labels{docs}},
 		{"None", "Issue", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,10 +137,10 @@ func TestConversationReadsLabels(t *testing.T) {
 func TestItemReadsLabels(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
-		want       []app.Label
+		want       app.Labels
 	}{
-		{"Issue", labelledIssue("I_1", "1", bugLabel+","+docsLabel, ""), []app.Label{bug, docs}},
-		{"PullRequest", labelledPull("PR_1", "1", docsLabel), []app.Label{docs}},
+		{"Issue", labelledIssue("I_1", "1", bugLabel+","+docsLabel, ""), app.Labels{bug, docs}},
+		{"PullRequest", labelledPull("PR_1", "1", docsLabel), app.Labels{docs}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := &pages{bodies: []string{`{"data":{"repository":{"issueOrPullRequest":` + tc.body + `}}}`}}

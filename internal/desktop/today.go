@@ -86,7 +86,7 @@ func (s *Service) Today(ctx context.Context, project, repo string, all bool) (To
 		for _, r := range g.Rows {
 			it := r.Item
 			row := TodayRow{Ref: it.Key(), Kind: string(it.Kind), Repo: it.Repo, Number: it.Number, Title: it.Title,
-				URL: it.URL, State: string(it.State), Project: r.Board.Ref(), Marker: r.Marker, Checks: it.ChecksLabel(),
+				URL: it.URL, State: string(it.State), Project: r.Board.Ref(), Marker: r.Marker, Checks: string(it.ChecksCell()),
 				Status: it.Status, Assignees: append([]string{}, it.Assignees...)}
 			if it.Parent != nil {
 				row.Parent = it.Parent.Key()

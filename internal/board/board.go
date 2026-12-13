@@ -244,6 +244,6 @@ func matches(it app.Item, text string) bool {
 	if text == "" {
 		return true
 	}
-	fields := slices.Concat([]string{it.Key(), it.Title, it.Status}, it.Assignees, it.LabelNames())
+	fields := slices.Concat([]string{it.Key(), it.Title, it.Status}, it.Assignees, it.Labels.Names())
 	return slices.ContainsFunc(fields, func(f string) bool { return strings.Contains(strings.ToLower(f), text) })
 }

@@ -190,7 +190,12 @@ func printConversation(w io.Writer, key string, c app.Conversation, f conversati
 // hunks.
 var plainFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
-		return key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n" + labelsLine(c) + checksLines(c)
+		var b strings.Builder
+		b.WriteString(key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n")
+		for _, l := range factLines(c) {
+			b.WriteString(l + "\n")
+		}
+		return b.String()
 	},
 	header:             func(e app.Entry) string { return strings.Join(headerParts(e), " · ") },
 	body:               func(m app.Message, _ int) (string, error) { return plainBody(m.Body), nil },
@@ -200,32 +205,28 @@ var plainFormat = conversationFormat{
 	diff:               plainBody,
 }
 
-// labelsLine is the header line naming c's Labels, "" when it has none.
-func labelsLine(c app.Conversation) string {
-	if len(c.Labels) == 0 {
-		return ""
+// factLines are the header lines under the URL: c's Labels when it has
+// any, then an open pull request's Checks ("—" when it has none) and
+// Conflict ("yes" or "no").
+func factLines(c app.Conversation) []string {
+	var lines []string
+	if names := c.Labels.Names(); len(names) > 0 {
+		for i, n := range names {
+			names[i] = display.Clean(n)
+		}
+		lines = append(lines, "Labels: "+strings.Join(names, ", "))
 	}
-	names := make([]string, len(c.Labels))
-	for i, l := range c.Labels {
-		names[i] = display.Clean(l.Name)
+	if c.OpenPullRequest() {
+		checks, conflict := string(c.Checks), "no"
+		if checks == "" {
+			checks = "—"
+		}
+		if c.Conflict {
+			conflict = "yes"
+		}
+		lines = append(lines, "Checks: "+checks, "Conflict: "+conflict)
 	}
-	return "Labels: " + strings.Join(names, ", ") + "\n"
-}
-
-// checksLines are the header lines of an open pull request's Checks ("—"
-// when it has none) and Conflict ("yes" or "no"); "" for anything else.
-func checksLines(c app.Conversation) string {
-	if c.Kind != app.KindPullRequest || c.State != app.StateOpen {
-		return ""
-	}
-	checks, conflict := string(c.Checks), "no"
-	if checks == "" {
-		checks = "—"
-	}
-	if c.Conflict {
-		conflict = "yes"
-	}
-	return "Checks: " + checks + "\nConflict: " + conflict + "\n"
+	return lines
 }
 
 // reactionIndent lines a rendered message's reactions up with its
@@ -237,11 +238,8 @@ const reactionIndent = "  "
 var renderedFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
 		header := lipgloss.NewStyle().Bold(true).Render(key+" "+display.Clean(c.Title)) + "\n" + theme.Muted.Render(c.URL) + "\n"
-		if l := labelsLine(c); l != "" {
-			header += theme.Muted.Render(strings.TrimSuffix(l, "\n")) + "\n"
-		}
-		if l := checksLines(c); l != "" {
-			header += theme.Muted.Render(strings.TrimSuffix(l, "\n")) + "\n"
+		for _, l := range factLines(c) {
+			header += theme.Muted.Render(l) + "\n"
 		}
 		return header
 	},
@@ -356,11 +354,7 @@ func toViewedMessage(kind string, m app.Message) viewedMessage {
 }
 
 func toViewed(key string, c app.Conversation) viewedConversation {
-	labels := []string{}
-	for _, l := range c.Labels {
-		labels = append(labels, l.Name)
-	}
-	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL, Labels: labels,
+	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL, Labels: nonNil(c.Labels.Names()),
 		Checks: string(c.Checks), Conflict: c.Conflict,
 		Description: toViewedMessage("", c.Description), Entries: []viewedMessage{}}
 	for _, e := range c.Entries {
