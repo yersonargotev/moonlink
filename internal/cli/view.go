@@ -190,7 +190,7 @@ func printConversation(w io.Writer, key string, c app.Conversation, f conversati
 // hunks.
 var plainFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
-		return key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n" + labelsLine(c)
+		return key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n" + labelsLine(c) + checksLines(c)
 	},
 	header:             func(e app.Entry) string { return strings.Join(headerParts(e), " · ") },
 	body:               func(m app.Message, _ int) (string, error) { return plainBody(m.Body), nil },
@@ -212,6 +212,22 @@ func labelsLine(c app.Conversation) string {
 	return "Labels: " + strings.Join(names, ", ") + "\n"
 }
 
+// checksLines are the header lines of an open pull request's Checks ("—"
+// when it has none) and Conflict ("yes" or "no"); "" for anything else.
+func checksLines(c app.Conversation) string {
+	if c.Kind != app.KindPullRequest || c.State != app.StateOpen {
+		return ""
+	}
+	checks, conflict := string(c.Checks), "no"
+	if checks == "" {
+		checks = "—"
+	}
+	if c.Conflict {
+		conflict = "yes"
+	}
+	return "Checks: " + checks + "\nConflict: " + conflict + "\n"
+}
+
 // reactionIndent lines a rendered message's reactions up with its
 // rendered body (glamour's margin).
 const reactionIndent = "  "
@@ -222,6 +238,9 @@ var renderedFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
 		header := lipgloss.NewStyle().Bold(true).Render(key+" "+display.Clean(c.Title)) + "\n" + theme.Muted.Render(c.URL) + "\n"
 		if l := labelsLine(c); l != "" {
+			header += theme.Muted.Render(strings.TrimSuffix(l, "\n")) + "\n"
+		}
+		if l := checksLines(c); l != "" {
 			header += theme.Muted.Render(strings.TrimSuffix(l, "\n")) + "\n"
 		}
 		return header
@@ -269,7 +288,9 @@ type viewedConversation struct {
 	Kind        string          `json:"kind"`
 	Title       string          `json:"title"`
 	URL         string          `json:"url"`
-	Labels      []string        `json:"labels"` // Label names, in GitHub's order
+	Labels      []string        `json:"labels"`   // Label names, in GitHub's order
+	Checks      string          `json:"checks"`   // open pull requests: passing, failing, pending, or "" (none)
+	Conflict    bool            `json:"conflict"` // open pull requests: GitHub reports a Conflict
 	Description viewedMessage   `json:"description"`
 	Entries     []viewedMessage `json:"entries"`
 }
@@ -340,6 +361,7 @@ func toViewed(key string, c app.Conversation) viewedConversation {
 		labels = append(labels, l.Name)
 	}
 	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL, Labels: labels,
+		Checks: string(c.Checks), Conflict: c.Conflict,
 		Description: toViewedMessage("", c.Description), Entries: []viewedMessage{}}
 	for _, e := range c.Entries {
 		if e.Review == nil {

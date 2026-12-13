@@ -46,6 +46,8 @@ The user's own items are the issues assigned to them, the pull requests they wro
 
 Each item of `issue list` and `pr list`, and the output of `issue view` and `pr view`, has `labels`: the names of its Labels, in GitHub's order (`[]` when it has none). Filter on them to find, say, the `bug` issues. `today --json` has no `labels`. The text of `issue view` and `pr view` names the Labels on a `Labels:` line under the URL.
 
+Each item of `issue list`, `pr list`, and `today --json`, and the output of `pr view` and `issue view`, has `checks` and `conflict`, which say whether an open pull request needs fixing before it can merge. `checks` is the outcome of the checks on the pull request's latest commit: `passing`, `failing` (a check failed or errored), `pending` (a check is running or expected), or `""` when it has none. `conflict` is `true` when GitHub reports a Conflict with the base branch. Both are read for open pull requests only, drafts included: merged and closed pull requests, and issues, have `""` and `false`. Right after a push GitHub may not have computed mergeability yet (`UNKNOWN`), which reads as `false` until the next read. The text of `pr view` shows them on `Checks:` and `Conflict:` lines for an open pull request; the text tables of `issue list`, `pr list`, and `today` do not.
+
 `issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project, an owner, or a profile's My work search fails: each failure is a `Warning:` line on standard error and the exit status is 1. A profile whose token lacks a scope is one line, `Warning: profile <name>: token lacks the <scope> scope; run "moonlink doctor" for the fix`, and `moonlink doctor` prints the `gh` command that adds it.
 
 ## Writes

@@ -86,7 +86,7 @@ func TestPRListIncludesRelatedPullRequests(t *testing.T) {
 // when there is none, so scripts can rely on it.
 func TestItemListJSONHasAStableSchema(t *testing.T) {
 	want := []string{"key", "kind", "repo", "number", "title", "state", "status", "project", "inProject", "author",
-		"assignees", "branches", "pullRequests", "draft", "reviewDecision", "labels", "url", "parent", "subIssues"}
+		"assignees", "branches", "pullRequests", "draft", "reviewDecision", "labels", "checks", "conflict", "url", "parent", "subIssues"}
 	for _, cmd := range []string{"issue", "pr"} {
 		t.Run(cmd, func(t *testing.T) {
 			sys, gh := healthyMachine(t)

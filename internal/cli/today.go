@@ -145,7 +145,11 @@ type todayItem struct {
 	State   string `json:"state"`
 	Status  string `json:"status"`
 	Marker  string `json:"marker"` // "merged", "done", "requested", or the Status name
-	URL     string `json:"url"`
+	// Checks and Conflict are an open pull request's: passing, failing,
+	// pending, or "" (none), and whether GitHub reports a Conflict.
+	Checks   string `json:"checks"`
+	Conflict bool   `json:"conflict"`
+	URL      string `json:"url"`
 }
 
 func writeTodayJSON(w io.Writer, s today.Summary) error {
@@ -159,6 +163,7 @@ func writeTodayJSON(w io.Writer, s today.Summary) error {
 			items = append(items, todayItem{
 				Key: r.Item.Key(), Kind: string(r.Item.Kind), Title: r.Item.Title, Project: r.Board.Ref(), Profile: r.Board.Profile.Name,
 				State: r.Item.StateLabel(), Status: r.Item.Status, Marker: r.Marker, URL: r.Item.URL,
+				Checks: string(r.Item.Checks), Conflict: r.Item.Conflict,
 			})
 		}
 		out.Groups = append(out.Groups, todayGroup{ID: string(g.ID), Title: g.Title, Count: len(items), Items: items})
