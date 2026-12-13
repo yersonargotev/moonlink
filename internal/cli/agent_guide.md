@@ -44,6 +44,8 @@ Use `today` for the daily view: the pinned projects and My work, with what was f
 
 The user's own items are the issues assigned to them, the pull requests they wrote, and the open pull requests with a review request for them: someone asked that user, by name, for a review they have not submitted yet. A request made to a team does not count. Each listed item has `reviewRequests`, the logins whose review is requested (`[]` for issues). In `today --json`, an open pull request with a review request for the user has the `marker` `requested`.
 
+Each item of `issue list` and `pr list`, and the output of `issue view` and `pr view`, has `labels`: the names of its Labels, in GitHub's order (`[]` when it has none). Filter on them to find, say, the `bug` issues. `today --json` has no `labels`. The text of `issue view` and `pr view` names the Labels on a `Labels:` line under the URL.
+
 `issue list` and `pr list` without `--project`, like `today` and `project list`, still print what loaded when a project, an owner, or a profile's My work search fails: each failure is a `Warning:` line on standard error and the exit status is 1. A profile whose token lacks a scope is one line, `Warning: profile <name>: token lacks the <scope> scope; run "moonlink doctor" for the fix`, and `moonlink doctor` prints the `gh` command that adds it.
 
 ## Writes

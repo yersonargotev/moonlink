@@ -51,6 +51,17 @@ func TestUnknownCommandExitsNonZero(t *testing.T) {
 	}
 }
 
+// The guide describes the labels field of the lists and view.
+func TestAgentGuideDescribesLabels(t *testing.T) {
+	_, out, _ := run(t, "skill", "show")
+	reads, _, _ := strings.Cut(out[strings.Index(out, "## Reads"):], "\n## Writes")
+	for _, want := range []string{"`labels`", "in GitHub's order", "`[]` when it has none"} {
+		if !strings.Contains(reads, want) {
+			t.Errorf("Reads does not say %q", want)
+		}
+	}
+}
+
 func TestSkillShowPrintsTheAgentGuide(t *testing.T) {
 	code, out, errOut := run(t, "skill", "show")
 	if code != 0 {

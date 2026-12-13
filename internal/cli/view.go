@@ -190,7 +190,7 @@ func printConversation(w io.Writer, key string, c app.Conversation, f conversati
 // hunks.
 var plainFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
-		return key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n"
+		return key + " " + display.Clean(c.Title) + "\n" + c.URL + "\n" + labelsLine(c)
 	},
 	header:             func(e app.Entry) string { return strings.Join(headerParts(e), " · ") },
 	body:               func(m app.Message, _ int) (string, error) { return plainBody(m.Body), nil },
@@ -198,6 +198,18 @@ var plainFormat = conversationFormat{
 	reactions:          func(r string) string { return r },
 	reviewThreadHeader: reviewThreadHeader,
 	diff:               plainBody,
+}
+
+// labelsLine is the header line naming c's Labels, "" when it has none.
+func labelsLine(c app.Conversation) string {
+	if len(c.Labels) == 0 {
+		return ""
+	}
+	names := make([]string, len(c.Labels))
+	for i, l := range c.Labels {
+		names[i] = display.Clean(l.Name)
+	}
+	return "Labels: " + strings.Join(names, ", ") + "\n"
 }
 
 // reactionIndent lines a rendered message's reactions up with its
@@ -208,7 +220,11 @@ const reactionIndent = "  "
 // rendered as Markdown, reactions muted, and diff hunks colored.
 var renderedFormat = conversationFormat{
 	title: func(key string, c app.Conversation) string {
-		return lipgloss.NewStyle().Bold(true).Render(key+" "+display.Clean(c.Title)) + "\n" + theme.Muted.Render(c.URL) + "\n"
+		header := lipgloss.NewStyle().Bold(true).Render(key+" "+display.Clean(c.Title)) + "\n" + theme.Muted.Render(c.URL) + "\n"
+		if l := labelsLine(c); l != "" {
+			header += theme.Muted.Render(strings.TrimSuffix(l, "\n")) + "\n"
+		}
+		return header
 	},
 	header: renderedHeader,
 	body: func(m app.Message, width int) (string, error) {
@@ -253,6 +269,7 @@ type viewedConversation struct {
 	Kind        string          `json:"kind"`
 	Title       string          `json:"title"`
 	URL         string          `json:"url"`
+	Labels      []string        `json:"labels"` // Label names, in GitHub's order
 	Description viewedMessage   `json:"description"`
 	Entries     []viewedMessage `json:"entries"`
 }
@@ -318,7 +335,11 @@ func toViewedMessage(kind string, m app.Message) viewedMessage {
 }
 
 func toViewed(key string, c app.Conversation) viewedConversation {
-	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL,
+	labels := []string{}
+	for _, l := range c.Labels {
+		labels = append(labels, l.Name)
+	}
+	v := viewedConversation{Key: key, Kind: string(c.Kind), Title: c.Title, URL: c.URL, Labels: labels,
 		Description: toViewedMessage("", c.Description), Entries: []viewedMessage{}}
 	for _, e := range c.Entries {
 		if e.Review == nil {

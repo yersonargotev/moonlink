@@ -125,6 +125,7 @@ type Conversation struct {
 	Kind        ItemKind
 	Title       string
 	URL         string
+	Labels      []Label // in GitHub's order; nil when none
 	Description Message // the item's own body, author, and times
 	Entries     []Entry
 }

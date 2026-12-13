@@ -106,6 +106,34 @@ func TestRepoItemsReadsLabels(t *testing.T) {
 	}
 }
 
+// Conversation reads the item's Labels too, for view's header.
+func TestConversationReadsLabels(t *testing.T) {
+	for _, tc := range []struct {
+		name, typename, labels string
+		want                   []app.Label
+	}{
+		{"Issue", "Issue", bugLabel + "," + docsLabel, []app.Label{bug, docs}},
+		{"PullRequest", "PullRequest", docsLabel, []app.Label{docs}},
+		{"None", "Issue", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := &pages{bodies: []string{`{"data":{"repository":{"issueOrPullRequest":{"__typename":"` + tc.typename + `","id":"X_1",
+				"title":"T","url":"u","author":{"login":"bob"},"authorAssociation":"MEMBER","body":"","createdAt":"2026-01-01T10:00:00Z",
+				"labels":{"nodes":[` + tc.labels + `]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}`}}
+			c := github.New(github.WithTransport(rt))
+
+			got, err := c.Conversation(context.Background(), app.Auth{Host: "github.com", Token: "t"}, "acme/web", 1)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Labels, tc.want) {
+				t.Errorf("Labels = %v, want %v", got.Labels, tc.want)
+			}
+		})
+	}
+}
+
 func TestItemReadsLabels(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string

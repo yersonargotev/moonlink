@@ -219,7 +219,7 @@ func PullRequestConversation() app.Conversation {
 			Comments: []app.Message{comment("5", "dave", "NONE", Epoch.Add(-time.Hour), "`next` is user input; validate it.")}},
 	}
 	return app.Conversation{
-		Kind: app.KindPullRequest, Title: "Fix login redirect", URL: url,
+		Kind: app.KindPullRequest, Title: "Fix login redirect", URL: url, Labels: []app.Label{{Name: "bug", Color: "d73a4a"}},
 		Description: app.Message{ID: "PR_1", Author: "alice", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -4),
 			Body: "Sets the session cookie on `/` so the redirect after sign-in keeps it.\n\nFixes acme/web#18.", URL: url},
 		Entries: []app.Entry{
@@ -247,6 +247,7 @@ func PullRequestConversation() app.Conversation {
 func IssueConversation() app.Conversation {
 	return app.Conversation{
 		Kind: app.KindIssue, Title: "Fix login", URL: "https://github.com/acme/web/issues/18",
+		Labels: []app.Label{{Name: "bug", Color: "d73a4a"}, {Name: "good first issue", Color: "7057ff"}},
 		Description: app.Message{ID: "I_1", Author: "bob", Association: "MEMBER", CreatedAt: Epoch.AddDate(0, 0, -8),
 			Body:      "## Steps\n\n1. Open `/login`\n2. Submit **valid** credentials\n\nThe page reloads instead of signing in, and the session cookie never reaches the browser, so every retry starts over.",
 			URL:       "https://github.com/acme/web/issues/18",

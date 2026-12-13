@@ -22,9 +22,9 @@ const conversationQuery = `query($owner: String!, $name: String!, $number: Int!)
   repository(owner: $owner, name: $name) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { id title url ...message comments(first: 100) { ...comments } }
+      ... on Issue { id title url labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } }
       ... on PullRequest {
-        id title url ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
+        id title url labels(first: 20) { nodes { name color } } ...message comments(first: 100) { ...comments } reviews(first: 100) { ...reviews }
         reviewThreads(first: 100) { ...reviewThreads }
       }
     }
@@ -198,6 +198,7 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 			IssueOrPullRequest *struct {
 				Typename string `json:"__typename"`
 				Title    string
+				Labels   struct{ Nodes []app.Label }
 				gqlMessage
 				Comments      gqlPage[gqlMessage]
 				Reviews       gqlPage[gqlReview]
@@ -217,6 +218,9 @@ func (c *Client) Conversation(ctx context.Context, auth app.Auth, repo string, n
 	}
 	it := resp.Repository.IssueOrPullRequest
 	conv := app.Conversation{Kind: app.KindIssue, Title: it.Title, URL: it.URL, Description: it.toMessage()}
+	if len(it.Labels.Nodes) > 0 {
+		conv.Labels = it.Labels.Nodes
+	}
 	if it.Typename == "PullRequest" {
 		conv.Kind = app.KindPullRequest
 	}
