@@ -17,7 +17,7 @@ An organization or user whose repositories a profile's account reaches as an out
 _Avoid_: Organization (that is one the account belongs to), guest org
 
 **Pinned project**:
-A project the user chose to show in the TUI sidebar.
+A project the user chose to show in the sidebar of the TUI and the desktop app.
 _Avoid_: Favorite, saved project, bookmark
 
 **Pinned repository**:
