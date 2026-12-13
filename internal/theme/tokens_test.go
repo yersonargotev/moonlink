@@ -86,3 +86,24 @@ func TestTheChecksCellsHaveDistinctColors(t *testing.T) {
 		}
 	}
 }
+
+// The checks cell sits next to the review cell, so a pending or
+// conflicting pull request does not borrow a review color: pending is not
+// "review required", and a Conflict is not a review request. passing and
+// failing share approved's and changes requested's colors on purpose: good
+// and bad mean the same in both.
+func TestPendingAndConflictDoNotReuseAReviewColor(t *testing.T) {
+	for _, p := range []struct {
+		name    string
+		palette theme.Palette
+	}{{"Mocha", theme.Mocha}, {"Latte", theme.Latte}} {
+		m := tokens(p.palette)
+		for _, checks := range []string{"checks-pending", "checks-conflict"} {
+			for _, review := range []string{"review-approved", "review-changes", "review-required", "review-requested"} {
+				if m[checks] == m[review] {
+					t.Errorf("%s: %s and %s are both %s", p.name, checks, review, m[checks])
+				}
+			}
+		}
+	}
+}

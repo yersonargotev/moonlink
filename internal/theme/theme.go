@@ -95,8 +95,9 @@ func State(label string) lipgloss.Style { return lookup(states, label) }
 func Review(label string) lipgloss.Style { return lookup(reviews, label) }
 
 // Checks is the style of a pull request's checks cell
-// (app.Item.ChecksCell): passing green, pending yellow, failing red, a
-// Conflict peach; an empty cell is plain.
+// (app.Item.ChecksCell): passing green, pending lavender, failing red, a
+// Conflict pink; an empty cell is plain. Pending and a Conflict keep apart
+// from the review cell's yellow and peach beside them.
 func Checks(cell app.ChecksCell) lipgloss.Style { return lookup(checks, cell) }
 
 // Status is the style of a project Status in group g: in progress yellow,

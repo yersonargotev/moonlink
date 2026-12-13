@@ -21,9 +21,9 @@
   --ml-review-required: #df8e1d;
   --ml-review-requested: #fe640b;
   --ml-checks-passing: #40a02b;
-  --ml-checks-pending: #df8e1d;
+  --ml-checks-pending: #7287fd;
   --ml-checks-failing: #d20f39;
-  --ml-checks-conflict: #fe640b;
+  --ml-checks-conflict: #ea76cb;
   --ml-status-in-progress: #df8e1d;
   --ml-status-up-next: #209fb5;
   --ml-status-done: #8839ef;
@@ -55,9 +55,9 @@
     --ml-review-required: #f9e2af;
     --ml-review-requested: #fab387;
     --ml-checks-passing: #a6e3a1;
-    --ml-checks-pending: #f9e2af;
+    --ml-checks-pending: #b4befe;
     --ml-checks-failing: #f38ba8;
-    --ml-checks-conflict: #fab387;
+    --ml-checks-conflict: #f5c2e7;
     --ml-status-in-progress: #f9e2af;
     --ml-status-up-next: #74c7ec;
     --ml-status-done: #cba6f7;
