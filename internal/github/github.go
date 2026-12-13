@@ -310,6 +310,8 @@ fragment pull on PullRequest {
   labels(first: 20) { nodes { name color } }
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   comments { totalCount }
+  mergeable
+  statusCheckRollup { state }
 }`
 
 type boardResponse struct {
@@ -358,6 +360,7 @@ type boardContent struct {
 	UpdatedAt      time.Time
 	HeadRefName    string
 	ReviewDecision string
+	pullChecks
 	Repository     struct{ NameWithOwner string }
 	Author         *struct{ Login string }
 	Assignees      struct{ Nodes []struct{ Login string } }
@@ -521,6 +524,26 @@ func (c *Client) openPulls(ctx context.Context, gql *graphQLClient, items []app.
 	return out, nil
 }
 
+// pullChecks is a pull request's mergeability and status check rollup.
+type pullChecks struct {
+	Mergeable         string
+	StatusCheckRollup *struct{ State string }
+}
+
+// read is the Checks and Conflict of a pull request in state (GitHub's
+// OPEN, MERGED, CLOSED): none unless it is open. UNKNOWN mergeability, not
+// computed yet, is no Conflict.
+func (p pullChecks) read(state string) (app.Checks, bool) {
+	if state != "OPEN" {
+		return "", false
+	}
+	var checks app.Checks
+	if r := p.StatusCheckRollup; r != nil {
+		checks = app.ChecksFromRollup(r.State)
+	}
+	return checks, p.Mergeable == "CONFLICTING"
+}
+
 // toItem converts issue or pull request content; anything else (draft
 // issues, redacted items) reports false.
 func toItem(ct *boardContent) (app.Item, bool) {
@@ -548,6 +571,7 @@ func toItem(ct *boardContent) (app.Item, bool) {
 	case "PullRequest":
 		it.Kind = app.KindPullRequest
 		it.Draft, it.MergedAt, it.ReviewDecision = ct.IsDraft, ct.MergedAt, ct.ReviewDecision
+		it.Checks, it.Conflict = ct.pullChecks.read(ct.State)
 		if ct.HeadRefName != "" {
 			it.Branches = []string{ct.HeadRefName}
 		}

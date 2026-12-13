@@ -126,6 +126,10 @@ type Conversation struct {
 	Title       string
 	URL         string
 	Labels      []Label // in GitHub's order; nil when none
+	State       ItemState
+	Draft       bool    // pull requests only
+	Checks      Checks  // open pull requests only; "" when none
+	Conflict    bool    // open pull requests only
 	Description Message // the item's own body, author, and times
 	Entries     []Entry
 }
@@ -454,9 +458,54 @@ type Item struct {
 	Parent         *IssueRef        // issues: the parent issue, possibly in another repository; nil when none
 	SubIssues      SubIssueProgress // issues: sub-issue progress as GitHub reports it; zero when none
 	Labels         []Label          // in GitHub's order; nil when none
+	Checks         Checks           // open pull requests: their Checks; "" when none
+	Conflict       bool             // open pull requests: GitHub reports a Conflict with the base branch
 	ClosedAt       time.Time        // zero when open
 	MergedAt       time.Time        // zero unless merged
 	UpdatedAt      time.Time
+}
+
+// Checks is the outcome of the status checks on an open pull request's
+// latest commit: ChecksPassing, ChecksFailing, ChecksPending, or "" when it
+// has none. Merged and closed pull requests, and issues, have none.
+type Checks string
+
+const (
+	ChecksPassing Checks = "passing"
+	ChecksFailing Checks = "failing"
+	ChecksPending Checks = "pending"
+)
+
+// ChecksFromRollup maps GitHub's status check rollup state to Checks:
+// SUCCESS is passing, FAILURE and ERROR are failing, PENDING and EXPECTED
+// are pending, and no rollup ("") is none.
+func ChecksFromRollup(state string) Checks {
+	switch state {
+	case "SUCCESS":
+		return ChecksPassing
+	case "FAILURE", "ERROR":
+		return ChecksFailing
+	case "PENDING", "EXPECTED":
+		return ChecksPending
+	}
+	return ""
+}
+
+// ChecksConflict is the checks cell of a pull request with a Conflict. It
+// is the widest checks cell.
+const ChecksConflict = "conflict"
+
+// ChecksLabel is the checks cell of an open pull request, drafts included:
+// its worst signal, ChecksConflict, then failing, pending, and passing, or
+// "" when it has none. Issues and merged or closed pull requests have "".
+func (i Item) ChecksLabel() string {
+	if i.Kind != KindPullRequest || i.State != StateOpen {
+		return ""
+	}
+	if i.Conflict {
+		return ChecksConflict
+	}
+	return string(i.Checks)
 }
 
 // Label is a GitHub label on an issue or pull request.
